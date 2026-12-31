@@ -21,6 +21,7 @@ Framework k6 untuk load testing multi-BP (Business Process).
 
 - [Tambah BP](framework/tambah-bp) — membuat Business Process baru
 - [Tambah Project](framework/tambah-project) — setup project baru dari template
+- [Import cURL & HAR](framework/import) — buat script dari rekaman browser
 - [Referensi Scripting](framework/referensi) — semua opsi `runScript()`, `api()`, dan fungsi bantu
 - [Extract & Batch](framework/extract-batch) — ekstrak data response dan request paralel
 - [Variable Sources](framework/variable-sources) — sumber data: CSV, session, parameter

@@ -41,6 +41,7 @@ k6-perf-framework/
 │   │   ├── redact.js             # Samarkan password/token di log
 │   │   ├── random.js             # uuid(), randomInt(), randomItem(), randomString()
 │   │   ├── expectBody.js         # Cocokkan isi response
+│   │   ├── stablePath.js         # /orders/100234 → /orders/{id} untuk tag & nama check
 │   │   ├── watchColumns.js       # Deteksi kolom CSV yang tidak ada
 │   │   └── jsonpath.js           # helper jsonpath
 │   └── observability/

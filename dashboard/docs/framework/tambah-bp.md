@@ -1,5 +1,7 @@
 # Tambah BP Baru
 
+Punya aplikasi yang bisa dibuka di browser? Lebih cepat lewat [Import cURL & HAR](./import).
+
 ## 1. Buat Folder BP
 
 Salin template ke folder project:

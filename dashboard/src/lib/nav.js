@@ -21,6 +21,7 @@ export const DOCS_NAV = [
   { title: 'Framework Guide', items: [
     { label: 'Tambah BP',        path: 'framework/tambah-bp'        },
     { label: 'Tambah Project',   path: 'framework/tambah-project'   },
+    { label: 'Import cURL & HAR', path: 'framework/import'          },
     { label: 'Referensi Scripting', path: 'framework/referensi'     },
     { label: 'Extract & Batch',  path: 'framework/extract-batch'    },
     { label: 'Variable Sources', path: 'framework/variable-sources' },

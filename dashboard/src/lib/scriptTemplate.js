@@ -7,17 +7,51 @@ export const toIdent = (s, fallback = 'BP001_NamaBP') => {
   if (!id || /^_+$/.test(id)) return fallback;
   return /^\d/.test(id) ? `BP${id}` : id;
 };
-const quote = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+export const quote = (s) => `'${JSON.stringify(String(s)).slice(1, -1).replace(/\\"/g, '"').replace(/'/g, "\\'")}'`;
+const template = (s) => `\`${s.replace(/\\/g, '\\\\').replace(/`/g, '\\`')}\``;
+const textOrTemplate = (s) => (s.includes('${') ? template(s) : quote(s));
+
+/* Isian Extract, satu per baris:
+     authToken = $.data.token
+     sessionId = header X-Session-Id
+     csrf      = /name="_csrf" value="([^"]+)"/        → { items, bad: baris tak terbaca } */
+export function parseExtract(text) {
+  const items = [], bad = [];
+  for (const line of String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const [, name, rule] = /^([A-Za-z_$][\w$]*)\s*=\s*(.+)$/.exec(line) || [];
+    const header = /^header\s+(\S+)$/i.exec(rule || '');
+    if (rule?.startsWith('$')) items.push({ name, type: 'jsonpath', path: rule });
+    else if (header) items.push({ name, type: 'header', header: header[1] });
+    else if (/^\/.+\/$/.test(rule || '')) items.push({ name, type: 'regex', pattern: rule.slice(1, -1) });
+    else bad.push(line);
+  }
+  return { items, bad };
+}
+
+/* Isian header per step, satu per baris: "Authorization: Bearer ${session.authToken}" */
+export function parseHeaderLines(text) {
+  const items = [], bad = [];
+  for (const line of String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
+    const at = line.indexOf(':');
+    if (at > 0 && line.slice(at + 1).trim()) items.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
+    else bad.push(line);
+  }
+  return { items, bad };
+}
 
 // parameter.BASE_URL → url relatif (framework yang menambahkan BASE_URL);
 // https://… → URL utuh; ekspresi lain (parameter.BASE_URL_SUB) → disisipkan.
 function renderUrl(baseUrl, path) {
   const base = (baseUrl || '').trim() || 'parameter.BASE_URL';
   const rel = path || '/api/example';
-  if (base === 'parameter.BASE_URL' && rel.startsWith('/')) return rel.includes('${') ? `\`${rel.replace(/`/g, '\\`')}\`` : quote(rel);
+  if (/^https?:\/\//.test(rel)) return textOrTemplate(rel); // server lain
+  if (base === 'parameter.BASE_URL' && rel.startsWith('/')) return textOrTemplate(rel);
   const prefix = /^https?:\/\//.test(base) ? base.replace(/\/$/, '') : `\${${base}}`;
-  return `\`${prefix}${rel.replace(/`/g, '\\`')}\``;
+  return template(prefix + rel);
 }
+
+// Rapikan indentasi body multi-baris; template literal dibiarkan karena spasinya bagian dari isi.
+const indentBody = (s) => (s.includes('`') ? s : s.replace(/\n/g, `\n${' '.repeat(20)}`));
 
 function renderApi(item, baseUrl) {
   const lines = [
@@ -25,29 +59,40 @@ function renderApi(item, baseUrl) {
     `url: ${renderUrl(baseUrl, item.path)},`,
     `method: '${item.method || 'GET'}',`,
   ];
-  if (hasBody(item.method) && item.body.trim()) lines.push(`body: ${item.body.trim()},`);
+  if (hasBody(item.method) && item.body.trim()) lines.push(`body: ${indentBody(item.body.trim())},`);
   if (item.headers.trim()) lines.push(`headers: ${item.headers.trim()},`);
+  const status = (item.expectedStatus || '').match(/\d{3}/g) || [];
+  if (status.length && status.join() !== '200') lines.push(`expectedStatus: ${status.length > 1 ? `[${status.join(', ')}]` : status[0]},`);
+  const extract = parseExtract(item.extract).items;
+  if (extract.length) {
+    lines.push('extract: [', ...extract.map((e) => `    { ${Object.entries(e).map(([k, v]) => `${k}: ${quote(v)}`).join(', ')} },`), '],');
+  }
   return `                api({\n${lines.map((l) => `                    ${l}`).join('\n')}\n                });`;
 }
 
 // Ada isian yang membaca kolom CSV (data.xxx)? Path adalah template literal, jadi
 // hanya bagian ${…} yang dihitung: '/files/data.json' bukan pemakaian CSV.
-export const usesCsvData = (steps) => steps.some((s) => s.apis.some((a) => {
-  const inPath = (a.path.match(/\$\{[^}]*\}/g) || []).join(' ');
-  return /(?<![\w.$])data(\.|\[)/.test([inPath, a.headers, hasBody(a.method) ? a.body : ''].join('\n'));
+const EXPR = /\$\{[^}]*\}/g;
+const readsData = (parts) => /(?<![\w.$])data(\.|\[)/.test((parts || []).join('\n'));
+export const usesCsvData = (steps) => steps.some((s) => readsData((s.autoHeaders || '').match(EXPR)) || s.apis.some((a) => {
+  return readsData([...(a.path.match(EXPR) || []), a.headers, hasBody(a.method) ? a.body : '']);
 }));
+
+const thinkOf = (step) => { const n = parseFloat(step.think); return n >= 0 ? n : 1; };
 
 export function buildScript({ channel, bpName, baseUrl, useCsv = false, steps }) {
   const bp = toIdent(bpName);
-  const body = steps.map((step) => `            transaction(${quote(step.transaction || bp)}, () => {
+  const withHeaders = steps.map((s) => ({ ...s, auto: parseHeaderLines(s.autoHeaders).items }));
+  const autoHeader = withHeaders.some((s) => s.auto.length) ? ', addAutoHeader' : '';
+  const body = withHeaders.map((step) => `${step.auto.map(([k, v]) => `            addAutoHeader(${quote(k)}, ${textOrTemplate(v)});\n`).join('')}            transaction(${quote(step.transaction || bp)}, () => {
 ${step.apis.map((a) => renderApi(a, baseUrl)).join('\n\n') || '                // klik Add API untuk menambahkan request'}
             });
-            sleep(1);`).join('\n\n') || '            // klik Add Step untuk menambahkan transaksi';
+            sleep(${thinkOf(step)});`).join('\n\n') || '            // klik Add Step untuk menambahkan transaksi';
 
   return `// File: workspace/scripts/${channel || 'NamaProject'}/${bp}/${bp}.js
 ${useCsv ? `// Data: ${bp}_data.csv di folder yang sama (header + minimal 1 baris data)\n` : ''}import { sleep } from 'k6';
 import {
-    runScript, ${useCsv ? 'loadCSV, ' : ''}transaction, api,
+    runScript, ${useCsv ? 'loadCSV, ' : ''}transaction, api${autoHeader},
 } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
 ${useCsv ? `\nconst dataset = loadCSV(import.meta.resolve('./${bp}_data.csv'));\n` : ''}

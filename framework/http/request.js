@@ -13,6 +13,7 @@ import { getSession } from '../core/session.js';
 import { lokiActive, pushLoki } from '../observability/loki.js';
 import { bodyMatches } from '../utils/expectBody.js';
 import { redactBody, redactKeys } from '../utils/redact.js';
+import { stablePath } from '../utils/stablePath.js';
 import { runExtract } from './extract.js';
 import { inspectActive, emitInspect, clipBody } from './inspect.js';
 import { runState, trxState } from './_trxState.js';
@@ -76,13 +77,14 @@ export function prepareRequest(request, defaultTransaction) {
         removeHeader(finalHeaders, 'Content-Type');
     }
 
-    // Query string dibuang dari tag & nama check: nilainya biasanya unik per
+    // Query string dan id di path dibuang dari tag & nama check: nilainya biasanya unik per
     // request (id, timestamp) dan bikin jumlah time series meledak.
     const cleanUrl = url.split('?')[0];
-    const path = cleanUrl.replace(/^https?:\/\/[^/]+/, '');
+    const origin = /^https?:\/\/[^/]+/.exec(cleanUrl)?.[0] ?? '';
+    const path = stablePath(cleanUrl.slice(origin.length));
     const name = request.name || path;
     const tags = { api: name, transaction };
-    if (cleanUrl !== url) tags.name = cleanUrl;
+    if (origin + path !== url) tags.name = origin + path;
 
     return {
         name, url, cleanUrl, path, method, transaction, expected, expectBody, extract,

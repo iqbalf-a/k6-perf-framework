@@ -54,7 +54,7 @@ Tanpa `init`, isi session tetap ada antar iterasi seperti sebelumnya.
 | Field | Default | Keterangan |
 |-------|---------|------------|
 | `url` | | Diawali `/` → otomatis ditambah `parameter.BASE_URL`. URL lengkap juga bisa |
-| `name` | path dari `url` | Nama di laporan. Isi sendiri bila path memuat id yang berubah-ubah |
+| `name` | path dari `url` | Nama di laporan. Id di path (UUID atau minimal 5 digit) otomatis ditulis `{id}` |
 | `method` | `GET` | |
 | `body` | | Object → dikirim sebagai JSON. Dengan header `Content-Type: application/x-www-form-urlencoded`, object dikirim sebagai form. String dikirim apa adanya |
 | `headers` | | Tambahan untuk request ini saja |

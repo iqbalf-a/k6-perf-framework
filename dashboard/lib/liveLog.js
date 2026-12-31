@@ -19,7 +19,8 @@ const RUNNING  = /^running \(.*\), \d+\/\d+ VUs/;
 const PROGRESS = /^\S+\s.*\[\s*(\d+)%\s*\]/;
 
 // Inti pesan tanpa bagian yang selalu berbeda, supaya error yang sama terkumpul.
-const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter \d+/, '').slice(0, 240);
+const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter \d+/, '')
+  .replace(/\/(?:\d{5,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=[/ ]|$)/gi, '/{id}').slice(0, 240);
 
 export function createLogFilter(now = Date.now) {
   const groups = new Map(); // key → { level, message, count }
