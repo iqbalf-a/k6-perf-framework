@@ -6,6 +6,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
+import { isLocalRequest, saveScript } from '../lib/scriptFiles.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -145,6 +146,15 @@ export function createRunnerRouter(root) {
     try {
       res.json({ channels: listDirs(SCRIPTS_DIR).map((channel) => ({ channel, bps: listDirs(path.join(SCRIPTS_DIR, channel)) })) });
     } catch { res.json({ channels: [] }); }
+  });
+
+  // ── Simpan script dari Script Generator ─────────────────────────────────────
+  router.post('/api/scripts', (req, res) => {
+    if (!isLocalRequest(req)) {
+      return res.status(403).json({ error: 'Script hanya bisa disimpan dari komputer yang menjalankan dashboard, lewat http://localhost. Dari komputer lain, gunakan tombol Salin.' });
+    }
+    try { res.json(saveScript(SCRIPTS_DIR, req.body || {})); }
+    catch (err) { res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal menyimpan script: ${err.message}` }); }
   });
 
   // ── Riwayat run (CSV di results/) ────────────────────────────────────────────

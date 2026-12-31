@@ -28,6 +28,7 @@ function App() {
   const [route, setRoute] = React.useState(getRoute);
   const [result, setResult] = React.useState(null);        // hasil CSV yang sedang dibuka
   const [wanted, setWanted] = React.useState(null);        // scenario yang dipilih dari pencarian
+  const [toInspect, setToInspect] = React.useState(null);  // script yang baru disimpan, langsung dicoba
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [running, setRunning] = React.useState({ run: false, inspect: false });
   const [theme, toggleTheme] = useTheme();
@@ -67,13 +68,13 @@ function App() {
           ? <DocsPage docPath={route.slice(5)} go={go} />
           : null}
         <main className={MAIN} hidden={route.startsWith('docs/')}>
-          {/* Dua halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
+          {/* Tiga halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
           <div hidden={route !== 'run'}><RunnerPage active={route === 'run'} wanted={wanted} onBusy={onRunBusy} onResult={showResult} /></div>
-          <div hidden={route !== 'inspect'}><InspectorPage active={route === 'inspect'} onBusy={onInspectBusy} /></div>
+          <div hidden={route !== 'inspect'}><InspectorPage active={route === 'inspect'} wanted={toInspect} onBusy={onInspectBusy} /></div>
           {route === '' && <ResultsPage result={result} setResult={setResult} />}
           {route === 'scripts' && <ScriptsPage />}
           {route === 'results' && <HistoryPage onResult={showResult} />}
-          {route === 'script' && <ScriptGeneratorPage />}
+          <div hidden={route !== 'script'}><ScriptGeneratorPage active={route === 'script'} onTry={(t) => { setToInspect(t); go('inspect'); }} /></div>
           {route === 'scenario' && <ScenarioGeneratorPage />}
         </main>
       </div>

@@ -62,7 +62,7 @@ function Exchange({ title, info, call, headers, clip }) {
 }
 
 /* Jalankan 1 script BP (1 VU, 1 iterasi) dan periksa request/response tiap API. */
-export function InspectorPage({ active, onBusy }) {
+export function InspectorPage({ active, wanted, onBusy }) {
   const [catalog, setCatalog] = React.useState([]);
   const [target, setTarget] = React.useState({ folder: '', fn: '', importPath: '' });
   const [calls, setCalls] = React.useState([]);
@@ -102,10 +102,14 @@ export function InspectorPage({ active, onBusy }) {
   const { status, busy } = stream;
   React.useEffect(() => { onBusy(busy); }, [busy, onBusy]);
 
-  const run = () => {
+  const run = ({ fn, importPath } = target) => {
     reset();
-    stream.start('/api/inspect', { fn: target.fn, importPath: target.importPath });
+    stream.start('/api/inspect', { fn, importPath });
   };
+  // "Coba di API Inspector" dari Script Generator → langsung dijalankan.
+  React.useEffect(() => {
+    if (wanted && !busy) { setTarget(wanted); run(wanted); }
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = calls[selected] || null;
   const st = RUN_STATUS[status];
@@ -129,7 +133,7 @@ export function InspectorPage({ active, onBusy }) {
         <div className="flex items-center gap-3 flex-wrap">
           {busy
             ? <button type="button" className={BTN_DANGER} onClick={stream.stop} disabled={status === 'stopping'}>■ Stop</button>
-            : <button type="button" className={BTN} onClick={run} disabled={!target.fn}>▶ Run &amp; Inspect</button>}
+            : <button type="button" className={BTN} onClick={() => run()} disabled={!target.fn}>▶ Run &amp; Inspect</button>}
           <span role="status" className={cx('text-[12px]', st.color)}>{st.label}</span>
           {calls.length > 0 && <span className="text-[12px] text-muted">{calls.length} API call</span>}
         </div>

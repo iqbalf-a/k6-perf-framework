@@ -105,3 +105,33 @@ ${body}
 }
 `;
 }
+
+// Kolom CSV yang dibaca isian (data.nama / data['nama']), untuk contoh file CSV.
+export function csvColumns(code) {
+  const names = [...code.matchAll(/(?<![\w.$])data(?:\.([A-Za-z_$][\w$]*)|\[(['"])(.+?)\2\])/g)].map((m) => m[1] || m[3]);
+  return [...new Set(names)];
+}
+
+const parses = (source) => {
+  try { new Function(`"use strict";${source}`); return null; } // hanya di-parse, tidak dijalankan
+  catch (e) { return e.message; }
+};
+
+/* Pesan bila script tidak bisa di-parse, sebisa mungkin menunjuk isian penyebabnya. */
+export function syntaxError(code, steps) {
+  const whole = parses(code.slice(code.indexOf('export function') + 'export '.length));
+  if (!whole) return null;
+  for (const [i, step] of steps.entries()) {
+    const fields = [['Header', step.autoHeaders?.includes('${') && template(step.autoHeaders)]];
+    step.apis.forEach((a, j) => fields.push(
+      [`Path API ${j + 1}`, a.path.includes('${') && template(a.path)],
+      [`Headers API ${j + 1}`, a.headers],
+      [`Body API ${j + 1}`, hasBody(a.method) && a.body],
+    ));
+    for (const [label, source] of fields) {
+      const problem = source && source.trim() && parses(`return [${source}\n];`);
+      if (problem) return `Step ${i + 1}, ${label}: bukan JavaScript yang valid (${problem}).`;
+    }
+  }
+  return `Script tidak valid: ${whole}. Periksa komentar atau kurung di isian Body dan Headers.`;
+}

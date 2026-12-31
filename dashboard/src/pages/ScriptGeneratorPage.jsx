@@ -1,7 +1,8 @@
 import React from 'react';
-import { buildScript, hasBody, parseExtract, parseHeaderLines, toIdent, usesCsvData } from '../lib/scriptTemplate.js';
+import { getJson, postJson } from '../lib/api.js';
+import { buildScript, csvColumns, hasBody, parseExtract, parseHeaderLines, syntaxError, toIdent, usesCsvData } from '../lib/scriptTemplate.js';
 import { extractNames } from '../lib/importSteps.js';
-import { BTN, BTN_ACCENT, BTN_REMOVE, CHECKBOX, cx, INPUT, LABEL, PANEL, SELECT, TEXTAREA, uid } from '../lib/ui.js';
+import { BTN, BTN_ACCENT, BTN_OUTLINE, BTN_REMOVE, CHECKBOX, cx, INPUT, LABEL, PANEL, SELECT, TEXTAREA, uid } from '../lib/ui.js';
 import { CodePreview } from '../components/CodePreview.jsx';
 import { ImportDialog } from '../components/ImportDialog.jsx';
 import { Notice, PageHeader } from '../components/common.jsx';
@@ -11,8 +12,9 @@ const newApi = (step, no) => ({
   id: uid(), name: `${pad(step, 3)}_${pad(no, 2)}_/api/example`, method: 'GET', path: '/api/example', headers: '', body: '{}', expectedStatus: '200', extract: '',
 });
 
-export function ScriptGeneratorPage() {
-  const [form, setForm] = React.useState({ channel: '_exampleChannel', bpName: 'BP001_LoginInquiry', baseUrl: 'parameter.BASE_URL', useCsv: false });
+/* `active` = halaman sedang tampil; onTry(target) = buka & jalankan di API Inspector. */
+export function ScriptGeneratorPage({ active, onTry }) {
+  const [form, setForm] = React.useState({ channel: '', bpName: 'BP001_LoginInquiry', baseUrl: 'parameter.BASE_URL', useCsv: false });
   const [steps, setSteps] = React.useState([]);
   const [importing, setImporting] = React.useState(false);
   const [imported, setImported] = React.useState(null); // { base, secrets, notes } dari import terakhir
@@ -33,6 +35,39 @@ export function ScriptGeneratorPage() {
   const badLines = steps.flatMap((s) => [...parseHeaderLines(s.autoHeaders).bad, ...s.apis.flatMap((a) => parseExtract(a.extract).bad)]);
 
   const code = React.useMemo(() => buildScript({ ...form, steps }), [form, steps]);
+  // ── Simpan ke workspace ────────────────────────────────────────────────────
+  const [channels, setChannels] = React.useState([]);
+  React.useEffect(() => {
+    if (active) getJson('/api/scripts').then((d) => setChannels(d.channels.map((c) => c.channel).filter((c) => c !== '_template'))).catch(() => {});
+  }, [active]);
+  const [saved, setSaved] = React.useState(null);       // { code, …balasan server }
+  const [saveError, setSaveError] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+  React.useEffect(() => { setSaveError(''); }, [code]);
+  const history = React.useRef({});                     // "channel/bp" → kode terakhir yang disimpan dari sini
+
+  const save = async () => {
+    const channel = form.channel.trim(), bp = toIdent(form.bpName), key = `${channel}/${bp}`;
+    const problem = !channel ? 'Isi Channel dulu: script disimpan di folder dengan nama itu.'
+      : !steps.some((s) => s.apis.length) ? 'Belum ada API. Tambahkan step atau import dulu.'
+        : syntaxError(code, steps);
+    if (problem) { setSaveError(problem); return; }
+    setSaving(true); setSaveError('');
+    const send = (overwrite) => postJson('/api/scripts', {
+      channel, bp, code, previous: history.current[key], overwrite, baseUrl: imported?.base, ...(form.useCsv && { csvColumns: csvColumns(code) }),
+    });
+    try {
+      const reply = await send(false).catch((e) => {
+        if (e.status !== 409) throw e;
+        return window.confirm(`${e.message}\n\nTimpa? Isi lamanya disimpan sebagai ${bp}.js.bak.`) ? send(true) : null;
+      });
+      if (reply) { history.current[key] = code; setSaved({ ...reply, code, target: { folder: key, fn: bp, importPath: reply.importPath } }); }
+    } catch (e) { setSaveError(e.message); }
+    finally { setSaving(false); }
+  };
+  const current = saved?.code === code ? saved : null;  // pesan hilang begitu isian berubah
+  const relative = !literalBase && /url: ['`]\//.test(code);
+
   const field = (label, value, onChange, props) => (
     <label className={LABEL}>{label}<input className={INPUT} value={value} onChange={(e) => onChange(e.target.value)} {...props} /></label>
   );
@@ -40,10 +75,11 @@ export function ScriptGeneratorPage() {
 
   return (
     <>
-      <PageHeader eyebrow="Generator" title="Script Generator" description="Susun transaksi dan API sendiri atau import dari cURL/HAR, lalu salin kodenya ke file BP di workspace/scripts." />
+      <PageHeader eyebrow="Generator" title="Script Generator" description="Susun transaksi dan API sendiri atau import dari cURL/HAR, lalu simpan ke workspace/scripts." />
       <div className="grid grid-cols-2 gap-4 max-[900px]:grid-cols-[minmax(0,1fr)]">
         <section className={cx(PANEL, 'grid gap-4 content-start')}>
-          {top('Channel', 'channel')}
+          {field('Channel', form.channel, (v) => setForm((f) => ({ ...f, channel: v })), { list: 'channels', placeholder: 'NamaProject' })}
+          <datalist id="channels">{channels.map((c) => <option key={c} value={c} />)}</datalist>
           {top('Nama Business Process', 'bpName')}
           {top('Base URL (parameter atau https://…)', 'baseUrl')}
           <label className={CHECKBOX}>
@@ -58,8 +94,8 @@ export function ScriptGeneratorPage() {
             <button type="button" className={BTN} onClick={() => setImporting(true)}>Import cURL / HAR</button>
             {steps.length > 0 && <button type="button" className={BTN_REMOVE} onClick={() => { setSteps([]); setImported(null); }}>Hapus semua step</button>}
           </div>
-          {imported && !literalBase && (
-            <Notice tone="good">Isi <code className="font-mono">BASE_URL: '{imported.base}'</code> di parameter.config.js channel ini.</Notice>
+          {imported && !literalBase && !current && (
+            <Notice tone="good">Server hasil rekaman: <code className="font-mono">{imported.base}</code>. Untuk channel baru, BASE_URL diisi otomatis saat disimpan.</Notice>
           )}
           {imported?.secrets.length > 0 && (
             <Notice tone="warn">Nilai rahasia dari rekaman tertulis apa adanya di script: {imported.secrets.join(', ')}. Ganti dengan data CSV, parameter, atau hasil extract sebelum script di-commit.</Notice>
@@ -119,7 +155,24 @@ export function ScriptGeneratorPage() {
         </section>
         {importing && <ImportDialog onClose={() => setImporting(false)} onImport={onImport} bpName={form.bpName} offset={steps.length}
           base={literalBase || imported?.base} taken={taken} />}
-        <CodePreview code={code} path={`workspace/scripts/${form.channel || 'NamaProject'}/${toIdent(form.bpName)}/${toIdent(form.bpName)}.js`} />
+        <CodePreview code={code} path={`workspace/scripts/${form.channel || 'NamaProject'}/${toIdent(form.bpName)}/${toIdent(form.bpName)}.js`}
+          action={<button type="button" className={BTN} onClick={save} disabled={saving}>{saving ? 'Menyimpan…' : 'Simpan'}</button>}>
+          {saveError ? <Notice>{saveError}</Notice> : current && (
+            <>
+              <Notice tone="good">
+                Tersimpan ke {current.path}
+                {current.created.length > 0 && <>. Ikut dibuat: {current.created.join(', ')}</>}
+                {current.backup && <>. Isi lama: {current.backup}</>}
+              </Notice>
+              {relative && !current.baseUrl && <Notice tone="warn">BASE_URL di parameter.config.js channel ini masih kosong. Isi dulu sebelum menjalankan script.</Notice>}
+              {relative && current.baseUrl && imported && current.baseUrl.replace(/\/$/, '') !== imported.base && (
+                <Notice tone="warn">BASE_URL channel ini {current.baseUrl}, sedangkan rekaman berasal dari {imported.base}. Script akan memakai yang pertama.</Notice>
+              )}
+              {current.created.some((f) => f.endsWith('.csv')) && <Notice tone="warn">File CSV baru berisi satu baris contoh. Ganti dengan data asli.</Notice>}
+              <button type="button" className={cx(BTN_OUTLINE, 'w-fit')} onClick={() => onTry(current.target)}>Coba di API Inspector</button>
+            </>
+          )}
+        </CodePreview>
       </div>
     </>
   );
