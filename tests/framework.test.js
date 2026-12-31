@@ -5,6 +5,7 @@ import { allocateVus, rampSteps } from '../framework/core/loadModel.js';
 import { parseCSV } from '../framework/utils/csv.js';
 import { jsonpath } from '../framework/utils/jsonpath.js';
 import { redactBody, redactKeys } from '../framework/utils/redact.js';
+import { watchColumns } from '../framework/utils/watchColumns.js';
 import { endOfMonth } from '../framework/utils/dateHelper.js';
 
 test('allocateVus: total selalu persis, sesuai tabel di docs/cara-run.md', () => {
@@ -59,4 +60,18 @@ test('redact: kredensial tidak ikut terkirim', () => {
 test('endOfMonth benar pada tanggal 29-31', (t) => {
     t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 31, 12) });
     assert.equal(endOfMonth('YYYY-MM-DD'), '2026-01-31');
+});
+
+test('watchColumns: hanya kolom yang tidak ada yang dilaporkan', () => {
+    const missing = [];
+    const data = watchColumns(Object.freeze({ user: 'a', kosong: '' }), (c) => missing.push(c));
+    assert.equal(data.user, 'a');
+    assert.equal(data.kosong, '');
+    assert.equal(JSON.stringify(data), '{"user":"a","kosong":""}');
+    assert.deepEqual({ ...data }, { user: 'a', kosong: '' });
+    assert.equal('promo' in data, false);
+    assert.equal(`${data}`, '[object Object]');
+    assert.deepEqual(missing, []);
+    assert.equal(data.usr, undefined);
+    assert.deepEqual(missing, ['usr']);
 });

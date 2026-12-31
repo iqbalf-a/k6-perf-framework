@@ -38,6 +38,7 @@ k6-perf-framework/
 │   │   ├── csv.js                # Parser CSV
 │   │   ├── dateHelper.js         # today(), daysAgo(), year, dll
 │   │   ├── redact.js             # Samarkan password/token di log
+│   │   ├── watchColumns.js       # Deteksi kolom CSV yang tidak ada
 │   │   └── jsonpath.js           # helper jsonpath
 │   └── observability/
 │       ├── loki.js                  # pushLoki() — kirim log error ke Loki

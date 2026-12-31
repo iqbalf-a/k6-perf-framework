@@ -58,8 +58,11 @@ export function BPxxx_NamaBP() {
 |---------|----------|
 | `dataset` tidak ditulis | BP jalan tanpa CSV. Jumlah VU tidak dibatasi jumlah baris |
 | `dataset` tidak ditulis, tapi script membaca `data.xxx` | Test dihentikan dengan pesan yang menyebut kolomnya |
+| Script membaca kolom yang tidak ada di CSV (mis. salah ketik) | Peringatan di log, sekali per VU untuk tiap kolom; test tetap jalan dan nilainya `undefined` |
 | File CSV kosong / hanya header | Test tidak dimulai |
 | Baris CSV kurang dari VU (`loadtest`/`stress`) | Test dihentikan |
+
+Untuk kolom yang memang opsional, cek dulu dengan `'kodePromo' in data` supaya peringatannya tidak muncul.
 
 ## 3. Daftarkan di Scenario
 
