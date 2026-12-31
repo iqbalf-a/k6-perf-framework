@@ -1,0 +1,30 @@
+export const fmtTime = (ts) => new Date(ts).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+// ms → "1j 02m 03s" / "2m 03s" / "3s"
+export function fmtDuration(ms) {
+  if (!ms) return '-';
+  const sec = Math.round(ms / 1000);
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = String(sec % 60).padStart(2, '0');
+  if (h) return `${h}j ${String(m).padStart(2, '0')}m ${s}s`;
+  return m ? `${m}m ${s}s` : `${sec}s`;
+}
+
+// ms → "0:05:30" (offset dari awal test, format yang sama dengan Time Filter)
+export function fmtOffset(ms) {
+  const sec = Math.max(0, Math.round(ms / 1000));
+  const p = (n) => String(n).padStart(2, '0');
+  return `${Math.floor(sec / 3600)}:${p(Math.floor((sec % 3600) / 60))}:${p(sec % 60)}`;
+}
+
+// "90" | "1:30" | "0:01:30" → ms; '' → null; tidak valid → NaN
+export function parseOffset(str) {
+  if (!str?.trim()) return null;
+  const parts = str.trim().split(':').map((p) => (/^\d+$/.test(p) ? Number(p) : NaN));
+  if (parts.length > 3) return NaN;
+  return parts.reduce((acc, p) => acc * 60 + p, 0) * 1000;
+}
+
+export const fmtSec = (ms) => (ms == null || Number.isNaN(Number(ms)) ? '-' : (Number(ms) / 1000).toFixed(3));
+// Titik = desimal di seluruh UI, sama dengan output k6 (jangan campur 1.604 dan 0.500).
+export const fmtN   = (v) => (v == null || Number.isNaN(Number(v)) ? '-' : Number(v).toLocaleString('en-US'));
+export const fmt2   = (v) => Number(v || 0).toFixed(2);

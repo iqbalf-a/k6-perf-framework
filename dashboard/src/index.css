@@ -4,44 +4,64 @@
 
 /* ─── Design tokens (blue accent, dark + light) ─────────────────────────────
    Kept as CSS variables so Tailwind color utilities (bg-surface, text-accent…)
-   resolve per-theme. Swapped by [data-theme].                                 */
+   resolve per-theme. Swapped by [data-theme]. Teks (text/muted/faint/status)
+   dipilih supaya kontrasnya >= 4.5:1 di atas surface maupun surface-2.       */
 @layer base {
   :root {
+    color-scheme: dark;
     --bg: #0b0c10;
     --sidebar: #08090c;
     --surface: #14161c;
     --surface-2: #1b1e26;
     --input: #0d0f14;
     --code: #13151b;
-    --border: #1f222b;
-    --border-soft: #17191f;
+    --border: #262a35;
+    --border-soft: #1c1f27;
     --text: #d7d9e0;
     --head: #f4f5f8;
-    --muted: #868a99;
-    --faint: #565a68;
-    --accent: #3b82f6;
+    --muted: #a0a4b2;
+    --faint: #868a99;
+    --accent: #60a5fa;
     --accent-2: #67d3ff;
-    --accent-soft: rgba(59, 130, 246, .12);
-    --accent-line: rgba(59, 130, 246, .38);
+    --accent-strong: #2563eb;
+    --danger-strong: #dc2626;
+    --accent-soft: rgba(59, 130, 246, .14);
+    --accent-line: rgba(59, 130, 246, .42);
+    /* triplet RGB: dipakai dengan opasitas (bg-good/10) */
+    --good: 61 214 140;
+    --bad: 248 113 113;
+    --warn: 251 146 60;
+    --cyan: 34 211 238;
+    --purple: 167 139 250;
+    --chart-grid: rgba(255, 255, 255, .07);
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef;
   }
 
   [data-theme="light"] {
+    color-scheme: light;
     --bg: #fbfaf7;
     --sidebar: #f4f2ec;
     --surface: #ffffff;
-    --surface-2: #f3f1ea;
-    --input: #f0ede5;
-    --code: #f3f1ea;
-    --border: #e7e3d9;
-    --border-soft: #efece3;
+    --surface-2: #f5f3ed;
+    --input: #ffffff;
+    --code: #f5f3ed;
+    --border: #dcd7ca;
+    --border-soft: #ebe7dc;
     --text: #33333a;
     --head: #17171b;
-    --muted: #6b6b76;
-    --faint: #9b9ba3;
-    --accent: #2563eb;
+    --muted: #57575f;
+    --faint: #6a6a74;
+    --accent: #1d5fdb;
     --accent-2: #0ea5e9;
-    --accent-soft: rgba(37, 99, 235, .08);
-    --accent-line: rgba(37, 99, 235, .32);
+    --accent-soft: rgba(37, 99, 235, .09);
+    --accent-line: rgba(37, 99, 235, .34);
+    --good: 21 122 72;
+    --bad: 200 30 30;
+    --warn: 172 78 8;
+    --cyan: 14 116 144;
+    --purple: 109 74 208;
+    --chart-grid: rgba(0, 0, 0, .08);
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
   }
 
   body {
@@ -53,32 +73,29 @@
     background: var(--accent-soft);
     color: var(--head);
   }
+
+  /* Fokus keyboard selalu terlihat; klik mouse tidak memunculkannya. */
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, ::before, ::after { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
 }
 
 @layer components {
-  /* Gradient accent text (eyebrow / brand) */
-  .text-accent-grad {
-    @apply bg-accent-grad bg-clip-text text-transparent;
-  }
-
-  /* Sortable table-header arrow indicators */
-  .th-sort { @apply relative pr-4; }
-  .th-sort::after {
-    content: ''; position: absolute; right: 4px; top: 50%;
-    transform: translateY(-50%); width: 0; height: 0;
-  }
-  .th-sort.asc::after  { border-left: 4px solid transparent; border-right: 4px solid transparent; border-bottom: 5px solid var(--muted); }
-  .th-sort.desc::after { border-left: 4px solid transparent; border-right: 4px solid transparent; border-top: 5px solid var(--muted); }
-
   /* Thin scrollbars inside scroll areas */
+  .scroll-thin { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
   .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
   .scroll-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 
   /* Toggle switch (Mode gelap) */
-  .switch { @apply relative inline-block w-8 h-[18px] rounded-full bg-border transition-colors; }
-  .switch.on { background: var(--accent); }
+  .switch { @apply relative inline-block w-8 h-[18px] rounded-full bg-faint transition-colors; }
+  .switch.on { background: var(--accent-strong); }
   .switch > i {
-    @apply absolute top-[3px] left-[3px] w-3.5 h-3.5 rounded-full bg-white transition-transform;
+    @apply absolute top-[2px] left-[2px] w-3.5 h-3.5 rounded-full bg-white transition-transform;
   }
   .switch.on > i { transform: translateX(14px); }
 
@@ -100,14 +117,14 @@
     background-repeat: no-repeat; transition: background-size .25s ease;
   }
   .prose-doc a:hover { background-size: 100% 1.5px; }
-  .prose-doc table { @apply w-full my-5 text-[13.5px] border border-border rounded-lg overflow-hidden; border-collapse: separate; border-spacing: 0; }
+  .prose-doc table { @apply block w-fit max-w-full my-5 text-[13.5px] border border-border rounded-lg overflow-x-auto; border-collapse: separate; border-spacing: 0; }
   .prose-doc th { @apply bg-border-soft py-2 px-3.5 text-left text-head font-semibold text-[12px] border-b border-border; }
   .prose-doc td { @apply py-2.5 px-3.5 border-b border-border-soft align-top; }
   .prose-doc tr:last-child td { @apply border-b-0; }
   .prose-doc tbody tr:hover td { background: var(--accent-soft); }
   .prose-doc code { @apply font-mono text-[12.5px] text-accent py-0.5 px-1.5 rounded-[4px]; background: var(--accent-soft); }
   .prose-doc pre { @apply relative bg-code border border-border rounded-lg py-3.5 px-4 overflow-x-auto my-4; }
-  .prose-doc pre::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: var(--accent-grad, linear-gradient(135deg, var(--accent), var(--accent-2))); border-radius: 8px 8px 0 0; }
+  .prose-doc pre::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(135deg, var(--accent-strong), var(--accent-2)); border-radius: 8px 8px 0 0; }
   .prose-doc pre code { @apply font-mono text-[12.5px] leading-[1.65] text-text p-0; background: none; }
   .prose-doc blockquote { @apply border-l-[3px] border-accent py-2.5 px-4 my-5 text-muted rounded-r-lg; background: var(--accent-soft); }
   .prose-doc blockquote p:last-child { @apply mb-0; }

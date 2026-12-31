@@ -1,9 +1,13 @@
 <!doctype html>
-<html lang="en">
+<html lang="id">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>k6 Dashboard App</title>
+    <title>k6 Performance Dashboard</title>
+    <script>
+      // Pasang tema sebelum render pertama supaya tidak berkedip gelap → terang.
+      try { document.documentElement.dataset.theme = localStorage.getItem('docs-theme') || 'dark'; } catch {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
