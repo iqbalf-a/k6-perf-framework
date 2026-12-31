@@ -7,9 +7,8 @@ Tambahkan `extract` di dalam `api()` untuk menyimpan nilai ke `session`:
 ```js
 api({
     name       : '01_01_/api/login',
-    url        : `${parameter.BASE_URL}/api/login`,
+    url        : '/api/login',
     method     : 'POST',
-    transaction: tx,
     extract    : [
         { name: 'accessToken', type: 'jsonpath', path: '$.data.accessToken' },
         { name: 'sessionId',   type: 'header',   header: 'X-Session-Id'     },
@@ -76,26 +75,25 @@ extract: [
 ```js
 import { batch } from '../../../../framework/index.js';
 
-tx = 'BPxxx_03_LoadAssets';
-transaction(tx, () => {
-    batch(tx, () => {
+transaction('BPxxx_03_LoadAssets', () => {
+    batch(() => {
         api({ name: '03_01_/api/config',
-              url:  `${parameter.BASE_URL}/api/config` });
+              url:  '/api/config' });
 
         api({ name:    '03_02_/api/profile',
-              url:     `${parameter.BASE_URL}/api/profile`,
+              url:     '/api/profile',
               extract: [{ name: 'profileId', type: 'jsonpath', path: '$.data.id' }] });
 
         api({ name:   '03_03_/api/menu',
-              url:    `${parameter.BASE_URL}/api/menu`,
+              url:    '/api/menu',
               method: 'POST',
-              body:   JSON.stringify({ type: 'main' }) });
+              body:   { type: 'main' } });
     });
 });
 ```
 
 - `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `excludeHeaders`, `debug`.
-- Parameter `transaction` tidak perlu di-pass per `api()` — sudah di-pass ke `batch()` sebagai argumen pertama.
+- Nama transaksi mengikuti `transaction()` yang membungkusnya. Bentuk lama `batch(tx, fn)` tetap bisa dipakai.
 - `check`, `extract`, dan `api_duration` diproses per item setelah semua response kembali.
 - Bila ada request yang gagal, transaksinya ikut gagal — lihat [Menangani Transaksi Gagal](./transaction-fail).
 

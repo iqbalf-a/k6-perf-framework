@@ -18,16 +18,14 @@ Pola ini setara dengan `lr_exit(LR_EXIT_ITERATION_AND_CONTINUE, ...)` di LoadRun
 export function BPxxx_NamaBP() {
     runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
 
-        tx = 'BPxxx_01_Login';
-        transaction(tx, () => {
+        transaction('BPxxx_01_Login', () => {
             api({ ... });
         });
         sleep(1);
 
         // Baris ini hanya dieksekusi jika Login sukses
         // Jika Login gagal → iterasi sudah selesai di atas
-        tx = 'BPxxx_02_GetData';
-        transaction(tx, () => {
+        transaction('BPxxx_02_GetData', () => {
             api({ ... });
         });
 
@@ -40,11 +38,21 @@ export function BPxxx_NamaBP() {
 Untuk API yang memang membalas status lain (mis. `201 Created`), isi `expectedStatus` — angka atau array:
 
 ```js
-api({ name: '01_02_/api/orders', url: `${parameter.BASE_URL}/api/orders`, method: 'POST', body, expectedStatus: 201 });
-api({ name: '01_03_/api/cart',   url: `${parameter.BASE_URL}/api/cart`,   expectedStatus: [200, 204] });
+api({ name: '01_02_/api/orders', url: '/api/orders', method: 'POST', body, expectedStatus: 201 });
+api({ name: '01_03_/api/cart',   url: '/api/cart',   expectedStatus: [200, 204] });
 ```
 
 Tag `expected_response` dan metric `http_req_failed` bawaan k6 mengikuti aturan yang sama, jadi angka error di k6 Dashboard dan Grafana selaras dengan check.
+
+## Status 200 tapi Isinya Error
+
+Pakai `expectBody` supaya response seperti `{"status":"99"}` dicatat gagal:
+
+```js
+api({ name: '01_04_/api/transfer', url: '/api/transfer', method: 'POST', body, expectBody: (json) => json.status === '00' });
+```
+
+Lihat [Referensi Scripting](./referensi) untuk bentuk lainnya.
 
 ## Stop Manual dengan IterationAbortError
 
@@ -60,8 +68,7 @@ export function BPxxx_NamaBP() {
             throw new IterationAbortError('companyId kosong — skip iterasi');
         }
 
-        tx = 'BPxxx_01_Login';
-        transaction(tx, () => { api({ ... }); });
+        transaction('BPxxx_01_Login', () => { api({ ... }); });
 
     }});
 }

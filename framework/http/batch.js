@@ -3,7 +3,12 @@ import { prepareRequest, debugRequest, handleResponse } from './request.js';
 import { batchState } from './_batchState.js';
 import { trxState } from './_trxState.js';
 
-export function batch(transaction, fn) {
+// batch(fn) — nama transaksi mengikuti transaction() yang sedang berjalan.
+// Bentuk lama batch(tx, fn) tetap didukung.
+export function batch(...params) {
+    const fn = params.pop();
+    const transaction = params[0];
+
     // Aktifkan batch mode — api() calls di dalam fn() akan di-queue, tidak execute.
     // finally: kalau fn() melempar error, batch mode HARUS tetap dimatikan —
     // kalau tidak, semua api() sesudahnya diam-diam tidak pernah terkirim.

@@ -6,6 +6,8 @@ import { parseCSV } from '../framework/utils/csv.js';
 import { jsonpath } from '../framework/utils/jsonpath.js';
 import { redactBody, redactKeys } from '../framework/utils/redact.js';
 import { watchColumns } from '../framework/utils/watchColumns.js';
+import { bodyMatches } from '../framework/utils/expectBody.js';
+import { randomInt, randomString, uuid } from '../framework/utils/random.js';
 import { endOfMonth } from '../framework/utils/dateHelper.js';
 
 test('allocateVus: total selalu persis, sesuai tabel di docs/cara-run.md', () => {
@@ -74,4 +76,24 @@ test('watchColumns: hanya kolom yang tidak ada yang dilaporkan', () => {
     assert.deepEqual(missing, []);
     assert.equal(data.usr, undefined);
     assert.deepEqual(missing, ['usr']);
+});
+
+test('expectBody: teks, regex, function; field yang tidak ada = tidak cocok', () => {
+    const res = { body: '{"status":"00","data":{"id":1}}' };
+    assert.equal(bodyMatches('"status":"00"', res), true);
+    assert.equal(bodyMatches('gagal', res), false);
+    const re = /"id":\d+/g; // flag g menyimpan posisi: hasil harus tetap sama saat diulang
+    assert.deepEqual([bodyMatches(re, res), bodyMatches(re, res)], [true, true]);
+    assert.equal(bodyMatches((j) => j.data.id === 1, res), true);
+    assert.equal(bodyMatches((j) => j.tidak.ada === 1, res), false);
+    assert.equal(bodyMatches((t) => t.startsWith('<html'), { body: '<html>' }), true);
+    assert.equal(bodyMatches('x', { body: null }), false);
+    assert.throws(() => bodyMatches(200, res), /expectBody/);
+});
+
+test('data acak: rentang dan format', () => {
+    const seen = new Set(Array.from({ length: 200 }, () => randomInt(1, 3)));
+    assert.deepEqual([...seen].sort(), [1, 2, 3]);
+    assert.match(uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    assert.match(randomString(12), /^[a-z0-9]{12}$/);
 });

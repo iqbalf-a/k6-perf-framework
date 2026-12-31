@@ -13,6 +13,7 @@
 export { MODE, createOptions, dispatchVu, distributeVus } from './core/config.js';
 export { setBpList, getVuUserIndex }       from './core/vuContext.js';
 export { runScript }                       from './core/runScript.js';
+export { think }                           from './core/think.js';
 export { getSession, clearSession }        from './core/session.js';
 export { api_duration, trx_duration }      from './core/metrics.js';
 
@@ -39,6 +40,7 @@ export {
     startOfYear, endOfYear, startOfMonth, endOfMonth,
 } from './utils/dateHelper.js';
 export { jsonpath } from './utils/jsonpath.js';
+export { randomInt, randomItem, randomString, uuid } from './utils/random.js';
 
 // ── Observability ─────────────────────────────────────────────────────────────
 export { pushLoki } from './observability/loki.js';

@@ -25,18 +25,14 @@ const dataset = loadCSV(import.meta.resolve('./PizzaOrder_data.csv'));
 export function PizzaOrder() {
     runScript({
         dataset, name: 'PizzaOrder', parameter, fn: (data, session) => {
-            let tx = '';
-
             // ── BP001_01 — Login → extract token dari JSON body ───────────────────────
             // POST /api/users/token/login  →  { "token": "abcd1234" }
-            tx = 'BP001_01_Login';
-            transaction(tx, () => {
+            transaction('BP001_01_Login', () => {
                 api({
                     name: '001_01_01_/api/users/token/login',
-                    url: `${parameter.BASE_URL}/api/users/token/login`,
+                    url: '/api/users/token/login',
                     method: 'POST',
-                    body: JSON.stringify({ username: data.username, password: data.password }),
-                    transaction: tx,
+                    body: { username: data.username, password: data.password },
                     headers: { 'Content-Type': 'application/json' },
                     extract: [
                         { name: 'token', type: 'jsonpath', path: '$.token' },
@@ -50,18 +46,16 @@ export function PizzaOrder() {
 
             // ── BP001_02 — Recommend Pizza → extract jsonpath + regex + header ────────
             // POST /api/pizza  →  { "pizza": { "id": 170941, "name": "...", "tool": "..." }, "calories": 425 }
-            tx = 'BP001_02_RecommendPizza';
-            transaction(tx, () => {
+            transaction('BP001_02_RecommendPizza', () => {
                 api({
                     name: '001_02_01_/api/pizza',
-                    url: `${parameter.BASE_URL}/api/pizza`,
+                    url: '/api/pizza',
                     method: 'POST',
-                    body: JSON.stringify({
+                    body: {
                         maxCaloriesPerSlice: 800,
                         mustBeVegetarian: false,
                         maxNumberOfToppings: 4,
-                    }),
-                    transaction: tx,
+                    },
                     extract: [
                         // path bersarang
                         { name: 'pizzaName', type: 'jsonpath', path: '$.pizza.name' },
@@ -79,26 +73,23 @@ export function PizzaOrder() {
             // GET /api/pizza/1  &  GET /api/pizza/2  — dikirim serentak via http.batch()
             // api() di dalam callback TIDAK dieksekusi langsung — dikumpulkan dulu,
             // lalu batch() kirim semuanya paralel setelah fn() selesai.
-            tx = 'BP001_03_GetPizzaDetails';
-            transaction(tx, () => {
-                batch(tx, () => {
-                    api({ name: '001_03_01_/api/pizza/1', url: `${parameter.BASE_URL}/api/pizza/1`,
+            transaction('BP001_03_GetPizzaDetails', () => {
+                batch(() => {
+                    api({ name: '001_03_01_/api/pizza/1', url: '/api/pizza/1',
                          extract: [{ name: 'pizza1Name', type: 'jsonpath', path: '$.name' }] });
-                    api({ name: '001_03_02_/api/pizza/2', url: `${parameter.BASE_URL}/api/pizza/2` });
+                    api({ name: '001_03_02_/api/pizza/2', url: '/api/pizza/2' });
                 });
             });
             sleep(1);
 
             // ── BP001_04 — Submit Rating ───────────────────────────────────────────────
             // POST /api/ratings  →  { "id": 12345, "stars": 5, "pizza_id": 1 }
-            tx = 'BP001_04_SubmitRating';
-            transaction(tx, () => {
+            transaction('BP001_04_SubmitRating', () => {
                 api({
                     name: '001_04_01_/api/ratings',
-                    url: `${parameter.BASE_URL}/api/ratings`,
+                    url: '/api/ratings',
                     method: 'POST',
-                    body: JSON.stringify({ stars: 5, pizza_id: 1 }),
-                    transaction: tx,
+                    body: { stars: 5, pizza_id: 1 },
                     expectedStatus: [200, 201],   // default framework: hanya 200 yang dianggap sukses
                     extract: [
                         { name: 'ratingId', type: 'jsonpath', path: '$.id' },
@@ -109,13 +100,11 @@ export function PizzaOrder() {
 
             // ── BP001_05 — List Ratings → extract all ─────────────────────────────────
             // GET /api/ratings  →  { "ratings": [ { "id": 1, "stars": 5, "pizza_id": 1 }, ... ] }
-            tx = 'BP001_05_ListRatings';
-            transaction(tx, () => {
+            transaction('BP001_05_ListRatings', () => {
                 api({
                     name: '001_05_01_/api/ratings',
-                    url: `${parameter.BASE_URL}/api/ratings`,
+                    url: '/api/ratings',
                     method: 'GET',
-                    transaction: tx,
                     extract: [
                         // all: true → setara Select Ordinal: All di VuGen
                         { name: 'ratingId', type: 'jsonpath', path: '$.ratings[*].id', all: true },

@@ -21,16 +21,12 @@ import { parameter } from '../parameter.config.js';
 
 export function BPxxx_NamaBP() {
     runScript({ name: 'BPxxx', parameter, fn: (data, session) => {
-        let tx = '';
-
-        tx = 'BPxxx_01_NamaTransaksi';
-        transaction(tx, () => {
+        transaction('BPxxx_01_NamaTransaksi', () => {
             api({
                 name       : '01_01_nama-endpoint',
-                url        : `${parameter.BASE_URL}/path/to/endpoint`,
+                url        : '/path/to/endpoint',
                 method     : 'POST',
-                body       : JSON.stringify({ key: 'value' }),
-                transaction: tx,
+                body       : { key: 'value' },
             });
         });
         sleep(1);
@@ -63,6 +59,8 @@ export function BPxxx_NamaBP() {
 | Baris CSV kurang dari VU (`loadtest`/`stress`) | Test dihentikan |
 
 Untuk kolom yang memang opsional, cek dulu dengan `'kodePromo' in data` supaya peringatannya tidak muncul.
+
+Semua opsi `api()` dan `runScript()` ada di [Referensi Scripting](./referensi).
 
 ## 3. Daftarkan di Scenario
 

@@ -11,6 +11,7 @@ const trx_duration_pass = new Trend('trx_duration_pass');
 const trx_duration_fail = new Trend('trx_duration_fail');
 
 class TransactionAbortError extends Error {}
+// `logged`: penyebabnya sudah dicetak sebagai [API ERROR] — runScript tidak mengulangnya.
 export class IterationAbortError extends Error {}
 
 // Satu transaksi = 1 sampel trx_count + trx_duration, SELALU tercatat:
@@ -48,5 +49,5 @@ export function transaction(name, fn) {
 
     trx_count_fail.add(1, tags);
     trx_duration_fail.add(duration, tags);
-    throw (error instanceof TransactionAbortError) ? new IterationAbortError(name) : error;
+    throw (error instanceof TransactionAbortError) ? Object.assign(new IterationAbortError(name), { logged: true }) : error;
 }

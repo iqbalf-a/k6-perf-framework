@@ -4,7 +4,7 @@
 import { sleep } from 'k6';
 // Semua API framework tersedia dari satu barrel. Tambahkan yang dipakai:
 //   addAutoHeader, deleteAutoHeader, clearAutoHeaders, batch, basicAuth,
-//   IterationAbortError, year, today, daysAgo, getSession, pushLoki, ...
+//   IterationAbortError, think, uuid, randomInt, randomItem, today, daysAgo, ...
 import {
     runScript, transaction, api,
 } from '../../../../framework/index.js';
@@ -20,10 +20,17 @@ import { parameter } from '../parameter.config.js';
 // const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));
 
 export function BPxxx_NamaBP() {
-    runScript({ /* dataset, */ name: 'BPxxx', parameter, fn: (data, session) => {
+    runScript({ /* dataset, */ name: 'BPxxx', parameter,
+    // ── init (OPSIONAL) — sekali per VU sebelum iterasi pertama, setara vuser_init.
+    // Cocok untuk login: session, auto-header, dan cookie hasilnya berlaku di semua
+    // iterasi. Hapus bila login memang bagian dari flow yang diukur tiap iterasi.
+    // init: (data, session) => {
+    //     Login('BPxxx_00_Login', data);
+    //     addAutoHeader('Authorization', `Bearer ${session.accessToken}`);
+    // },
+    fn: (data, session) => {
         // data    — baris CSV sesuai VU (data.userName, dll); hanya bila dataset dipakai
         // session — nilai hasil extract tersimpan di sini (session.token, dll); opsional
-        let tx = '';
 
         // ── Header global — berlaku untuk SEMUA request setelah baris ini ────────
         // (contoh dengan data.xxx di file ini butuh dataset)
@@ -31,48 +38,45 @@ export function BPxxx_NamaBP() {
         // addAutoHeader('X-Company-Id', data.companyId);
 
         // ── Transaksi umum (uncomment jika dipakai) ───────────────────────────────
-        // tx = 'BPxxx_01_Login';
-        // Login(tx, data);   // butuh dataset
+        // Login('BPxxx_01_Login', data);   // butuh dataset
         // sleep(1);
 
         // ── Single API (JSON body) ────────────────────────────────────────────────
-        // tx = 'BPxxx_01_NamaTransaksi';
-        // transaction(tx, () => {
+        // url diawali '/' → otomatis memakai parameter.BASE_URL
+        // body berupa object → otomatis dikirim sebagai JSON
+        // transaction('BPxxx_01_NamaTransaksi', () => {
         //     api({
         //         name       : '01_01_nama-endpoint',
-        //         url        : `${parameter.BASE_URL}/path/to/endpoint`,
+        //         url        : '/path/to/endpoint',
         //         method     : 'POST',
-        //         body       : JSON.stringify({ key: 'value' }),
-        //         transaction: tx,
+        //         body       : { key: 'value' },
         //         headers    : { 'X-Channel': 'web' },
         //         expectedStatus: [200, 201],   // opsional; default hanya 200 = sukses
+        //         // opsional: isi response juga harus benar (teks, /regex/, atau function)
+        //         expectBody : (json) => json.status === '00',
         //     });
         // });
         // sleep(1);
 
         // ── Single API (form-urlencoded) ──────────────────────────────────────────
-        // tx = 'BPxxx_02_NamaTransaksi';
-        // transaction(tx, () => {
+        // transaction('BPxxx_02_NamaTransaksi', () => {
         //     api({
         //         name       : '02_01_nama-endpoint',
-        //         url        : `${parameter.BASE_URL}/path/to/endpoint`,
+        //         url        : '/path/to/endpoint',
         //         method     : 'POST',
         //         body       : `grant_type=password&username=${data.userName}&password=${data.password}`,
-        //         transaction: tx,
         //         headers    : { 'Content-Type': 'application/x-www-form-urlencoded' },
         //     });
         // });
         // sleep(1);
 
         // ── Extract single dari response ──────────────────────────────────────────
-        // tx = 'BPxxx_03_NamaTransaksi';
-        // transaction(tx, () => {
+        // transaction('BPxxx_03_NamaTransaksi', () => {
         //     api({
         //         name       : '03_01_nama-endpoint',
-        //         url        : `${parameter.BASE_URL}/path/to/endpoint`,
+        //         url        : '/path/to/endpoint',
         //         method     : 'POST',
-        //         body       : JSON.stringify({ key: 'value' }),
-        //         transaction: tx,
+        //         body       : { key: 'value' },
         //         extract    : [
         //             { name: 'accessToken', type: 'jsonpath', path: '$.data.accessToken' },
         //             { name: 'sessionId',   type: 'header',   header: 'X-Session-Id'     },
@@ -89,13 +93,11 @@ export function BPxxx_NamaBP() {
         // sleep(1);
 
         // ── Extract all — setara Select Ordinal: All di VuGen ─────────────────────
-        // tx = 'BPxxx_04_NamaList';
-        // transaction(tx, () => {
+        // transaction('BPxxx_04_NamaList', () => {
         //     api({
         //         name       : '04_01_nama-list-endpoint',
-        //         url        : `${parameter.BASE_URL}/path/to/list`,
+        //         url        : '/path/to/list',
         //         method     : 'GET',
-        //         transaction: tx,
         //         extract    : [
         //             // single value
         //             { name: 'itemName',  type: 'jsonpath', path: '$.data.name' },
@@ -126,19 +128,17 @@ export function BPxxx_NamaBP() {
         // ── Batch — beberapa request PARALEL dalam satu transaksi ────────────────
         // api() di dalam callback TIDAK langsung execute — dikumpulkan dulu,
         // lalu batch() kirim semuanya serentak via http.batch() setelah fn() selesai.
-        // tx = 'BPxxx_05_NamaBatch';
-        // transaction(tx, () => {
-        //     batch(tx, () => {
-        //         api({ name: '05_01_endpoint-a', url: `${parameter.BASE_URL}/path/a`,
+        // transaction('BPxxx_05_NamaBatch', () => {
+        //     batch(() => {
+        //         api({ name: '05_01_endpoint-a', url: '/path/a',
         //              extract: [{ name: 'configValue', type: 'jsonpath', path: '$.data.value' }] });
-        //         api({ name: '05_02_endpoint-b', url: `${parameter.BASE_URL}/path/b`,
-        //              method: 'POST', body: JSON.stringify({ key: 'val' }) });
+        //         api({ name: '05_02_endpoint-b', url: '/path/b',
+        //              method: 'POST', body: { key: 'val' } });
         //     });
         // });
         // sleep(1);
 
-        // tx = 'BPxxx_99_Logout';
-        // Logout(tx);
+        // Logout('BPxxx_99_Logout');
 
         sleep(5);
     }});

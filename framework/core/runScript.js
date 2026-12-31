@@ -1,7 +1,9 @@
 import { getData, noData } from '../data/userProvider.js';
+import http from 'k6/http';
 import { getSession } from './session.js';
 import { IterationAbortError } from '../http/transaction.js';
-import { clearAutoHeaders } from '../http/headers.js';
+import { runState } from '../http/_trxState.js';
+import { clearAutoHeaders, restoreHeaders, snapshotHeaders } from '../http/headers.js';
 import { pushLoki } from '../observability/loki.js';
 
 // Entry point standar untuk setiap fungsi BP — setara "Action" di LoadRunner VuGen.
@@ -14,24 +16,34 @@ import { pushLoki } from '../observability/loki.js';
 //   name      — nama BP untuk pesan error (biasanya nama fungsi BP)
 //   parameter — [opsional] object dari parameter.config.js; parameter.CHANNEL dipakai
 //               sebagai label group Grafana (tag: ::CHANNEL); default: 'default'
-//   fn        — flow bisnis: fn(data, session)
+//               parameter.BASE_URL dipakai untuk url relatif: api({ url: '/api/login' })
+//   init      — [opsional] init(data, session): dijalankan SEKALI per VU, sebelum iterasi
+//               pertama (setara vuser_init), biasanya login. Session, auto-header, dan
+//               cookie hasilnya dipulihkan di awal tiap iterasi. Diulang bila init gagal
+//               atau ada response 401 (token kedaluwarsa).
+//   fn        — flow bisnis per iterasi: fn(data, session)
 //
 // Untuk stop iterasi dengan pesan custom, lempar IterationAbortError dari dalam fn:
 //   import { IterationAbortError } from '../../../../framework/index.js';
 //   throw new IterationAbortError('alasan custom');
 //   → output: [NamaBP] iterasi dibatalkan — transaksi gagal: alasan custom
 export function runScript(options) {
-    const { name, parameter, fn } = options;
+    const { name, parameter, init, fn } = options;
     // Cek key-nya, bukan nilainya: `dataset` yang ditulis tapi undefined adalah
     // kesalahan script, bukan BP tanpa CSV.
     const data = 'dataset' in options ? getData(options.dataset, name) : noData(name);
     const session = getSession();
-    if (parameter?.CHANNEL) session.channel = parameter.CHANNEL;   // jika tidak di-set → transaction() pakai 'default'
+    session.channel = parameter?.CHANNEL;   // jika tidak di-set → transaction() pakai 'default'
+
+    runState.baseUrl = parameter?.BASE_URL || '';
+    runState.unauthorized = false;
 
     try {
+        if (init) startFromInit(name, session, () => init(data, session));
         fn(data, session);
     } catch (e) {
         if (e instanceof IterationAbortError) {
+            if (e.logged) return;
             const msg = `[${name}] iterasi dibatalkan — transaksi gagal: ${e.message}`;
             console.error(msg);
             pushLoki('error', msg);
@@ -40,5 +52,39 @@ export function runScript(options) {
         }
     } finally {
         clearAutoHeaders();
+        if (runState.unauthorized) delete inits[name];
     }
+}
+
+// Hasil init per BP milik VU ini: { session, headers, cookies }
+const inits = {};
+
+function startFromInit(name, session, init) {
+    const saved = inits[name];
+    Object.keys(session).forEach(k => { if (k !== 'channel') delete session[k]; });
+    if (saved) {
+        Object.assign(session, saved.session);
+        restoreHeaders(saved.headers);
+        saved.cookies.forEach(([url, key, value]) => http.cookieJar().set(url, key, value, { path: '/' }));
+        return;
+    }
+
+    runState.visited = new Set();
+    try {
+        init();
+        inits[name] = { session: { ...session }, headers: snapshotHeaders(), cookies: collectCookies(runState.visited) };
+    } finally {
+        runState.visited = null;
+    }
+}
+
+// k6 mengosongkan cookie di tiap iterasi, jadi cookie login harus dicatat sendiri.
+function collectCookies(urls) {
+    const jar = http.cookieJar();
+    const found = {};
+    urls.forEach(url => {
+        const origin = url.match(/^https?:\/\/[^/]+/)[0];
+        Object.entries(jar.cookiesForURL(url)).forEach(([key, values]) => { found[`${origin} ${key}`] = [origin, key, values[0]]; });
+    });
+    return Object.values(found);
 }

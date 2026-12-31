@@ -17,14 +17,26 @@ function saveToSession(name, value) {
 
 function saveAllToSession(name, values) {
     const session = getSession();
+    for (let i = values.length + 1; `${name}_${i}` in session; i++) delete session[`${name}_${i}`];
     session[`${name}_count`] = values.length;
     values.forEach((v, i) => { session[`${name}_${i + 1}`] = v; });
+}
+
+// Nilai lama (dari request atau iterasi sebelumnya) tidak boleh terpakai lagi:
+// loop `while (session.nextToken)` tidak akan berhenti, atau request berikutnya
+// memakai id milik data lain.
+function forget(name) {
+    const session = getSession();
+    if (name in session && session.token === session[name]) delete session.token;
+    delete session[name];
+    if (`${name}_count` in session) saveAllToSession(name, []);
 }
 
 // notFound: 'warning' (default) — console.warn, lanjut (setara NOTFOUND=WARNING di VuGen)
 //           'error'             — console.error, lanjut
 //           'ignore'            — silent, cocok untuk loop/pagination yang memang boleh kosong
 function handleNotFound(name, path, notFound) {
+    forget(name);
     if (notFound === 'ignore') return;
     const msg = `[extract] NOTFOUND "${path}" → session.${name} tidak diset`;
     if (notFound === 'error') console.error(msg);
@@ -51,6 +63,7 @@ export function extractJsonpath(res, path, name, all = false, notFound = 'warnin
     try {
         body = JSON.parse(res.body);
     } catch (e) {
+        forget(name);
         console.error(`[extract] Gagal parse JSON untuk path "${path}": ${e.message}`);
         return null;
     }
@@ -111,6 +124,7 @@ export function runExtract(res, extracts) {
                     catch (err) { parseError = err; }
                 }
                 if (parseError) {
+                    forget(e.name);
                     if (e.notFound !== 'ignore') {
                         console.error(`[extract] Response bukan JSON valid — session.${e.name} tidak diset (path "${e.path}"): ${parseError.message}`);
                     }

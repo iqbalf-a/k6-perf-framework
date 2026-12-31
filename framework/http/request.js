@@ -5,15 +5,17 @@
 //   handleResponse() : metrik, check, extract, log error, inspect
 // ─────────────────────────────────────────────────────────────────────────────
 import http from 'k6/http';
+import exec from 'k6/execution';
 import { check } from 'k6';
 import { buildHeaders, removeHeader } from './headers.js';
 import { api_duration } from '../core/metrics.js';
 import { getSession } from '../core/session.js';
 import { lokiActive, pushLoki } from '../observability/loki.js';
+import { bodyMatches } from '../utils/expectBody.js';
 import { redactBody, redactKeys } from '../utils/redact.js';
 import { runExtract } from './extract.js';
 import { inspectActive, emitInspect, clipBody } from './inspect.js';
-import { trxState } from './_trxState.js';
+import { runState, trxState } from './_trxState.js';
 
 const DEBUG_ALL     = __ENV.DEBUG === 'true';
 const MAX_LOKI_BODY = 16 * 1024;
@@ -30,16 +32,35 @@ function responseCallbackFor(expected) {
     return callbacks[key];
 }
 
+// '/api/login' → parameter.BASE_URL + '/api/login'
+function fullUrl(url) {
+    if (!String(url).startsWith('/')) return url;
+    if (!runState.baseUrl) exec.test.abort(`url "${url}" relatif, tapi parameter.BASE_URL tidak ada. Isi BASE_URL di parameter.config.js dan kirim \`parameter\` ke runScript().`);
+    return runState.baseUrl.replace(/\/$/, '') + url;
+}
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !(v instanceof ArrayBuffer) && !ArrayBuffer.isView(v);
+// Body berisi http.file() → k6 mengirimnya sebagai multipart dan mengisi Content-Type sendiri.
+const hasFile = (body) => isPlainObject(body) && Object.values(body).some(v => isPlainObject(v) && 'filename' in v && 'content_type' in v);
+
+// Object + Content-Type JSON → JSON. Tanpa ini k6 mengirimnya sebagai form
+// (a=1&b=2) sementara header-nya mengaku JSON. Untuk form, k6 yang meng-encode.
+function encodeBody(body, headers) {
+    if (!isPlainObject(body) || hasFile(body)) return body;
+    const type = Object.keys(headers).find(h => h.toLowerCase() === 'content-type');
+    return type && /json/i.test(headers[type]) ? JSON.stringify(body) : body;
+}
+
 export function prepareRequest(request, defaultTransaction) {
     const {
-        name,
-        url,
         body = null,
         headers = {},
         excludeHeaders = [],   // web_remove_header: hapus header auto-inject untuk request ini
         extract = [],
         debug = false,
+        expectBody,
     } = request;
+    const url = fullUrl(request.url);
 
     const method = String(request.method || 'GET').toUpperCase();
     const transaction = request.transaction || defaultTransaction || trxState.name || '';
@@ -48,6 +69,7 @@ export function prepareRequest(request, defaultTransaction) {
         : (method === 'OPTIONS' ? [200, 204] : [200]);
 
     const finalHeaders = buildHeaders(method, headers);
+    if (hasFile(body)) removeHeader(finalHeaders, 'Content-Type');
     excludeHeaders.forEach(h => removeHeader(finalHeaders, h));
     if (method === 'OPTIONS') {
         removeHeader(finalHeaders, 'Authorization');
@@ -57,13 +79,15 @@ export function prepareRequest(request, defaultTransaction) {
     // Query string dibuang dari tag & nama check: nilainya biasanya unik per
     // request (id, timestamp) dan bikin jumlah time series meledak.
     const cleanUrl = url.split('?')[0];
+    const path = cleanUrl.replace(/^https?:\/\/[^/]+/, '');
+    const name = request.name || path;
     const tags = { api: name, transaction };
     if (cleanUrl !== url) tags.name = cleanUrl;
 
     return {
-        name, url, cleanUrl, method, transaction, expected, extract,
+        name, url, cleanUrl, path, method, transaction, expected, expectBody, extract,
         debug  : debug || DEBUG_ALL,
-        body   : method === 'OPTIONS' ? null : body,
+        body   : method === 'OPTIONS' ? null : encodeBody(body, finalHeaders),
         headers: finalHeaders,
         params : { headers: finalHeaders, tags, responseCallback: responseCallbackFor(expected) },
     };
@@ -79,9 +103,13 @@ export function debugRequest(p) {
     ]));
 }
 
-// Mengembalikan true bila status sesuai harapan.
+// Mengembalikan true bila status (dan isi, jika ada expectBody) sesuai harapan.
 export function handleResponse(p, res, { batch = false } = {}) {
-    const isSuccess = p.expected.includes(res.status);
+    const statusOk  = p.expected.includes(res.status);
+    const bodyOk    = !statusOk || p.expectBody === undefined || bodyMatches(p.expectBody, res);
+    const isSuccess = statusOk && bodyOk;
+    if (res.status === 401 && !statusOk) runState.unauthorized = true;
+    if (runState.visited) runState.visited.add(p.cleanUrl);
     const duration  = res.timings.duration;
 
     if (p.debug) {
@@ -95,8 +123,9 @@ export function handleResponse(p, res, { batch = false } = {}) {
 
     api_duration.add(duration, { api: p.name, transaction: p.transaction });
 
-    const path = p.cleanUrl.replace(/^https?:\/\/[^/]+/, '');
-    check(res, { [`${p.name}_${path} | status ${res.status}`]: () => isSuccess });
+    const label = p.name === p.path ? p.path : `${p.name}_${p.path}`;
+    check(res, { [`${label} | status ${res.status}`]: () => statusOk });
+    if (statusOk && p.expectBody !== undefined) check(res, { [`${label} | isi response sesuai`]: () => bodyOk });
 
     if (p.extract.length > 0 && p.method !== 'OPTIONS') {
         runExtract(res, p.extract);
@@ -115,13 +144,13 @@ export function handleResponse(p, res, { batch = false } = {}) {
         emitInspect({
             tx: p.transaction, api: p.name, method: p.method, url: p.url, ...(batch && { batch }),
             reqHeaders: p.headers, reqBody: clipBody(p.body),
-            status: res.status, ok: isSuccess, duration: Math.round(duration),
+            status: res.status, ok: isSuccess, bodyOk, duration: Math.round(duration),
             resHeaders: res.headers, resBody: clipBody(res.body),
         });
     }
 
     if (!isSuccess) {
-        const reason = res.status === 0 && res.error ? `0 (${res.error})` : res.status;
+        const reason = !bodyOk ? `${res.status}, isi tidak sesuai expectBody` : res.status === 0 && res.error ? `0 (${res.error})` : res.status;
         console.error(`[API ERROR] ${p.name} | ${p.method} ${p.cleanUrl} → status ${reason} | transaksi ${p.transaction || '-'} | VU ${__VU} iter ${__ITER}`);
     }
 

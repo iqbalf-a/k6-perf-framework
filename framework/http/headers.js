@@ -40,6 +40,13 @@ export function clearAutoHeaders() {
     Object.assign(baseHeaders, _defaults);
 }
 
+// Dipakai runScript({ init }): simpan & pulihkan header hasil login.
+export const snapshotHeaders = () => ({ ...baseHeaders });
+export function restoreHeaders(saved) {
+    for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];
+    Object.assign(baseHeaders, saved);
+}
+
 export function buildHeaders(method = 'GET', customHeaders = {}) {
     const headers = { ...baseHeaders };
     if (method !== 'GET' && method !== 'HEAD' && findKey(headers, 'Content-Type') === undefined) {
