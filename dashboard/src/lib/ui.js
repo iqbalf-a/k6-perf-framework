@@ -1,7 +1,7 @@
 /* Kelas Tailwind & helper kecil yang dipakai lintas halaman. */
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
-export const MAIN      = 'min-w-0 px-10 py-9 max-[900px]:px-5 max-[900px]:py-6';
+export const MAIN      = 'min-w-0 px-6 py-6 max-[900px]:px-3 max-[900px]:py-4';
 export const CARD      = 'bg-surface border border-border rounded-xl min-w-0';   // tanpa padding
 export const PANEL     = `${CARD} p-6`;
 export const PANEL_H2  = 'm-0 mb-4 text-[13px] font-semibold text-head';
@@ -19,6 +19,8 @@ export const BTN_OUTLINE = 'bg-transparent border border-border text-text text-[
 export const BTN_ACCENT  = 'w-fit bg-transparent border border-accent text-accent text-[12px] font-medium py-1.5 px-3.5 rounded-lg cursor-pointer hover:bg-accent-soft disabled:opacity-50 disabled:cursor-not-allowed';
 export const BTN_REMOVE  = 'bg-transparent border border-bad/60 text-bad text-[11px] py-1 px-2.5 rounded-lg cursor-pointer hover:bg-bad/10';
 export const CODE_BLOCK  = 'm-0 bg-code text-text font-mono text-[11.5px] leading-[1.55] overflow-auto scroll-thin';
+
+export const METHOD_COLOR = { GET: 'text-cyan', POST: 'text-good', PUT: 'text-warn', PATCH: 'text-purple', DELETE: 'text-bad' };
 
 // 7 warna seri (nilainya per tema di index.css, sudah dicek aman buta warna).
 // Warna mengikuti ENTITAS, bukan urutan tampil; di luar 7 besar memakai abu-abu.

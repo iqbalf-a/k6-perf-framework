@@ -6,7 +6,7 @@ import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
-import { isLocalRequest, saveScript } from '../lib/scriptFiles.js';
+import { isLocalRequest, readScript, saveScript } from '../lib/scriptFiles.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -148,14 +148,16 @@ export function createRunnerRouter(root) {
     } catch { res.json({ channels: [] }); }
   });
 
-  // ── Simpan script dari Script Generator ─────────────────────────────────────
-  router.post('/api/scripts', (req, res) => {
+  // ── Buka & simpan script dari Script Generator ──────────────────────────────
+  const scriptAccess = (action) => (req, res) => {
     if (!isLocalRequest(req)) {
-      return res.status(403).json({ error: 'Script hanya bisa disimpan dari komputer yang menjalankan dashboard, lewat http://localhost. Dari komputer lain, gunakan tombol Salin.' });
+      return res.status(403).json({ error: 'Script hanya bisa dibuka dan disimpan dari komputer yang menjalankan dashboard, lewat http://localhost. Dari komputer lain, gunakan tombol Salin.' });
     }
-    try { res.json(saveScript(SCRIPTS_DIR, req.body || {})); }
-    catch (err) { res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal menyimpan script: ${err.message}` }); }
-  });
+    try { res.json(action(req)); }
+    catch (err) { res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal mengakses file script: ${err.message}` }); }
+  };
+  router.get('/api/scripts/source', scriptAccess((req) => readScript(SCRIPTS_DIR, req.query)));
+  router.post('/api/scripts', scriptAccess((req) => saveScript(SCRIPTS_DIR, req.body || {})));
 
   // ── Riwayat run (CSV di results/) ────────────────────────────────────────────
   router.get('/api/results', (req, res) => {

@@ -96,7 +96,7 @@ test('HAR: script hasil import lengkap', () => {
     assert.equal(base, 'https://api.bank.co.id');
     assert.deepEqual(secrets, ['password']);
     assert.deepEqual(steps.map((s) => [s.transaction, s.apis.length, s.think]), [['BP1_01_Login', 2, '6'], ['BP1_02_Transfer', 1, '1']]);
-    const src = buildScript({ bpName: 'BP1', baseUrl: 'parameter.BASE_URL', steps });
+    const src = buildScript({ bpName: 'BP1', steps });
     for (const part of [
         "addAutoHeader('X-Channel', 'web');",
         "url: '/v1/accounts?limit=200',",

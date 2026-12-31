@@ -47,7 +47,7 @@ function LoadPage({ onData }) {
   const [drag, setDrag] = React.useState(false);
   return (
     <>
-      <PageHeader eyebrow="Analisa Hasil" title="Results Dashboard"
+      <PageHeader title="Results"
         description="Muat file CSV hasil k6 untuk melihat TPS/RPS, latency, checks, dan detail per transaksi & API." />
       <section className={cx(PANEL, 'grid grid-cols-[minmax(240px,360px)_minmax(0,1fr)] gap-6 mb-4 max-[900px]:grid-cols-1')}>
         <div className={cx('relative grid place-content-center gap-1 min-h-[130px] border border-dashed rounded-lg text-center transition-colors focus-within:border-accent',

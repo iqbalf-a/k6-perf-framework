@@ -24,15 +24,26 @@ export function isLocalRequest(req) {
     && (host === 'localhost' || net.isIP(host) > 0);
 }
 
-/* previous : isi terakhir yang disimpan halaman ini. Bila file masih sama, boleh ditimpa
-              tanpa bertanya; bila berbeda, file itu milik/hasil edit user.
-   → { path, importPath, created: file lain yang ikut dibuat, backup, baseUrl di config } */
-export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite, baseUrl = '', csvColumns = null }) {
+function checkNames(channel, bp) {
   for (const [label, value] of [['Channel', channel], ['Nama Business Process', bp]]) {
     if (typeof value !== 'string' || !NAME.test(value)) throw fail(400, `${label} hanya boleh berisi huruf, angka, _ dan -.`);
     if (RESERVED.test(value)) throw fail(400, `${label} "${value}" tidak bisa dipakai.`);
   }
-  if (typeof code !== 'string' || !code.includes(`export function ${bp}(`)) throw fail(400, 'Isi script tidak valid.');
+}
+
+export function readScript(scriptsDir, { channel, bp }) {
+  checkNames(channel, bp);
+  const code = read(path.join(scriptsDir, channel, bp, `${bp}.js`));
+  if (code === null) throw fail(404, `workspace/scripts/${channel}/${bp}/${bp}.js tidak ditemukan.`);
+  return { code: lf(code) };
+}
+
+/* previous : isi terakhir yang disimpan halaman ini. Bila file masih sama, boleh ditimpa
+              tanpa bertanya; bila berbeda, file itu milik/hasil edit user.
+   → { path, importPath, created: file lain yang ikut dibuat, backup, baseUrl di config } */
+export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite, baseUrl = '', csvColumns = null }) {
+  checkNames(channel, bp);
+  if (typeof code !== 'string' || !/export\s+function\s/.test(code)) throw fail(400, 'Isi script tidak valid.');
 
   const dir = path.join(scriptsDir, channel, bp);
   const file = path.join(dir, `${bp}.js`);
@@ -58,7 +69,7 @@ export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite,
   }
 
   if (foreign) fs.writeFileSync(`${file}.bak`, current);
-  fs.writeFileSync(file, code);
+  fs.writeFileSync(file, current?.includes('\r\n') ? lf(code).replace(/\n/g, '\r\n') : code); // akhir baris file lama dipertahankan
   return {
     path: show(file), importPath: `../scripts/${channel}/${bp}/${bp}.js`, created,
     backup: foreign ? `${show(file)}.bak` : null,

@@ -92,7 +92,7 @@ export function RunnerPage({ active, wanted, onBusy, onResult }) {
 
   return (
     <>
-      <PageHeader eyebrow="Runner" title="Run Test" description="Pilih scenario, atur mode, jalankan k6, dan lihat log real-time." />
+      <PageHeader title="Run Test" description="Pilih scenario, atur mode, jalankan k6, dan lihat log real-time." />
       {error && <Notice className="mb-4">Gagal memuat scenario: {error}</Notice>}
       {scenarios?.length === 0 && <Notice tone="warn" className="mb-4">Belum ada scenario di workspace/scenarios. Salin scenario_template.js, atau susun lewat Scenario Generator.</Notice>}
 

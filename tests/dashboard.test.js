@@ -5,7 +5,7 @@ import { generateScenarioSource, normalizeScenario, parseScenarioSource } from '
 import { autoGranularity, buildChartView } from '../dashboard/src/lib/chartData.js';
 import { parseOffset } from '../dashboard/src/lib/format.js';
 import { switchMode, toScenario, validateScenario } from '../dashboard/src/lib/scenarioForm.js';
-import { buildScript, toIdent, usesCsvData } from '../dashboard/src/lib/scriptTemplate.js';
+import { buildScript, toIdent } from '../dashboard/src/lib/scriptTemplate.js';
 
 const bp = (ch, over = {}) => ({ name: ch, fn: 'Main', importPath: `../scripts/${ch}/BP/BP.js`, value: 1, thinkTime: 0.5, ...over });
 const loadConfig = { rampStep: 2, rampInterval: 0.5, holdDuration: 3, totalVus: 10 };
@@ -77,30 +77,12 @@ test('time filter: format offset', () => {
     for (const bad of ['abc', '1:', '-5', '1:2:3:4']) assert.ok(Number.isNaN(parseOffset(bad)), bad);
 });
 
-test('script generator: nama function valid & base URL tersisip benar', () => {
+test('script generator: nama function valid & URL tertulis benar', () => {
     assert.equal(toIdent('BP 01-Login'), 'BP_01_Login');
     assert.equal(toIdent('01Login'), 'BP01Login');
     const api = { name: "it's", method: 'GET', path: '/x', headers: '', body: '' };
-    const src = buildScript({ channel: 'C', bpName: 'BP1', baseUrl: 'parameter.BASE_URL', steps: [{ transaction: 'T', apis: [api] }] });
+    const src = buildScript({ channel: 'C', bpName: 'BP1', steps: [{ transaction: 'T', apis: [api] }] });
     assert.match(src, /url: '\/x'/);
-    assert.match(buildScript({ bpName: 'B', baseUrl: 'parameter.BASE_URL_SUB', steps: [{ transaction: 'T', apis: [api] }] }), /url: `\$\{parameter\.BASE_URL_SUB\}\/x`/);
-    assert.match(buildScript({ bpName: 'B', baseUrl: '', steps: [{ transaction: 'T', apis: [{ ...api, path: '/x/${data.id}' }] }] }), /url: `\/x\/\$\{data\.id\}`/);
+    assert.match(buildScript({ bpName: 'B', steps: [{ transaction: 'T', apis: [{ ...api, path: '/x/${data.id}' }] }] }), /url: `\/x\/\$\{data\.id\}`/);
     assert.match(src, /name: 'it\\'s'/);
-    assert.match(buildScript({ bpName: 'B', baseUrl: 'https://a.test/', steps: [{ transaction: 'T', apis: [api] }] }), /url: `https:\/\/a\.test\/x`/);
-});
-
-test('script generator: CSV hanya ditulis bila dipilih', () => {
-    const steps = (over) => [{ transaction: 'T', apis: [{ name: 'a', method: 'POST', path: '/x', headers: '', body: '', ...over }] }];
-    assert.doesNotMatch(buildScript({ bpName: 'BP1', steps: steps() }), /csv|dataset/i);
-    const csv = buildScript({ bpName: 'BP1', useCsv: true, steps: steps() });
-    assert.match(csv, /runScript, loadCSV, transaction/);
-    assert.match(csv, /const dataset = loadCSV\(import\.meta\.resolve\('\.\/BP1_data\.csv'\)\);/);
-    assert.match(csv, /dataset, name: 'BP1'/);
-
-    assert.equal(usesCsvData(steps({ body: 'JSON.stringify({ id: data.id })' })), true);
-    assert.equal(usesCsvData(steps({ headers: "{ 'X-U': data['user'] }" })), true);
-    assert.equal(usesCsvData(steps({ path: '/u/${data.id}' })), true);
-    assert.equal(usesCsvData(steps({ path: '/files/data.json' })), false);
-    assert.equal(usesCsvData(steps({ body: 'JSON.stringify({ id: session.data.id })' })), false);
-    assert.equal(usesCsvData(steps({ method: 'GET', body: 'data.id' })), false); // body GET tidak ditulis
 });

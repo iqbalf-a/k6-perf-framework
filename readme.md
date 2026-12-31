@@ -150,7 +150,7 @@ Ketik **`k6perf`** (tanpa ekstensi) — CMD otomatis memakai `k6perf.cmd`. Untuk
 k6perf dashboard
 ```
 
-Buka **http://localhost:3000** — untuk analisa hasil CSV, dokumentasi (tab Documentation), dan generator script/scenario. Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
+Buka **http://localhost:3000** — terdiri dari tiga halaman: `/run` (jalankan & analisa test), `/tools` (generator script/scenario), dan `/docs` (panduan). Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
 
 **Mode dev vs produksi:**
 - `k6perf dashboard` memakai hasil build di `dashboard\dist\` yang sudah ikut di repo.

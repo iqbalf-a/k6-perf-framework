@@ -38,6 +38,8 @@ npm test                                          # Unit test (node --test)
   - `server.js`, `routes/runner.js`, `lib/` — backend
   - `shared/scenario.js` — baca/tulis file scenario (dipakai server & UI)
   - `src/pages`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css`
+  - `src/lib/nav.js` — tiga halaman: `/run`, `/tools`, `/docs`
+  - `src/lib/scriptTree.js` — kode script ↔ tree di Script Generator
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni
 - `results/` — Output CSV hasil test
@@ -47,6 +49,7 @@ npm test                                          # Unit test (node --test)
 - `GET /api/scenarios/detail` — List scenario + BP breakdown
 - `POST /api/scenarios/:name` — Simpan scenario
 - `GET /api/scripts` — List channel & BP
+- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (hanya dari komputer yang menjalankan dashboard)
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test
 - `POST /api/run` — Jalankan scenario

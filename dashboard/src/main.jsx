@@ -11,8 +11,8 @@ import '@fontsource/geist-mono/700.css';
 import './index.css';
 
 import { SearchPalette } from './components/SearchPalette.jsx';
-import { Sidebar } from './components/Sidebar.jsx';
-import { getRoute } from './lib/nav.js';
+import { Shell } from './components/Shell.jsx';
+import { AREAS, areaOf, DOCS_NAV, getRoute } from './lib/nav.js';
 import { ThemeContext, useTheme } from './lib/theme.js';
 import { MAIN } from './lib/ui.js';
 import { DocsPage } from './pages/DocsPage.jsx';
@@ -24,16 +24,23 @@ import { ScenarioGeneratorPage } from './pages/ScenarioGeneratorPage.jsx';
 import { ScriptGeneratorPage } from './pages/ScriptGeneratorPage.jsx';
 import { ScriptsPage } from './pages/ScriptsPage.jsx';
 
+const labelOf = (route) => [...AREAS.flatMap((a) => a.items || []), ...DOCS_NAV.flatMap((d) => d.items.map((it) => ({ id: `docs/${it.path}`, label: it.label })))]
+  .find((it) => it.id === route)?.label;
+
 function App() {
   const [route, setRoute] = React.useState(getRoute);
   const [result, setResult] = React.useState(null);        // hasil CSV yang sedang dibuka
   const [wanted, setWanted] = React.useState(null);        // scenario yang dipilih dari pencarian
   const [toInspect, setToInspect] = React.useState(null);  // script yang baru disimpan, langsung dicoba
+  const [toEdit, setToEdit] = React.useState(null);        // script yang dibuka dari daftar / pencarian
   const [searchOpen, setSearchOpen] = React.useState(false);
   const [running, setRunning] = React.useState({ run: false, inspect: false });
   const [theme, toggleTheme] = useTheme();
 
   React.useEffect(() => {
+    // Alamat lama atau "/" → alamat sebenarnya.
+    const path = `/${getRoute()}`;
+    if (window.location.pathname !== path) window.history.replaceState(null, '', path);
     const onPop = () => setRoute(getRoute());
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); }
@@ -42,42 +49,43 @@ function App() {
     window.addEventListener('keydown', onKey);
     return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('keydown', onKey); };
   }, []);
+  React.useEffect(() => { document.title = `${labelOf(route) || areaOf(route).title} · k6 ${areaOf(route).label}`; }, [route]);
 
-  // id: '' | 'run' | … | 'docs/<path>'
+  // id = path URL: 'run' | 'tools/scenario' | 'docs/<path>'
   const go = React.useCallback((id) => {
-    if (window.location.hash.slice(1) !== id) window.history.pushState(null, '', `#${id}`);
-    setRoute(getRoute());
+    if (window.location.pathname !== `/${id}`) window.history.pushState(null, '', `/${id}`);
+    const next = getRoute();
+    if (next !== id) window.history.replaceState(null, '', `/${next}`); // 'docs' → halaman pertamanya
+    setRoute(next);
     window.scrollTo(0, 0);
   }, []);
 
-  const showResult = React.useCallback((r) => { setResult(r); go(''); }, [go]);
+  const showResult = React.useCallback((r) => { setResult(r); go('run/results'); }, [go]);
+  const editScript = React.useCallback((s) => { setToEdit({ ...s }); go('tools'); }, [go]);
   const onRunBusy = React.useCallback((b) => setRunning((r) => ({ ...r, run: b })), []);
   const onInspectBusy = React.useCallback((b) => setRunning((r) => ({ ...r, inspect: b })), []);
 
   return (
     <ThemeContext.Provider value={theme}>
-      <div className="min-h-screen grid grid-cols-[264px_minmax(0,1fr)] max-[900px]:grid-cols-[minmax(0,1fr)] max-[900px]:content-start">
-        <Sidebar route={route} go={go} theme={theme} toggleTheme={toggleTheme} onSearch={() => setSearchOpen(true)}
-          running={running.run ? 'run' : running.inspect ? 'inspect' : null} />
+      <Shell route={route} go={go} theme={theme} toggleTheme={toggleTheme} onSearch={() => setSearchOpen(true)}
+        running={running.run ? 'run' : running.inspect ? 'run/inspect' : null}>
         {searchOpen && (
-          <SearchPalette onClose={() => setSearchOpen(false)} go={go}
+          <SearchPalette onClose={() => setSearchOpen(false)} go={go} onScript={editScript}
             onScenario={(name) => { setWanted({ name }); go('run'); }} />
         )}
 
-        {route.startsWith('docs/')
-          ? <DocsPage docPath={route.slice(5)} go={go} />
-          : null}
+        {route.startsWith('docs/') && <DocsPage docPath={route.slice(5)} go={go} />}
         <main className={MAIN} hidden={route.startsWith('docs/')}>
           {/* Tiga halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
           <div hidden={route !== 'run'}><RunnerPage active={route === 'run'} wanted={wanted} onBusy={onRunBusy} onResult={showResult} /></div>
-          <div hidden={route !== 'inspect'}><InspectorPage active={route === 'inspect'} wanted={toInspect} onBusy={onInspectBusy} /></div>
-          {route === '' && <ResultsPage result={result} setResult={setResult} />}
-          {route === 'scripts' && <ScriptsPage />}
-          {route === 'results' && <HistoryPage onResult={showResult} />}
-          <div hidden={route !== 'script'}><ScriptGeneratorPage active={route === 'script'} onTry={(t) => { setToInspect(t); go('inspect'); }} /></div>
-          {route === 'scenario' && <ScenarioGeneratorPage />}
+          <div hidden={route !== 'run/inspect'}><InspectorPage active={route === 'run/inspect'} wanted={toInspect} onBusy={onInspectBusy} /></div>
+          <div hidden={route !== 'tools'}><ScriptGeneratorPage active={route === 'tools'} wanted={toEdit} onTry={(t) => { setToInspect(t); go('run/inspect'); }} /></div>
+          {route === 'run/results' && <ResultsPage result={result} setResult={setResult} />}
+          {route === 'run/history' && <HistoryPage onResult={showResult} />}
+          {route === 'tools/scripts' && <ScriptsPage onOpen={editScript} />}
+          {route === 'tools/scenario' && <ScenarioGeneratorPage />}
         </main>
-      </div>
+      </Shell>
     </ThemeContext.Provider>
   );
 }

@@ -1,13 +1,12 @@
 import React from 'react';
 import { getJson } from '../lib/api.js';
-import { BTN, BTN_DANGER, CARD, CODE_BLOCK, EYEBROW, LABEL, PANEL, cx } from '../lib/ui.js';
+import { BTN, BTN_DANGER, CARD, CODE_BLOCK, EYEBROW, LABEL, METHOD_COLOR as METHOD, PANEL, cx } from '../lib/ui.js';
 import { listFolders, pickFolder, comboOf, scriptOptions } from '../lib/scenarioForm.js';
 import { RUN_STATUS, useK6Stream } from '../lib/useK6Stream.js';
 import { Caret, Notice, PageHeader } from '../components/common.jsx';
 import { LogView, useLogBuffer } from '../components/LogView.jsx';
 import { SearchableSelect } from '../components/SearchableSelect.jsx';
 
-const METHOD = { GET: 'text-cyan', POST: 'text-good', PUT: 'text-warn', PATCH: 'text-purple', DELETE: 'text-bad' };
 const PREFIX = '@@REQRES ';
 
 const prettyBody = (clip) => {
@@ -116,7 +115,7 @@ export function InspectorPage({ active, wanted, onBusy }) {
 
   return (
     <>
-      <PageHeader eyebrow="Workspace" title="API Inspector"
+      <PageHeader title="API Inspector"
         description="Jalankan satu script BP (1 VU, 1 iterasi) dan periksa request/response tiap API, untuk memastikan script benar sebelum load test." />
 
       <section className={cx(PANEL, 'grid gap-4 mb-4')}>

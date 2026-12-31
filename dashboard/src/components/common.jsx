@@ -1,12 +1,11 @@
 import React from 'react';
-import { cx, EYEBROW } from '../lib/ui.js';
+import { cx } from '../lib/ui.js';
 
-export function PageHeader({ title, eyebrow, description }) {
+export function PageHeader({ title, description }) {
   return (
-    <header className="max-w-[920px] mb-6">
-      <span className={EYEBROW}>{eyebrow}</span>
-      <h1 className="mt-1.5 mb-2 text-[22px] font-bold tracking-[-.02em] text-head">{title}</h1>
-      <p className="m-0 max-w-[700px] text-muted text-[13px] leading-[1.7]">{description}</p>
+    <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mb-5">
+      <h1 className="m-0 text-[17px] font-bold tracking-[-.01em] text-head">{title}</h1>
+      <p className="m-0 text-muted text-[12.5px] leading-[1.6]">{description}</p>
     </header>
   );
 }

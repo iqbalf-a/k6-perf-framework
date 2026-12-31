@@ -4,7 +4,7 @@ import { BTN_OUTLINE, CARD, EYEBROW, cx } from '../lib/ui.js';
 import { Notice, PageHeader } from '../components/common.jsx';
 import { openPath } from './ResultsPage.jsx';
 
-/* Daftar CSV di results/, klik untuk buka di Results Dashboard. */
+/* Daftar CSV di results/, klik untuk buka di Results. */
 export function HistoryPage({ onResult }) {
   const [results, setResults] = React.useState(null);
   const [busy, setBusy] = React.useState('');
@@ -23,7 +23,7 @@ export function HistoryPage({ onResult }) {
   const th = cx(EYEBROW, 'text-left py-3 px-5 border-b border-border whitespace-nowrap');
   return (
     <>
-      <PageHeader eyebrow="Runner" title="Run History" description="Hasil CSV di folder results/. Klik Buka untuk menganalisanya di Results Dashboard." />
+      <PageHeader title="Run History" description="Hasil CSV di folder results/. Klik Buka untuk menganalisanya." />
       {error && <Notice className="mb-4">{error}</Notice>}
       <section className={cx(CARD, 'overflow-x-auto')}>
         <table className="w-full border-collapse text-[12.5px]">

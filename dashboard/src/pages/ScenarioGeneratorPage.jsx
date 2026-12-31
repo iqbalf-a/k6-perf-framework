@@ -20,7 +20,7 @@ export function ScenarioGeneratorPage() {
   const problem = validateScenario(scenario);
   return (
     <>
-      <PageHeader eyebrow="Generator" title="Scenario Generator" description="Susun daftar BP, alokasi VU, dan ramp-up, lalu salin kodenya ke workspace/scenarios." />
+      <PageHeader title="Scenario Generator" description="Susun daftar BP, alokasi VU, dan ramp-up, lalu salin kodenya ke workspace/scenarios." />
       {error && <Notice className="mb-4">{error}</Notice>}
       <div className="grid grid-cols-2 gap-4 max-[1100px]:grid-cols-[minmax(0,1fr)]">
         <section className={cx(PANEL, 'grid grid-cols-[minmax(0,1fr)] gap-4 content-start')}>

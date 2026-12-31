@@ -1,15 +1,17 @@
-export const NAV = [
-  { title: 'Workspace', items: [
-    { id: '',        label: 'Results Dashboard' },
-    { id: 'run',     label: 'Run Test'          },
-    { id: 'inspect', label: 'API Inspector'     },
-    { id: 'scripts', label: 'Scripts'           },
-    { id: 'results', label: 'Run History'       },
+/* Tiga halaman terpisah, masing-masing dengan alamat & menu sendiri. id = path URL. */
+export const AREAS = [
+  { id: 'run', label: 'Run', title: 'Eksekusi k6', items: [
+    { id: 'run',         label: 'Run Test'      },
+    { id: 'run/inspect', label: 'API Inspector' },
+    { id: 'run/results', label: 'Results'       },
+    { id: 'run/history', label: 'Run History'   },
   ]},
-  { title: 'Generators', items: [
-    { id: 'script',   label: 'Script Generator'   },
-    { id: 'scenario', label: 'Scenario Generator' },
+  { id: 'tools', label: 'Tools', title: 'Tools', items: [
+    { id: 'tools',          label: 'Script Generator'   },
+    { id: 'tools/scenario', label: 'Scenario Generator' },
+    { id: 'tools/scripts',  label: 'Scripts'            },
   ]},
+  { id: 'docs', label: 'Guide', title: 'Dokumentasi' }, // menunya: DOCS_NAV
 ];
 
 export const DOCS_NAV = [
@@ -21,6 +23,7 @@ export const DOCS_NAV = [
   { title: 'Framework Guide', items: [
     { label: 'Tambah BP',        path: 'framework/tambah-bp'        },
     { label: 'Tambah Project',   path: 'framework/tambah-project'   },
+    { label: 'Script Generator', path: 'framework/script-generator' },
     { label: 'Import cURL & HAR', path: 'framework/import'          },
     { label: 'Referensi Scripting', path: 'framework/referensi'     },
     { label: 'Extract & Batch',  path: 'framework/extract-batch'    },
@@ -37,12 +40,17 @@ export const DOCS_NAV = [
   ]},
 ];
 
-const ROUTES = NAV.flatMap((g) => g.items.map((it) => it.id));
+const ROUTES = AREAS.flatMap((a) => (a.items || []).map((it) => it.id));
+export const areaOf = (route) => AREAS.find((a) => a.id === route.split('/')[0]);
 
-// Satu route datar dari hash. '' = Results Dashboard.
+// Alamat lama (#script, #docs/…) tetap berlaku untuk bookmark.
+const OLD = { run: 'run', inspect: 'run/inspect', results: 'run/history', script: 'tools', scenario: 'tools/scenario', scripts: 'tools/scripts' };
+
 export function getRoute() {
-  const h = window.location.hash.slice(1);
-  if (h === 'docs') return 'docs/getting-started';
-  if (h.startsWith('docs/')) return h;
-  return ROUTES.includes(h) ? h : '';
+  const hash = window.location.hash.slice(1);
+  const path = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const route = path === '' && hash ? (hash.startsWith('docs') ? hash : OLD[hash]) : path;
+  if (route === 'docs') return 'docs/getting-started';
+  if (route?.startsWith('docs/')) return route;
+  return ROUTES.includes(route) ? route : 'run';
 }

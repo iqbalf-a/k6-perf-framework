@@ -134,7 +134,7 @@ async function start() {
       ips.forEach((ip) => console.log(`   Network  →  http://${ip}:${PORT}`));
       console.log('   Catatan  →  tanpa login: siapa pun di jaringan ini bisa menjalankan test. Set HOST=127.0.0.1 untuk membatasi.');
     }
-    console.log(`   Docs     →  http://localhost:${PORT}/#docs`);
+    console.log(`   Docs     →  http://localhost:${PORT}/docs`);
     console.log(`   Mode     →  ${isDev ? 'development (Vite HMR)' : 'production'}\n`);
   });
   server.on('error', (err) => {

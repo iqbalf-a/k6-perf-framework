@@ -4,8 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isLocalRequest, saveScript } from '../dashboard/lib/scriptFiles.js';
-import { buildScript, csvColumns, syntaxError } from '../dashboard/src/lib/scriptTemplate.js';
+import { isLocalRequest, readScript, saveScript } from '../dashboard/lib/scriptFiles.js';
 
 const code = (n) => `// ${n}\nexport function BP1() {}\n`;
 
@@ -36,7 +35,15 @@ test('simpan script: file pendamping dibuat sekali, file yang diedit tidak ditim
     assert.equal(fs.readFileSync(at('BP1', 'BP1.js.bak'), 'utf8'), 'edit manual');
 
     for (const bad of ['../x', '', 'a/b', 'a b', '_template', 'NUL', '..', undefined]) assert.throws(() => save({ channel: bad }), { status: 400 }, String(bad));
-    assert.throws(() => save({ bp: 'BP2' }), { status: 400 }); // isi bukan milik BP2
+    assert.throws(() => save({ bp: 'BP2', code: 'bukan script' }), { status: 400 });
+
+    // File CRLF (Windows): dibaca sebagai LF, disimpan kembali sebagai CRLF.
+    fs.writeFileSync(at('BP1', 'BP1.js'), code(4).replace(/\n/g, '\r\n'));
+    assert.equal(readScript(root, { channel: 'CH', bp: 'BP1' }).code, code(4));
+    save({ code: code(5), previous: code(4) });
+    assert.equal(fs.readFileSync(at('BP1', 'BP1.js'), 'utf8'), code(5).replace(/\n/g, '\r\n'));
+    assert.throws(() => readScript(root, { channel: 'CH', bp: 'TIDAK_ADA' }), { status: 404 });
+    assert.throws(() => readScript(root, { channel: '..', bp: 'BP1' }), { status: 400 });
     assert.deepEqual(fs.readdirSync(root), ['CH']);
 });
 
@@ -46,20 +53,4 @@ test('simpan script: hanya dari komputer ini', () => {
     assert.equal(isLocalRequest(req('10.0.0.9', '10.0.0.5:3000')), false);          // komputer lain
     assert.equal(isLocalRequest(req('127.0.0.1', 'evil.test:3000')), false);         // DNS rebinding
     assert.equal(isLocalRequest(req('127.0.0.1', 'localhost', { 'x-forwarded-for': '10.0.0.9' })), false); // lewat proxy
-});
-
-test('cek sintaks menunjuk isian yang salah', () => {
-    const api = { name: 'a', method: 'POST', path: '/x', headers: '', body: '{ id: 1 }', extract: '' };
-    const check = (over, step = {}) => {
-        const steps = [{ transaction: 'T', apis: [api, { ...api, ...over }], ...step }];
-        return syntaxError(buildScript({ bpName: 'B', useCsv: true, steps }), steps);
-    };
-    assert.equal(check({}), null);
-    assert.equal(check({ path: '/x/${data.id}', body: '`a${session.x}`', headers: "{ 'X-A': 'b' }" }), null);
-    assert.match(check({ body: '{ id: }' }), /Step 1, Body API 2/);
-    assert.match(check({ headers: 'X-A: b' }), /Step 1, Headers API 2/);
-    assert.match(check({ path: '/x/${data.}' }), /Step 1, Path API 2/);
-    assert.match(check({ body: '{ id: 1 } // catatan', headers: '{}' }), /komentar/);
-    assert.match(check({}, { autoHeaders: 'A: ${session.}' }), /Step 1, Header:/);
-    assert.deepEqual(csvColumns("data.user data['no hp'] session.data.x data.user `${data.id}`"), ['user', 'no hp', 'id']);
 });

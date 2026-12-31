@@ -1,17 +1,17 @@
 import React from 'react';
 import { getJson } from '../lib/api.js';
 import { stripMd } from '../lib/markdown.js';
-import { DOCS_NAV, NAV } from '../lib/nav.js';
+import { AREAS, DOCS_NAV } from '../lib/nav.js';
 import { cx } from '../lib/ui.js';
 import { Modal } from './common.jsx';
 
-const PAGES = NAV.flatMap((g) => g.items.map((it) => ({ group: 'Halaman', label: it.label, hint: g.title, to: it.id })));
+const PAGES = AREAS.flatMap((a) => (a.items || [{ id: a.id, label: a.label }]).map((it) => ({ group: 'Halaman', label: it.label, hint: a.label, to: it.id })));
 
 // Docs tidak berubah selama dashboard terbuka → cukup diambil sekali.
 let docsPromise = null;
 const loadDocs = () => (docsPromise ??= Promise.all(DOCS_NAV.flatMap((s) => s.items).map((d) =>
   getJson(`/api/docs/${d.path}`)
-    .then((j) => ({ group: 'Docs', label: d.label, text: stripMd(j.content), hint: 'Documentation', to: `docs/${d.path}` }))
+    .then((j) => ({ group: 'Docs', label: d.label, text: stripMd(j.content), hint: 'Dokumentasi', to: `docs/${d.path}` }))
     .catch(() => null))).then((docs) => docs.filter(Boolean)));
 
 function search(items, query) {
@@ -35,7 +35,7 @@ function search(items, query) {
 
 /* Global search (Ctrl+K): halaman, scenario, script/BP, dan isi docs.
    Di-mount hanya saat dibuka, jadi scenario/script baru selalu ikut terindeks. */
-export function SearchPalette({ onClose, go, onScenario }) {
+export function SearchPalette({ onClose, go, onScenario, onScript }) {
   const [query, setQuery] = React.useState('');
   const [items, setItems] = React.useState(PAGES);
   const [loading, setLoading] = React.useState(true);
@@ -46,7 +46,7 @@ export function SearchPalette({ onClose, go, onScenario }) {
     let alive = true;
     Promise.all([
       getJson('/api/scenarios').then((d) => d.scenarios.map((name) => ({ group: 'Scenario', label: name, hint: 'buka di Run Test', scenario: name }))).catch(() => []),
-      getJson('/api/bp-catalog').then((d) => d.catalog.map((c) => ({ group: 'Script', label: `${c.channel}/${c.bp} · ${c.fn}`, hint: 'workspace/scripts', to: 'scripts' }))).catch(() => []),
+      getJson('/api/bp-catalog').then((d) => d.catalog.map((c) => ({ group: 'Script', label: `${c.channel}/${c.bp} · ${c.fn}`, hint: 'buka di Script Generator', script: c.importPath.endsWith(`/${c.bp}/${c.bp}.js`) && { channel: c.channel, bp: c.bp }, to: 'tools/scripts' }))).catch(() => []),
       loadDocs(),
     ]).then((groups) => { if (alive) { setItems([...PAGES, ...groups.flat()]); setLoading(false); } });
     return () => { alive = false; };
@@ -58,7 +58,7 @@ export function SearchPalette({ onClose, go, onScenario }) {
 
   const open = ({ it }) => {
     onClose();
-    if (it.scenario) onScenario(it.scenario); else go(it.to);
+    if (it.scenario) onScenario(it.scenario); else if (it.script) onScript(it.script); else go(it.to);
   };
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
