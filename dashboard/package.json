@@ -10,8 +10,6 @@
     "build": "vite build"
   },
   "dependencies": {
-    "@fontsource/geist-mono": "^5.2.8",
-    "@fontsource/geist-sans": "^5.2.5",
     "chart.js": "^4.4.7",
     "duckdb": "^1.4.4",
     "express": "^4.18.2",

@@ -1,16 +1,19 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Menjalankan proses k6. Satu run pada satu waktu (dipakai bersama oleh Run Test
-// dan API Inspector). Run adalah milik SERVER, bukan milik tab browser: menutup
+// Menjalankan proses k6. Satu run pada satu waktu (dipakai bersama oleh modul Run
+// dan Uji 1 iterasi). Run adalah milik SERVER, bukan milik tab browser: menutup
 // atau me-refresh tab tidak menghentikan test, dan tab mana pun bisa menyambung
 // lewat attach() lalu menerima ulang riwayatnya.
 //
 // Event SSE: start {testid, cmd, …} · log {text} · history {points} ·
-//            stats {point, progress, top} · done {code, stopped, …} · error {message}
+//            stats {point, progress, top, tx} · done {code, stopped, …} · error {message}
 // ─────────────────────────────────────────────────────────────────────────────
 import { spawn } from 'child_process';
+import fs from 'fs';
 import net from 'net';
+import os from 'os';
+import path from 'path';
 import { createLogFilter } from './liveLog.js';
-import { addPoint, toPoint } from './liveStats.js';
+import { addPoint, fromSummary, toPoint, toTransactions } from './liveStats.js';
 
 const STOP_TIMEOUT_MS = 15 * 1000;
 const FLUSH_MS        = 250;          // log dikirim berkelompok, bukan per baris
@@ -49,9 +52,11 @@ export function createK6Runner({ bin, cwd }) {
     return current.testid;
   }
 
-  /* kind: 'run' | 'inspect'. live=true: log disaring + statistik (Run Test);
-     live=false: log diteruskan utuh (API Inspector mem-parse isinya). */
-  async function start({ kind, live, args, env, testid, cmd, info = {}, doneInfo = {}, onExit = () => {} }) {
+  /* kind: 'run' | 'inspect'. live=true: log disaring + statistik (modul Run);
+     live=false: log diteruskan utuh (uji 1 iterasi mem-parse isinya).
+     transactions: nama transaksi yang angkanya ditampilkan sendiri-sendiri.
+     onFinal({ code, stopped, points, tx }): dipanggil saat run selesai dengan angka akhir. */
+  async function start({ kind, live, args, env, testid, cmd, info = {}, doneInfo = {}, transactions = [], onExit = () => {}, onFinal = () => {} }) {
     const run = { testid, cmd, info, startedAt: Date.now(), stopping: false, clients: new Set(), tail: '', points: [], stats: null, end: null };
     current = latest[kind] = run; // kunci dulu, sebelum await apa pun
     const emit = (event, data) => run.clients.forEach((c) => c.send(event, data));
@@ -74,13 +79,31 @@ export function createK6Runner({ bin, cwd }) {
       if (text !== null) pending += `${text}\n`;
       flushTimer ??= setTimeout(flush, FLUSH_MS);
     };
+    const summaryFile = live ? path.join(os.tmpdir(), `k6_${testid}.json`) : null;
+    // Angka akhir dari k6 sendiri: polling bisa melewatkan detik-detik terakhir, dan
+    // testhit yang singkat sering selesai sebelum sempat ditanya sama sekali.
+    const readSummary = () => {
+      let data = null;
+      try { data = fromSummary(JSON.parse(fs.readFileSync(summaryFile, 'utf8'))); } catch { return; } // scenario punya handleSummary sendiri, atau k6 gagal mulai
+      finally { fs.rm(summaryFile, { force: true }, () => {}); }
+      const prev = run.points.at(-1);
+      const last = toPoint(data, (Date.now() - run.startedAt) / 1000, prev);
+      if (prev) Object.assign(last, { vus: prev.vus }, last.t - prev.t < 1 && { rps: prev.rps, tps: prev.tps, eps: prev.eps });
+      run.points = addPoint(run.points, last);
+      run.stats = { ...run.stats, tx: toTransactions(data, transactions) };
+      return last;
+    };
     const finish = (event, data) => {
       if (run.end) return;
       clearTimeout(killTimer); clearTimeout(pollTimer);
       flush();
-      if (filter && run.stats) { // hitungan error terakhir
-        run.stats = { ...run.stats, top: filter.top() };
-        emit('stats', { ...run.stats, point: null });
+      if (filter) {
+        const point = readSummary() ?? null;
+        if (run.points.length) {
+          run.stats = { ...run.stats, progress: filter.progress, top: filter.top() };
+          emit('stats', { ...run.stats, point });
+          try { onFinal({ ...data, points: run.points, tx: run.stats.tx || [] }); } catch (err) { console.error('[k6] ringkasan run tidak tersimpan:', err.message); }
+        }
       }
       if (current === run) current = null;
       onExit();
@@ -98,7 +121,7 @@ export function createK6Runner({ bin, cwd }) {
         if (run.end) return;
         const point = toPoint(data, (t0 - run.startedAt) / 1000, run.points.at(-1));
         run.points = addPoint(run.points, point);
-        run.stats = { progress: filter.progress, top: filter.top() };
+        run.stats = { progress: filter.progress, top: filter.top(), tx: toTransactions(data, transactions) };
         emit('stats', { ...run.stats, point });
       } catch { /* k6 belum siap atau sedang selesai: coba lagi nanti */ }
       // k6 mengurutkan semua sampel untuk menghitung percentile. Makin lama ia
@@ -110,7 +133,10 @@ export function createK6Runner({ bin, cwd }) {
       const port = await freePort();
       api = `http://127.0.0.1:${port}`;
       // Tanpa shell + argumen berbentuk array → aman dari injeksi perintah.
-      const child = spawn(bin, ['--address', `127.0.0.1:${port}`, ...args], { cwd, env: { ...process.env, ...env } });
+      const [command, ...rest] = args;
+      const child = spawn(bin, ['--address', `127.0.0.1:${port}`, command, ...(live ? ['--summary-export', summaryFile] : []), ...rest], {
+        cwd, env: { ...process.env, ...env, ...(transactions.length && { K6PERF_TRX: JSON.stringify(transactions) }) },
+      });
 
       run.requestStop = () => {
         killTimer = setTimeout(() => child.kill(), STOP_TIMEOUT_MS);
@@ -151,7 +177,7 @@ export function createK6Runner({ bin, cwd }) {
     const run = latest[kind];
     if (!run) return res.status(404).json({ error: 'Tidak ada run.' });
     const client = { res, send: openSse(res) };
-    client.send('start', { testid: run.testid, cmd: run.cmd, startedAt: run.startedAt, stopping: run.stopping, ...run.info });
+    client.send('start', { testid: run.testid, cmd: run.cmd, startedAt: run.startedAt, now: Date.now(), stopping: run.stopping, ...run.info });
     if (run.tail) client.send('log', { text: run.tail });
     if (run.points.length) {
       client.send('history', { points: run.points });

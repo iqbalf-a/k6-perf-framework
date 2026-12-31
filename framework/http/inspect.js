@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Inspect mode — dipakai halaman "API Inspector" di dashboard.
+// Inspect mode — dipakai "Uji 1 iterasi" di dashboard.
 // Saat k6 dijalankan dengan -e INSPECT=1, api()/batch() menulis satu baris JSON
 // per request via console.log dengan prefix @@REQRES. Dashboard mem-parse baris
 // ini dari stream log untuk menampilkan detail request/response per API.

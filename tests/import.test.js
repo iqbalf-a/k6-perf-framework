@@ -1,4 +1,4 @@
-// Unit test import cURL/HAR di Script Generator. Jalankan: npm test
+// Unit test import cURL/HAR di modul Script. Jalankan: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jsonpath } from '../framework/utils/jsonpath.js';

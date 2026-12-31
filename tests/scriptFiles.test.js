@@ -1,4 +1,4 @@
-// Unit test simpan script dari Script Generator. Jalankan: npm test
+// Unit test simpan script dari modul Script. Jalankan: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';

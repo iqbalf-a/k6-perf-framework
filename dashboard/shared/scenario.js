@@ -1,8 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Generator isi file scenario — SATU sumber untuk server (simpan scenario) dan
-// UI (preview Scenario Generator), supaya preview = file yang tersimpan.
+// UI (modul Scenario), supaya preview = file yang tersimpan.
 // Fungsi murni: jangan import modul Node atau browser di sini.
 // ─────────────────────────────────────────────────────────────────────────────
+import { allocateVus, rampSteps } from '../../framework/core/loadModel.js';
+
 export const GENERATED_MARK = 'Scenario di-generate via dashboard';
 
 export const cleanScenarioName = (s) => String(s || '').replace(/[^a-zA-Z0-9._-]/g, '');
@@ -37,6 +39,26 @@ export function normalizeScenario({ mode, bps = [], loadConfig = {} }) {
   };
 }
 
+/* Beban yang akan terjadi saat scenario dijalankan dengan mode itu. detail = hasil
+   parseScenarioSource. minutes = null bila lamanya tidak bisa diketahui di depan.
+   → { vus, minutes, rampMinutes, steps: [{ t: menit, vus }], bps: [{ name, vus }], iterations } */
+export function loadPlan({ bps, loadConfig }, mode, { vus = 0, iterations = 1 } = {}) {
+  const lc = loadConfig || {};
+  if (mode === 'testhit' || mode === 'spike') {
+    const total = vus || (mode === 'spike' ? 50 : 1), minutes = mode === 'spike' ? 1 : null;
+    return { vus: total, minutes, rampMinutes: 0, steps: [{ t: 0, vus: total }], bps: bps.map((b) => ({ name: b.name, vus: total })), iterations: mode === 'testhit' ? Math.max(iterations, total) : null };
+  }
+  const percent = bps.some((b) => b.percent != null);
+  const users = percent ? allocateVus(bps.map((b) => b.percent), vus || lc.totalVus) : bps.map((b) => b.users || 0);
+  const total = users.reduce((a, b) => a + b, 0);
+  const rampStep = lc.rampStep ?? 10, interval = lc.rampInterval ?? 1; // default yang sama dengan createOptions
+  const count = rampStep > 0 ? Math.ceil(total / rampStep) : 1;
+  const rampMinutes = Math.max(0, count - 1) * interval;
+  // Ribuan anak tangga tampak seperti garis lurus: cukup titik awal & akhirnya.
+  const steps = count > 1000 ? [{ t: 0, vus: rampStep }, { t: rampMinutes, vus: total }] : rampSteps(rampStep, interval, total);
+  return { vus: total, minutes: total > 0 ? rampMinutes + (lc.holdDuration ?? (mode === 'stress' ? 10 : 60)) : 0, rampMinutes, steps, bps: bps.map((b, i) => ({ name: b.name, vus: users[i] })), iterations: null };
+}
+
 // Masukan: hasil normalizeScenario.
 export function generateScenarioSource({ mode, bps, loadConfig }) {
   // Dua file boleh mengekspor nama fungsi yang sama → yang kedua diberi alias.
@@ -67,7 +89,7 @@ export function generateScenarioSource({ mode, bps, loadConfig }) {
   if (loadConfig.totalVus > 0) lc.push(`    totalVus: ${loadConfig.totalVus},`);
 
   return `// ─────────────────────────────────────────────────────────────────────────────
-// ${GENERATED_MARK} (Run Test -> Setting Scenario).
+// ${GENERATED_MARK} (modul Scenario).
 // Boleh diedit manual, tapi simpan ulang dari dashboard akan menimpa file ini.
 // ─────────────────────────────────────────────────────────────────────────────
 import { MODE, createOptions, dispatchVu, setBpList${usesPercent ? ', distributeVus' : ''} } from '../../framework/index.js';
@@ -137,5 +159,6 @@ function isGenerated(content, bps, loadConfig) {
   if (!content.includes(GENERATED_MARK) || !loadConfig || bps.some((b) => !b.importPath)) return false;
   const mode = bps.some((b) => b.percent !== null) ? 'percent' : 'users';
   const squash = (s) => s.replace(/\s+/g, ' ').trim();
-  return squash(content) === squash(generateScenarioSource(normalizeScenario({ mode, bps, loadConfig })));
+  const now = content.replace(`${GENERATED_MARK} (Run Test -> Setting Scenario)`, `${GENERATED_MARK} (modul Scenario)`); // nama menu lama
+  return squash(now) === squash(generateScenarioSource(normalizeScenario({ mode, bps, loadConfig })));
 }

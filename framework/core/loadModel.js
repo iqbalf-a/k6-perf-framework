@@ -38,3 +38,16 @@ export function rampSteps(rampStep, rampInterval, total) {
     }
     return steps;
 }
+
+// k6 hanya menghitung angka per tag bila ada threshold untuk tag itu. Threshold
+// yang selalu lolos ini membuat dashboard bisa menampilkan tiap transaksi saat test
+// berjalan. names = JSON array nama transaksi (env K6PERF_TRX, diisi dashboard).
+export const TRX_ALWAYS = { trx_duration: 'p(95)>=0', trx_count: 'count>=0', trx_count_fail: 'count>=0' };
+export function trxThresholds(names) {
+    if (!names) return {};
+    const out = {};
+    for (const name of JSON.parse(names)) {
+        for (const metric of Object.keys(TRX_ALWAYS)) out[`${metric}{transaction:${name}}`] = [TRX_ALWAYS[metric]];
+    }
+    return out;
+}

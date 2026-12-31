@@ -24,7 +24,18 @@ export function parseOffset(str) {
   return parts.reduce((acc, p) => acc * 60 + p, 0) * 1000;
 }
 
-export const fmtSec = (ms) => (ms == null || Number.isNaN(Number(ms)) ? '-' : (Number(ms) / 1000).toFixed(3));
 // Titik = desimal di seluruh UI, sama dengan output k6 (jangan campur 1.604 dan 0.500).
 export const fmtN   = (v) => (v == null || Number.isNaN(Number(v)) ? '-' : Number(v).toLocaleString('en-US'));
 export const fmt2   = (v) => Number(v || 0).toFixed(2);
+
+// detik → "12:24" / "1:02:03"
+export function fmtClock(sec) {
+  const s = Math.max(0, Math.floor(sec)), p = (n) => String(n).padStart(2, '0');
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}` : `${Math.floor(s / 60)}:${p(s % 60)}`;
+}
+// menit → "20 menit" / "1.5 jam"
+export const fmtMinutes = (m) => (m >= 120 ? `${+(m / 60).toFixed(1)} jam` : m >= 1 || m === 0 ? `${+m.toFixed(1)} menit` : `${Math.round(m * 60)} detik`);
+// ms sebagai "458 ms" atau "1.24 s"
+export const fmtMs = (ms) => (ms == null ? '-' : ms >= 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms >= 100 ? `${Math.round(ms).toLocaleString('en-US')} ms` : `${+ms.toFixed(1)} ms`);
+export const fmtDay = (at) => new Date(at).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+export const fmtPct = (v) => (v == null ? '-' : v > 0 && v < 0.05 ? '<0.1%' : `${v.toFixed(v < 1 && v > 0 ? 2 : 1)}%`);

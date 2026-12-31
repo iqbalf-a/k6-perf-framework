@@ -3,11 +3,7 @@
 //   - BOM UTF-8 (file hasil "Save as CSV UTF-8" dari Excel)
 //   - delimiter ; (Excel dengan regional Indonesia) — dideteksi dari baris header
 export function parseCSV(text) {
-    const src = text.replace(/^\uFEFF/, '');
-    const headerLine = src.trimStart().split(/\r?\n/, 1)[0];
-    const delim = !headerLine.includes(',') && headerLine.includes(';') ? ';' : ',';
-
-    const rows = splitRows(src, delim);
+    const { rows } = splitCSV(text);
     if (rows.length < 2) return [];
 
     const headers = rows[0];
@@ -16,6 +12,15 @@ export function parseCSV(text) {
         headers.forEach((h, i) => { obj[h] = values[i] ?? ''; });
         return obj;
     });
+}
+
+// Teks → { delim, rows: string[][] } termasuk baris header. Dipakai juga oleh editor
+// data CSV di dashboard, supaya yang tampil di sana sama dengan yang dibaca k6.
+export function splitCSV(text) {
+    const src = text.replace(/^\uFEFF/, '');
+    const headerLine = src.trimStart().split(/\r?\n/, 1)[0];
+    const delim = !headerLine.includes(',') && headerLine.includes(';') ? ';' : ',';
+    return { delim, rows: splitRows(src, delim) };
 }
 
 function splitRows(src, delim) {

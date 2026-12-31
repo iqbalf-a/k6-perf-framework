@@ -31,7 +31,10 @@ app.use('/api', (req, res, next) => {
   if (!ok) return res.status(403).json({ error: 'Request lintas situs ditolak.' });
   next();
 });
-app.use(express.json({ limit: '1mb' }));
+const json = express.json({ limit: '1mb' });
+app.use((req, res, next) => (req.path === '/api/scripts/data' ? next() : json(req, res, next))); // data CSV boleh lebih besar, lihat routes/runner.js
+
+const runner = createRunnerRouter(ROOT);
 
 // Satu aplikasi React disajikan LANGSUNG di root "/" (tanpa redirect, tanpa /app).
 // Route API didaftarkan lebih dulu; static build + fallback SPA ditambahkan
@@ -69,7 +72,9 @@ app.post('/api/parse-path', async (req, res, next) => {
     if (!filePath) return res.status(400).json({ error: 'Path file wajib diisi' });
     if (!filePath.toLowerCase().endsWith('.csv')) return res.status(400).json({ error: 'Hanya file .csv yang didukung' });
     if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return res.status(404).json({ error: `File tidak ditemukan: ${filePath}` });
-    res.json({ success: true, ...await analyzeResult(await openResult(filePath)) });
+    const data = await analyzeResult(await openResult(filePath));
+    runner.rememberResult(filePath, data);
+    res.json({ success: true, ...data });
   } catch (err) { next(err); }
 });
 
@@ -84,7 +89,7 @@ app.post('/api/analyze', async (req, res, next) => {
 });
 
 // ── Runner API (list scenario/script/hasil, run via SSE, stop) ──────────────
-app.use(createRunnerRouter(ROOT));
+app.use(runner);
 
 // Endpoint tak dikenal & error API selalu JSON (UI mem-parse JSON).
 app.use('/api', (req, res) => res.status(404).json({ error: 'Endpoint tidak ditemukan' }));

@@ -1,5 +1,7 @@
 import React from 'react';
-import { BTN_OUTLINE, CARD, INPUT, PANEL_H2R, cx } from '../lib/ui.js';
+import { BTN_GHOST, INPUT, SELECT, cx } from '../lib/ui.js';
+import { Icon } from './Icon.jsx';
+import { Panel } from './common.jsx';
 
 const quote = (v) => (typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : v ?? '');
 
@@ -14,8 +16,9 @@ function downloadCsv(lines, filename) {
 /* Tabel dengan sort, pencarian, dan ekspor CSV.
    columns: [{ key, label, format?(v,row), csv?(v,row), className?(v,row) }]
      kolom tanpa `format` = teks (rata kiri); kolom dengan `format` = angka (rata kanan)
+   actions: tombol tambahan sebelum kotak cari; children: isi di atas tabel
    searchKey / filterKey: kolom untuk kotak cari / dropdown (opsional) */
-export function DataTable({ title, columns, rows, file, initialSort, searchKey, searchHint, filterKey, filterHint }) {
+export function DataTable({ title, columns, rows, file, initialSort, searchKey, searchHint, filterKey, filterHint, actions, className }) {
   const [sort, setSort] = React.useState({ key: initialSort, dir: 'desc' });
   const [search, setSearch] = React.useState('');
   const [filter, setFilter] = React.useState('');
@@ -35,57 +38,49 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
     : { key: c.key, dir: c.format ? 'desc' : 'asc' }));
 
   const exportCsv = () => downloadCsv([
-    columns.map((c) => c.label).join(','),
+    columns.map((c) => c.csvLabel || c.label).join(','),
     ...shown.map((r) => columns.map((c) => (c.csv ? c.csv(r[c.key], r) : quote(r[c.key]))).join(',')),
   ], file);
 
   return (
-    <div className={cx(CARD, 'overflow-hidden')}>
-      <div className="flex items-center gap-2.5 py-3 px-5 flex-wrap">
-        <h3 className={cx(PANEL_H2R, 'mr-auto')}>{title} <span className="font-normal text-faint tabular-nums">{shown.length === rows.length ? rows.length : `${shown.length} dari ${rows.length}`}</span></h3>
-        {options.length > 1 && (
-          <select aria-label={filterHint} value={filter} onChange={(e) => setFilter(e.target.value)} className={cx(INPUT, '!w-auto max-w-[220px] !py-1')}>
-            <option value="">{filterHint}</option>
-            {options.map((o) => <option key={o}>{o}</option>)}
-          </select>
-        )}
-        {searchKey && <input aria-label={searchHint} className={cx(INPUT, '!w-[180px] !py-1')} placeholder={searchHint} value={search} onChange={(e) => setSearch(e.target.value)} />}
-        <button type="button" className={BTN_OUTLINE} onClick={exportCsv} disabled={shown.length === 0}>Export CSV</button>
-      </div>
-      <div className="max-h-[340px] overflow-auto scroll-thin border-t border-border" tabIndex={0} role="region" aria-label={`Tabel ${title}`}>
-        <table className="w-full border-separate border-spacing-0 text-[12px]">
-          <thead>
-            <tr>
-              {columns.map((c, i) => {
-                const on = sort.key === c.key;
-                return (
-                  <th key={c.key} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
-                    className={cx('sticky top-0 z-10 bg-surface-2 border-b border-border p-0 whitespace-nowrap', i === 0 && 'pl-2.5', i === columns.length - 1 && 'pr-2.5')}>
-                    <button type="button" onClick={() => toggle(c)}
-                      className={cx('w-full flex items-center gap-1 bg-transparent border-0 py-2 px-2.5 text-[11px] font-semibold cursor-pointer hover:text-head',
-                        c.format && 'justify-end', on ? 'text-head' : 'text-muted')}>
-                      {c.label}<span aria-hidden="true" className={cx('text-[8px]', !on && 'invisible')}>{sort.dir === 'asc' ? '▲' : '▼'}</span>
-                    </button>
-                  </th>
-                );
-              })}
+    <Panel className={className} title={<>{title} <span className="font-normal text-muted tabular-nums">{shown.length === rows.length ? rows.length : `${shown.length} dari ${rows.length}`}</span></>}
+      actions={(
+        <>
+          {actions}
+          {options.length > 1 && (
+            <select aria-label={filterHint} value={filter} onChange={(e) => setFilter(e.target.value)} className={cx(SELECT, '!h-7 !w-auto max-w-[200px]')}>
+              <option value="">{filterHint}</option>
+              {options.map((o) => <option key={o}>{o}</option>)}
+            </select>
+          )}
+          {searchKey && rows.length > 5 && <input type="search" aria-label={searchHint} className={cx(INPUT, '!h-7 !w-[160px]')} placeholder={searchHint} value={search} onChange={(e) => setSearch(e.target.value)} />}
+          <button type="button" className={BTN_GHOST} onClick={exportCsv} disabled={shown.length === 0}><Icon name="downArrow" size={14} />Export CSV</button>
+        </>
+      )}>
+      <table className="grid-table" aria-label={`Tabel ${title}`}>
+        <thead>
+          <tr>
+            {columns.map((c) => {
+              const on = sort.key === c.key;
+              return (
+                <th key={c.key} scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cx(!c.format && 'l')}>
+                  <button type="button" onClick={() => toggle(c)} className={cx('inline-flex items-center gap-1 border-0 bg-transparent p-0 font-medium hover:text-head', on && 'text-head')}>
+                    {c.label}<span aria-hidden="true" className={cx('text-[8px]', !on && 'invisible')}>{sort.dir === 'asc' ? '▲' : '▼'}</span>
+                  </button>
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((r, i) => (
+            <tr key={i} className="hover:bg-surface-2">
+              {columns.map((c) => <td key={c.key} title={c.format ? undefined : r[c.key]} className={cx(!c.format && 'l max-w-[360px] truncate', c.className?.(r[c.key], r))}>{c.format ? c.format(r[c.key], r) : r[c.key]}</td>)}
             </tr>
-          </thead>
-          <tbody>
-            {shown.map((r, i) => (
-              <tr key={i} className="hover:bg-border-soft">
-                {columns.map((c, j) => (
-                  <td key={c.key} className={cx('py-2 px-2.5 border-b border-border-soft', j === 0 && 'pl-5', j === columns.length - 1 && 'pr-5',
-                    c.format ? 'text-right tabular-nums whitespace-nowrap' : 'text-left break-words max-w-[360px]', c.className?.(r[c.key], r))}>
-                    {c.format ? c.format(r[c.key], r) : r[c.key]}
-                  </td>
-                ))}
-              </tr>
-            ))}
-            {shown.length === 0 && <tr><td colSpan={columns.length} className="py-4 px-5 text-muted">Tidak ada baris yang cocok.</td></tr>}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          ))}
+          {shown.length === 0 && <tr><td colSpan={columns.length} className="l text-muted">Tidak ada baris yang cocok.</td></tr>}
+        </tbody>
+      </table>
+    </Panel>
   );
 }

@@ -17,6 +17,10 @@ const ESC      = { n: '\n', r: '', t: '\t' };
 const STOPPED  = 'test run stopped from REST API'; // tombol Stop, bukan error
 const RUNNING  = /^running \(.*\), \d+\/\d+ VUs/;
 const PROGRESS = /^\S+\s.*\[\s*(\d+)%\s*\]/;
+// Threshold yang selalu lolos (trxThresholds di framework) hanya alat hitung per
+// transaksi, bukan aturan milik user: tidak perlu tampil di ringkasan.
+const HELPER = /^ {4}trx_(?:duration|count|count_fail)\{transaction:.*\}$/;
+const HELPER_RESULT = /^ {4}\S+ '(?:p\(95\)|count)>=0' /;
 
 // Inti pesan tanpa bagian yang selalu berbeda, supaya error yang sama terkumpul.
 const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter \d+/, '')
@@ -25,6 +29,20 @@ const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter 
 export function createLogFilter(now = Date.now) {
   const groups = new Map(); // key → { level, message, count }
   let quota = BURST, last = now(), skipped = 0, blank = false, progress = null;
+  let held = null;   // judul yang baru dicetak bila isinya ternyata bukan milik threshold di atas
+
+  // Ringkasan akhir k6 tanpa blok threshold bantu. → baris yang ditampilkan
+  function summaryLine(line) {
+    if (/^\s*█ THRESHOLDS\s*$/.test(line)) { held = [line]; return null; }
+    if (held && !line.trim()) return null;
+    if (held && HELPER.test(line)) { held = [held[0], line]; return null; }
+    if (held && HELPER_RESULT.test(line) && held.length > 1) { held.pop(); return null; }
+    if (!held) return line;
+    const isTotal = /^\s*█/.test(line);
+    const out = [...(isTotal && held.length === 1 ? [] : held), ...(isTotal ? [''] : []), line].join('\n');
+    held = isTotal ? null : [];
+    return out;
+  }
 
   function countSame(level, key) {
     let g = groups.get(key);
@@ -45,9 +63,11 @@ export function createLogFilter(now = Date.now) {
       if (RUNNING.test(line)) return null;
       const p = PROGRESS.exec(line);
       if (p) { progress = Number(p[1]); return null; }
+      const text = summaryLine(line);
+      if (text === null) return null;
       const wasBlank = blank;
-      blank = !line.trim();
-      return blank && wasBlank ? null : line;
+      blank = !text.trim();
+      return blank && wasBlank ? null : text;
     }
 
     let text = line, suffix = '';

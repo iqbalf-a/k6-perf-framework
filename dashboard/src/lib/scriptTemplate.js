@@ -93,6 +93,7 @@ export const parses = (source) => {
 /* Pesan error sintaks satu file script, atau null. */
 export const moduleError = (code) => parses(code
   .replace(/^import\b[^'"]*(['"])[^'"\n]*\1/gm, '')
-  .replace(/^(\s*)export\s+(default\s+)?(?=\w)/gm, '$1')
+  .replace(/^(\s*)export\s+default\b/gm, '$1_=')   // function-nya boleh tanpa nama
+  .replace(/^(\s*)export\s+(?=\w)/gm, '$1')
   .replace(/^(\s*)export\s*\{[^}]*\}/gm, '$1')
   .replace(/\bimport\.meta\b/g, '({})'));

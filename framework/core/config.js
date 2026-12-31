@@ -1,5 +1,5 @@
 import { sleep } from 'k6';
-import { allocateVus, rampSteps } from './loadModel.js';
+import { allocateVus, rampSteps, trxThresholds } from './loadModel.js';
 export { setBpList } from './vuContext.js';
 
 export const MODE = __ENV.MODE || 'testhit';
@@ -9,11 +9,12 @@ const SUMMARY_STATS = ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'];
 // loadConfig = { rampStep (user), rampInterval (menit), holdDuration (menit), totalVus (mode percent) }
 // totalUsers dihitung otomatis dari bpList
 export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
-    const hasThresholds = Object.keys(thresholds).length > 0;
+    const allThresholds = { ...trxThresholds(__ENV.K6PERF_TRX), ...thresholds };
+    const hasThresholds = Object.keys(allThresholds).length > 0;
     const base = {
         insecureSkipTLSVerify: true,
         summaryTrendStats    : SUMMARY_STATS,
-        ...(hasThresholds && { thresholds }),
+        ...(hasThresholds && { thresholds: allThresholds }),
     };
 
     switch (mode) {

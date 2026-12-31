@@ -1,39 +1,21 @@
 /** @type {import('tailwindcss').Config} */
+const token = (name) => `var(--${name})`;
+const alpha = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+
 export default {
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
+      // Nilainya per mode warna di src/index.css.
       colors: {
-        bg:          'var(--bg)',
-        sidebar:     'var(--sidebar)',
-        surface:     'var(--surface)',
-        'surface-2': 'var(--surface-2)',
-        input:       'var(--input)',
-        code:        'var(--code)',
-        border:      'var(--border)',
-        'border-soft': 'var(--border-soft)',
-        text:        'var(--text)',
-        head:        'var(--head)',
-        muted:       'var(--muted)',
-        faint:       'var(--faint)',
-        accent:      'var(--accent)',
-        'accent-2':  'var(--accent-2)',
-        'accent-soft': 'var(--accent-soft)',
-        'accent-line': 'var(--accent-line)',
-        'accent-strong': 'var(--accent-strong)',  // latar tombol: teks putih tetap terbaca di dua tema
-        'danger-strong': 'var(--danger-strong)',
-        good:        'rgb(var(--good) / <alpha-value>)',
-        bad:         'rgb(var(--bad) / <alpha-value>)',
-        cyan:        'rgb(var(--cyan) / <alpha-value>)',
-        warn:        'rgb(var(--warn) / <alpha-value>)',
-        purple:      'rgb(var(--purple) / <alpha-value>)',
+        ...Object.fromEntries(['bg', 'surface', 'surface-2', 'border', 'border-soft', 'text', 'head', 'muted', 'accent', 'on-accent', 'accent-soft', 'accent-line',
+          'fill', 'plan', 'done', 'stop', 'bar', 'bar-line', 'bar-text', 'bar-dim', 'bar-hover', 'bar-on', 'bar-on-bg', 'bar-edge'].map((k) => [k, token(k)])),
+        ...Object.fromEntries(['good', 'bad', 'cyan', 'warn', 'purple'].map((k) => [k, alpha(k)])),
+        live: '#5fd39a', // titik "sedang berjalan" di baris atas, latarnya gelap di dua mode
       },
       fontFamily: {
-        sans: ['"Geist Sans"', '"Segoe UI Variable Text"', '"Segoe UI"', 'system-ui', '-apple-system', 'sans-serif'],
-        mono: ['"Geist Mono"', '"Cascadia Code"', '"JetBrains Mono"', '"Consolas"', 'ui-monospace', 'monospace'],
-      },
-      backgroundImage: {
-        'accent-grad': 'linear-gradient(135deg, var(--accent-strong), var(--accent-2))',
+        sans: ['"IBM Plex Sans"', '"Segoe UI"', 'system-ui', 'sans-serif'],
+        mono: ['"IBM Plex Mono"', '"Cascadia Code"', 'Consolas', 'ui-monospace', 'monospace'],
       },
     },
   },

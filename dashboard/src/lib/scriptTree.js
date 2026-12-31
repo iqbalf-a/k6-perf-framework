@@ -244,7 +244,7 @@ function parser(src, T) {
     }
     return found;
   }
-  return { roots };
+  return { roots, object };
 }
 
 export function findNode(doc, path) {
@@ -337,6 +337,49 @@ export function dataColumns(src) {
   };
   try { scan(0, false); } catch { /* kode belum lengkap */ }
   return [...names];
+}
+
+const codeTokens = (src) => lex(src).tokens.filter((t) => t.t !== 'comment');
+
+/* File CSV yang dimuat script: loadCSV(import.meta.resolve('./x.csv')) → ['x.csv'] */
+export function csvFiles(src) {
+  let T;
+  try { T = codeTokens(src); } catch { return []; }
+  return [...new Set(T.flatMap((tok, i) => {
+    if (tok.v !== 'loadCSV' || T[i + 1]?.v !== '(') return [];
+    const file = T.slice(i + 2, i + 10).find((t) => t.t === 'str');
+    return file ? [literal(file.v).replace(/^\.\//, '')] : [];
+  }))];
+}
+
+/* Ada api({ url: '/…' }) yang memakai BASE_URL channel? */
+export function usesBaseUrl(src) {
+  try { return codeTokens(src).some((t, i, T) => t.v === 'url' && T[i + 1]?.v === ':' && /^['"`]\//.test(T[i + 2]?.v || '')); } catch { return false; }
+}
+
+/* Nama transaksi yang tertulis tetap di script, termasuk yang dikirim ke helper
+   TransactionGeneral: Login('BP_01_Login', data). Nama yang dirakit saat jalan dilewati. */
+export function transactionNames(src) {
+  const names = [];
+  walk(parseScript(src).roots, (n) => { if (n.kind === 'transaction') names.push(n.name.source); });
+  try {
+    const helpers = [...src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"][^'"]*TransactionGeneral[^'"]*['"]/gm)]
+      .flatMap((m) => m[1].split(',').map((s) => s.trim().split(/\s+as\s+/).at(-1)));
+    const T = codeTokens(src);
+    T.forEach((tok, i) => { if (tok.t === 'id' && helpers.includes(tok.v) && T[i + 1]?.v === '(' && T[i + 2]?.t === 'str') names.push(T[i + 2].v); });
+  } catch { /* kode belum lengkap */ }
+  return [...new Set(names.filter((s) => single(s) === 'str' || (single(s) === 'tpl' && !s.includes('${'))).map(readText))];
+}
+
+/* Isi parameter.config.js → { object, error }; object.items dipakai setProp & removeItem. */
+export function parseConfig(src) {
+  try {
+    const T = tokenize(src);
+    const p = parser(src, T);
+    const at = T.findIndex((t, i) => t.v === 'parameter' && t.t === 'id' && T[i + 1]?.v === '=' && T[i + 2]?.v === '{');
+    if (at < 0) return { object: null, error: 'Tidak ada export const parameter = { … } di file ini.' };
+    return { object: p.object(at + 2), error: null };
+  } catch (e) { return { object: null, error: e.message }; }
 }
 
 // ── Mengubah kode ────────────────────────────────────────────────────────────

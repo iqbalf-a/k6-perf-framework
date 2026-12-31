@@ -1,13 +1,7 @@
-/* Logika form scenario (tanpa React) — dipakai Edit Scenario & Scenario Generator. */
+/* Logika form scenario (tanpa React), dipakai modul Scenario. */
 import { allocateVus } from '../../../framework/core/loadModel.js'; // pembagian VU yang sama dengan engine
 import { normalizeScenario } from '../../shared/scenario.js';
 import { uid } from './ui.js';
-
-export const comboOf = (c) => (c?.fn ? `${c.fn}|${c.importPath}` : '');
-export const folderOfEntry = (c) => `${c.channel}/${c.bp}`;
-export const listFolders = (catalog) => [...new Set(catalog.map(folderOfEntry))];
-export const scriptOptions = (catalog, folder) => catalog.filter((c) => folderOfEntry(c) === folder)
-  .map((c) => ({ value: comboOf(c), label: `${c.importPath.split('/').pop()} · ${c.fn}` }));
 
 // Folder BP = "<channel>/<bp>", diambil dari importPath ../scripts/<channel>/<bp>/<file>.
 export const folderOf = (importPath) => /scripts\/([^/]+\/[^/]+)\//.exec(importPath || '')?.[1] || '';
@@ -28,7 +22,7 @@ export function formFromDetail({ bps = [], loadConfig }) {
     mode,
     rampType: lc.rampStep === 0 ? 'simultan' : 'bertahap',
     bps: bps.map((b) => ({
-      key: uid(), name: b.name, fn: b.fn, importPath: b.importPath, folder: folderOf(b.importPath),
+      key: uid(), name: b.name, fn: b.fn, importPath: b.importPath,
       value: (mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0,
     })),
     loadConfig: {
@@ -50,15 +44,13 @@ export function switchMode(form, mode) {
   };
 }
 
-export const newBp = (form) => ({
-  key: uid(), name: '', fn: '', importPath: '', folder: '', value: form.mode === 'percent' ? 50 : 1, thinkTime: 1,
-});
-
-export function pickFolder(catalog, folder) {
-  const scripts = catalog.filter((c) => folderOfEntry(c) === folder);
-  // Folder dengan satu script langsung terpilih; selain itu user memilih sendiri.
-  const c = scripts.length === 1 ? scripts[0] : null;
-  return { folder, fn: c?.fn || '', importPath: c?.importPath || '', name: folder.split('/')[1] || '' };
+/* c = satu baris /api/bp-catalog */
+export function addBp(form, c) {
+  const names = form.bps.map((b) => b.name);
+  let name = c.bp;
+  for (let i = 2; names.includes(name); i++) name = `${c.bp}_${i}`;
+  const value = form.mode !== 'percent' ? 1 : form.bps.length ? 0 : 100;
+  return { ...form, bps: [...form.bps, { key: uid(), name, fn: c.fn, importPath: c.importPath, value, thinkTime: 1 }] };
 }
 
 /* Isi form → struktur bersih yang dikirim ke server / dipakai preview. */
@@ -67,7 +59,6 @@ export const toScenario = (form) => normalizeScenario({
   loadConfig: { ...form.loadConfig, rampStep: form.rampType === 'simultan' ? 0 : Math.max(1, num(form.loadConfig.rampStep)) },
 });
 
-export const totalVusOf = ({ mode, bps, loadConfig }) => (mode === 'percent' ? num(loadConfig?.totalVus) : sum(bps.map((b) => b.value)));
 
 export function validateScenario({ mode, bps, loadConfig }) {
   if (bps.length === 0) return 'Tambahkan minimal 1 BP.';

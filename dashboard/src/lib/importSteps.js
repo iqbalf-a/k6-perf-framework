@@ -1,4 +1,4 @@
-/* Request hasil import (cURL / HAR) → step di form Script Generator. Fungsi murni.
+/* Request hasil import (cURL / HAR) → langkah di modul Script. Fungsi murni.
    Bagian terpenting: nilai yang berasal dari response sebelumnya (token, id) diganti
    session.xxx + extract — setara correlation di VuGen. */
 import { parseCurl } from './importCurl.js';

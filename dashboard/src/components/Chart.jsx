@@ -1,10 +1,14 @@
 import React from 'react';
 import { CategoryScale, Chart as ChartJs, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
 import { fmtN, fmtOffset, fmtTime } from '../lib/format.js';
-import { CARD, MAX_COLORS, PANEL_H2, cx } from '../lib/ui.js';
+import { LINK, MAX_COLORS } from '../lib/ui.js';
 import { ThemeContext } from '../lib/theme.js';
+import { Panel } from './common.jsx';
 
 ChartJs.register(CategoryScale, LinearScale, LineController, LineElement, PointElement, Filler, Tooltip);
+
+// Titik yang tidak punya tetangga tidak membentuk garis: gambar sebagai titik.
+const alone = ({ dataset, dataIndex: i }) => (dataset.data[i] != null && dataset.data[i - 1] == null && dataset.data[i + 1] == null ? 3 : 0);
 
 // 'var(--s1)' → nilai nyata di tema aktif (canvas tidak mengerti CSS variable).
 const resolveColor = (color, css) => {
@@ -14,11 +18,17 @@ const resolveColor = (color, css) => {
   return color.startsWith('rgb(') ? `rgb(${v})` : v;
 };
 
-/* Panel grafik garis terhadap waktu.
+const Swatch = ({ color, dash }) => <span className="w-3 shrink-0 border-t-[3px]" style={{ borderColor: color, borderTopStyle: dash ? 'dotted' : 'solid' }} />;
+export const Legend = ({ items }) => items.map((s) => (
+  <span key={s.label} className="flex items-center gap-1.5 min-w-0 text-[12.5px] text-muted" title={s.label}><Swatch {...s} /><span className="truncate">{s.label}</span></span>
+));
+
+/* Panel grafik garis terhadap waktu; tingginya mengikuti tempat yang ada.
    times  : epoch ms, sumbu waktu bersama · origin : awal test (label = offset, sama dengan Time Filter)
    clock  : tampilkan jam di tooltip; false bila times sudah berupa offset
-   series : [{ label, data, color, fill?, stepped? }], data sejajar dengan times */
-export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, height = 250, clock = true }) {
+   series : [{ label, data, color, stepped?, dash? }], data sejajar dengan times
+   note   : keterangan kecil di kanan judul (mis. satuan) */
+export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, clock = true, note, className }) {
   const canvasRef = React.useRef(null);
   const chartRef = React.useRef(null);
   const [showAll, setShowAll] = React.useState(false);
@@ -36,7 +46,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     const { visible, times } = latest.current;
     const css = getComputedStyle(document.documentElement);
     const v = (name) => css.getPropertyValue(name).trim();
-    const font = { family: getComputedStyle(document.body).fontFamily, size: 11 };
+    const font = { family: getComputedStyle(document.body).fontFamily, size: 12 };
     const single = visible.length === 1;
     const chart = new ChartJs(canvasRef.current, {
       type: 'line',
@@ -46,10 +56,10 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
           const color = resolveColor(s.color, css);
           return {
             label: s.label, data: s.data, borderColor: color,
-            backgroundColor: color.startsWith('#') ? `${color}24` : color, // 14% untuk area
-            borderWidth: 2, pointRadius: times.length === 1 ? 3 : 0, pointHoverRadius: 4,
+            backgroundColor: color.startsWith('#') ? `${color}26` : color.replace(')', ' / .15)'), // 15% untuk area
+            borderWidth: 2, ...(s.dash && { borderDash: [5, 4] }), pointRadius: alone, pointHoverRadius: 4,
             pointHoverBackgroundColor: color, pointHoverBorderColor: v('--surface'), pointHoverBorderWidth: 2,
-            cubicInterpolationMode: 'monotone', stepped: !!s.stepped, fill: single, spanGaps: true,
+            stepped: !!s.stepped, fill: single, spanGaps: true,
           };
         }),
       },
@@ -72,7 +82,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
         },
         scales: {
           x: { ticks: { color: v('--muted'), font, maxTicksLimit: 7, maxRotation: 0, autoSkipPadding: 16 }, grid: { display: false }, border: { color: v('--border') } },
-          y: { beginAtZero: true, ticks: { color: v('--muted'), font, maxTicksLimit: 6, callback: (n) => `${fmtN(n)}${unit}` }, grid: { color: v('--chart-grid') }, border: { display: false } },
+          y: { beginAtZero: true, ticks: { color: v('--muted'), font, maxTicksLimit: 5, callback: (n) => `${fmtN(n)}${unit}` }, grid: { color: v('--chart-grid') }, border: { display: false } },
         },
       },
     });
@@ -84,30 +94,22 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     const { data } = chartRef.current;
     if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // baru saja dibuat
     data.labels = times.map((t) => fmtOffset(t - origin));
-    data.datasets.forEach((d, i) => { d.data = visible[i].data; d.pointRadius = times.length === 1 ? 3 : 0; });
+    data.datasets.forEach((d, i) => { d.data = visible[i].data; });
     chartRef.current.update('none');
   }, [visible, times, origin]);
 
+  // Sedikit seri: legenda di baris judul. Banyak: di bawah grafik.
+  const inTitle = series.length > 1 && series.length <= 3;
   return (
-    <figure className={cx(CARD, 'm-0 p-5')}>
-      <figcaption className={PANEL_H2}>{title}</figcaption>
-      <div className="relative" style={{ height }}><canvas ref={canvasRef} role="img" aria-label={`Grafik ${title}`} /></div>
-      {series.length > 1 && (
-        <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 mt-3 text-[11.5px] text-muted">
-          {visible.map((s) => (
-            <span key={s.label} className="flex items-center gap-1.5 min-w-0">
-              <span className="w-3 h-[3px] rounded-full shrink-0" style={{ background: s.color }} />
-              <span className="truncate">{s.label}</span>
-            </span>
-          ))}
-          {extra > 0 && (
-            <button type="button" onClick={() => setShowAll((x) => !x)}
-              className="bg-transparent border-0 p-0 text-accent text-[11.5px] cursor-pointer hover:underline">
-              {showAll ? 'Tampilkan lebih sedikit' : `+${extra} lainnya`}
-            </button>
-          )}
+    <Panel title={title} className={className} bodyClass="flex flex-col px-3 pt-3 pb-2"
+      actions={inTitle ? <span className="flex gap-3.5 min-w-0"><Legend items={visible} /></span> : note && <span className="text-muted whitespace-nowrap">{note}</span>}>
+      <div className="relative flex-1 min-h-0"><canvas ref={canvasRef} role="img" aria-label={`Grafik ${title}`} /></div>
+      {series.length > 3 && (
+        <div className="flex flex-wrap gap-x-3.5 gap-y-1 pt-2 max-h-[72px] overflow-auto scroll-thin">
+          <Legend items={visible} />
+          {extra > 0 && <button type="button" onClick={() => setShowAll((x) => !x)} className={`${LINK} text-[12.5px]`}>{showAll ? 'Tampilkan lebih sedikit' : `+${extra} lainnya`}</button>}
         </div>
       )}
-    </figure>
+    </Panel>
   );
 });

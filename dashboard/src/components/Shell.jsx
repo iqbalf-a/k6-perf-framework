@@ -1,84 +1,95 @@
 import React from 'react';
-import { AREAS, areaOf, DOCS_NAV } from '../lib/nav.js';
+import { useElapsed } from '../lib/clock.js';
+import { fmtClock } from '../lib/format.js';
+import { isBusy } from '../lib/k6Stream.js';
+import { MODULES } from '../lib/nav.js';
+import { inspect, run, system } from '../lib/runs.js';
+import { useStore } from '../lib/store.js';
 import { cx } from '../lib/ui.js';
+import { Icon } from './Icon.jsx';
+import { Link } from './common.jsx';
 
-const svg = (size, children) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-);
-const ICONS = {
-  run:    <path d="M7 4.5v15l12-7.5z" />,
-  tools:  <path d="M14.7 6.3a4 4 0 0 0 5 5L21 12.6a5.6 5.6 0 0 1-7.3 1.6L7 21a2.1 2.1 0 0 1-3-3l6.8-6.7A5.6 5.6 0 0 1 12.4 4z" />,
-  docs:   <><path d="M12 6.5C10 5 7 4.5 3.5 4.8v13.4c3.5-.3 6.5.2 8.5 1.8 2-1.6 5-2.1 8.5-1.8V4.8C17 4.5 14 5 12 6.5z" /><path d="M12 6.5V20" /></>,
-  search: <><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.3-4.3" /></>,
-  dark:   <path d="M20.5 13A8.5 8.5 0 1 1 11 3.5 6.7 6.7 0 0 0 20.5 13z" />,
-  light:  <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2M12 19.5v2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M2.5 12h2M19.5 12h2M6.7 17.3l-1.4 1.4M18.7 5.3l-1.4 1.4" /></>,
-};
-const RAIL = 'relative grid justify-items-center gap-1 w-full rounded-lg py-2 text-[10.5px] font-medium border-0 cursor-pointer no-underline transition-colors max-[900px]:w-[58px]';
-const Dot = ({ className }) => <span className={cx('w-1.5 h-1.5 rounded-full bg-accent animate-pulse motion-reduce:animate-none', className)} />;
+const BAR = 'flex items-center h-9 border-0 rounded bg-transparent text-bar-text hover:bg-bar-hover';
 
-/* Link biasa (bisa dibuka di tab baru), tapi klik normal tidak memuat ulang halaman. */
-function Link({ to, go, children, ...props }) {
+/* Test yang sedang berjalan, terlihat & bisa dihentikan dari modul mana pun. */
+function RunCapsule({ go }) {
+  const { status, info, progress } = useStore(run);
+  const test = useStore(inspect);
+  const busy = isBusy(run.get()), testing = isBusy(test);
+  const elapsed = useElapsed(info, busy);
+  if (!busy && !testing) {
+    return <span className="flex items-center gap-[9px] h-9 px-2.5 text-bar-dim"><span className="w-2 h-2 rounded-full border-2 border-bar-dim box-border" />Tidak ada test berjalan</span>;
+  }
+  const source = busy ? run : inspect;
+  const total = busy && info?.plan?.minutes ? info.plan.minutes * 60 : null;
+  const share = !busy ? null : total ? Math.min(100, (elapsed / total) * 100) : progress;
+  const stopping = (busy ? status : test.status) === 'stopping';
   return (
-    <a href={`/${to}`} {...props} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(to); }}>{children}</a>
+    <div role="group" aria-label="Test yang berjalan" className="flex items-center h-9 border border-bar-line rounded overflow-hidden">
+      <Link to={busy ? `run/${info?.scenario || ''}` : `script/${test.target?.folder || ''}`} go={go} className="relative flex items-center gap-[9px] h-full px-3 text-bar-text no-underline hover:bg-bar-hover -outline-offset-2">
+        <span className="w-2 h-2 rounded-full bg-live" />
+        <span className="max-w-[220px] truncate">{busy ? info?.scenario || 'Memulai…' : `Uji ${test.target?.folder?.split('/')[1] || ''}`}</span>
+        {busy && info && <span className="tabular-nums text-bar-dim">{fmtClock(elapsed)}{total ? ` / ${fmtClock(total)}` : ''}</span>}
+        {share !== null && <span className="absolute left-0 bottom-0 h-[3px] bg-live" style={{ width: `${share}%` }} />}
+      </Link>
+      <button type="button" onClick={source.stop} disabled={stopping} className="flex items-center gap-1.5 h-full px-3 border-0 bg-stop text-white font-semibold hover:brightness-110 disabled:opacity-70 -outline-offset-2">
+        <Icon name="stop" size={13} />{stopping ? 'Menghentikan…' : 'Stop'}
+      </button>
+    </div>
   );
 }
 
-/* Kerangka aplikasi: rel ikon untuk pindah halaman (Run / Tools / Guide), dan menu
-   milik halaman itu saja. running = id route yang sedang menjalankan k6, atau null. */
-export function Shell({ route, go, theme, toggleTheme, onSearch, running, children }) {
-  const area = areaOf(route);
-  const isDocs = area.id === 'docs';
-  const railButton = 'bg-transparent text-muted hover:text-head hover:bg-border-soft';
+function StatusBar() {
+  const { k6, path } = useStore(system);
+  const { status, info, points, progress } = useStore(run);
+  const p = points.at(-1);
+  const busy = isBusy({ status });
   return (
-    <div className={cx('min-h-screen grid content-start max-[900px]:grid-cols-[minmax(0,1fr)]', isDocs ? 'grid-cols-[76px_250px_minmax(0,1fr)]' : 'grid-cols-[76px_minmax(0,1fr)]')}>
-      <aside className="z-20 flex flex-col gap-1.5 items-center px-2 py-3 bg-sidebar border-r border-border sticky top-0 h-screen max-[900px]:h-auto max-[900px]:flex-row max-[900px]:border-r-0 max-[900px]:border-b">
-        <span className="grid place-items-center w-9 h-9 mb-2 rounded-lg bg-accent-strong text-white font-bold text-[13px] shrink-0 max-[900px]:mb-0 max-[900px]:mr-2" title="k6 Performance Framework">k6</span>
-        <nav aria-label="Halaman" className="contents">
-          {AREAS.map((a) => (
-            <Link key={a.id} to={a.id} go={go} title={a.title} aria-current={a === area ? 'page' : undefined}
-              className={cx(RAIL, a === area ? 'bg-accent-soft text-accent' : railButton)}>
-              {svg(20, ICONS[a.id])}{a.label}
-              {a !== area && running?.startsWith(a.id) && <Dot className="absolute top-1.5 right-3" />}
-            </Link>
-          ))}
+    <footer className="flex items-center gap-5 px-3 bg-surface text-[12.5px] text-muted whitespace-nowrap tabular-nums min-w-0">
+      <span className="truncate">{path}</span><span className="flex-1" />
+      {busy && info ? (
+        <>
+          <span className="text-good">{info.mode}{progress != null && ` ${progress}%`}</span>
+          {p && <><span>{p.vus ?? '-'} VU</span><span>{p.tps.toFixed(1)} TPS</span><span>{p.rps.toFixed(1)} RPS</span><span className={cx(p.errors > 0 && 'text-warn')}>{p.errors.toLocaleString('en-US')} error</span></>}
+        </>
+      ) : k6 === false ? <span className="text-bad">k6 tidak ditemukan di folder bin</span> : k6 ? <span>k6 siap</span> : null}
+    </footer>
+  );
+}
+
+/* Kerangka aplikasi: modul di atas, isi di tengah, keterangan di bawah. */
+export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, children }) {
+  const current = route.split('/')[0];
+  return (
+    <div className="grid grid-rows-[52px_minmax(0,1fr)_27px] h-screen min-w-[1024px] bg-border">
+      <header className="flex items-stretch gap-2 pr-3 bg-bar text-bar-text border-b border-bar-edge">
+        <strong className="flex items-center gap-2.5 w-[228px] pl-3 shrink-0 text-[15px] font-semibold">
+          <span className="grid place-items-center w-7 h-7 rounded-[5px] bg-[#6cb2ff] text-[#0d1b2a] text-[13px]">k6</span>Performance Studio
+        </strong>
+        <nav aria-label="Modul" className="flex">
+          {MODULES.map((m) => {
+            const on = m.id === current;
+            return (
+              <Link key={m.id} to={on ? m.id : lastRoute(m.id)} go={go} aria-current={on ? 'page' : undefined}
+                className={cx('flex items-center gap-[9px] px-5 text-[15px] no-underline -outline-offset-2', on ? 'bg-bar-on-bg text-bar-on font-semibold' : 'text-bar-dim font-medium hover:bg-bar-hover')}>
+                <Icon name={m.icon} size={17} />{m.label}
+              </Link>
+            );
+          })}
         </nav>
         <span className="flex-1" />
-        <button type="button" title="Cari (Ctrl+K)" onClick={onSearch} className={cx(RAIL, railButton)}>{svg(17, ICONS.search)}Cari</button>
-        <button type="button" role="switch" aria-checked={theme === 'dark'} aria-label="Mode gelap" title="Ganti mode gelap / terang" onClick={toggleTheme} className={cx(RAIL, railButton)}>
-          {svg(17, ICONS[theme === 'dark' ? 'dark' : 'light'])}{theme === 'dark' ? 'Gelap' : 'Terang'}
-        </button>
-      </aside>
-
-      {isDocs ? (
-        <nav aria-label="Dokumentasi" className="bg-sidebar border-r border-border px-3 py-5 sticky top-0 h-screen overflow-y-auto scroll-thin max-[900px]:static max-[900px]:h-auto max-[900px]:max-h-[34vh] max-[900px]:border-r-0 max-[900px]:border-b">
-          {DOCS_NAV.map((section) => (
-            <div key={section.title} className="grid gap-px mb-4">
-              <div className="px-2.5 pb-1 text-[11px] font-semibold text-head">{section.title}</div>
-              {section.items.map((it) => {
-                const on = route === `docs/${it.path}`;
-                return (
-                  <Link key={it.path} to={`docs/${it.path}`} go={go} aria-current={on ? 'page' : undefined}
-                    className={cx('rounded-lg px-2.5 py-1.5 text-[12.5px] no-underline transition-colors', on ? 'text-head bg-accent-soft font-semibold' : 'text-muted hover:text-head hover:bg-border-soft')}>{it.label}</Link>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
-      ) : null}
-      <div className="min-w-0">
-        {!isDocs && (
-          <nav aria-label={`Menu ${area.label}`} className="flex gap-1 px-6 border-b border-border bg-sidebar overflow-x-auto scroll-thin max-[900px]:px-3">
-            {area.items.map((it) => (
-              <Link key={it.id} to={it.id} go={go} aria-current={route === it.id ? 'page' : undefined}
-                className={cx('flex items-center gap-2 px-3 py-3 text-[12.5px] font-medium whitespace-nowrap no-underline border-b-2 -outline-offset-2 transition-colors',
-                  route === it.id ? 'text-head border-accent' : 'text-muted border-transparent hover:text-head')}>
-                {it.label}{running === it.id && <><Dot /><span className="sr-only">sedang berjalan</span></>}
-              </Link>
-            ))}
-          </nav>
-        )}
-        {children}
-      </div>
+        <div className="flex items-center gap-2">
+          <RunCapsule go={go} />
+          <button type="button" onClick={onSearch} title="Cari (Ctrl+K)" className={cx(BAR, 'gap-2 px-3 !border border-solid border-bar-line')}><Icon name="search" />Cari<span className="text-[12.5px] text-bar-dim">Ctrl K</span></button>
+          <Link to="docs/getting-started" go={go} aria-label="Panduan" title="Panduan" aria-current={current === 'docs' ? 'page' : undefined}
+            className={cx(BAR, 'justify-center w-9', current === 'docs' && '!bg-bar-on-bg !text-bar-on')}><Icon name="book" size={17} /></Link>
+          <button type="button" onClick={toggleTheme} aria-label={`Ganti ke mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Ganti ke mode ${theme === 'dark' ? 'terang' : 'gelap'}`} className={cx(BAR, 'justify-center w-9')}>
+            <Icon name={theme === 'dark' ? 'light' : 'dark'} size={17} />
+          </button>
+        </div>
+      </header>
+      <div className="min-h-0 min-w-0">{children}</div>
+      <div className="grid pt-px min-w-0"><StatusBar /></div>
     </div>
   );
 }

@@ -1,44 +1,141 @@
 import React from 'react';
-import { cx } from '../lib/ui.js';
+import { BTN, BTN_ICON, BTN_OUTLINE, copyText, cx, INPUT, LABEL, PANEL_H2 } from '../lib/ui.js';
+import { Icon } from './Icon.jsx';
 
-export function PageHeader({ title, description }) {
+// ── Panel ────────────────────────────────────────────────────────────────────
+/* Kotak dengan judul 38px dan isi yang bisa digulir. actions = tombol di kanan judul. */
+export function Panel({ title, actions, children, className, bodyClass = 'overflow-auto scroll-thin' }) {
   return (
-    <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 mb-5">
-      <h1 className="m-0 text-[17px] font-bold tracking-[-.01em] text-head">{title}</h1>
-      <p className="m-0 text-muted text-[12.5px] leading-[1.6]">{description}</p>
-    </header>
-  );
-}
-
-/* Bagian yang bisa dilipat. */
-export function Section({ title, children, defaultOpen = true, badge = null }) {
-  const [open, setOpen] = React.useState(defaultOpen);
-  return (
-    <section className="min-w-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center gap-2.5 bg-transparent border-0 cursor-pointer py-2.5 text-left rounded-lg group">
-        <Caret open={open} />
-        <span className="text-[12px] text-muted group-hover:text-head uppercase tracking-[.06em] font-semibold whitespace-nowrap">{title}</span>
-        {badge != null && <span className="text-[10.5px] bg-border text-text py-px px-1.5 rounded-full tabular-nums">{badge}</span>}
-        <span className="flex-1 h-px bg-border" />
-      </button>
-      {open && <div className="grid grid-cols-[minmax(0,1fr)] gap-4 pt-1 pb-3">{children}</div>}
+    <section aria-label={typeof title === 'string' ? title : undefined} className={cx('grid grid-rows-[38px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0 min-h-0', className)}>
+      <div className="flex items-center gap-3 px-3.5 border-b border-border min-w-0">
+        <h2 className={cx(PANEL_H2, 'truncate')}>{title}</h2>
+        <span className="flex-1" />
+        {actions}
+      </div>
+      <div className={cx('min-w-0 min-h-0', bodyClass)}>{children}</div>
     </section>
   );
 }
 
-export const Caret = ({ open }) => (
-  <span aria-hidden="true" className={cx('text-[10px] text-muted transition-transform', open && 'rotate-90')}>▶</span>
+/* Tab garis bawah. tabs: [id, label][] */
+export function Tabs({ tabs, value, onChange, label, height = 34 }) {
+  return (
+    <div role="tablist" aria-label={label} className="flex items-stretch gap-5 shrink-0" style={{ height }}>
+      {tabs.map(([id, text]) => (
+        <button key={id} type="button" role="tab" aria-selected={value === id} onClick={() => onChange(id)}
+          className={cx('border-0 bg-transparent p-0 whitespace-nowrap -outline-offset-2', value === id ? 'text-head font-semibold shadow-[inset_0_-2px_0_var(--accent)]' : 'text-muted hover:text-head')}>{text}</button>
+      ))}
+    </div>
+  );
+}
+
+/* Panel bawah dengan tab. Tinggi bisa dibesarkan, supaya log / kode panjang tetap terbaca. */
+export function Dock({ tabs, value, onChange, label, height, actions, children }) {
+  const [tall, setTall] = React.useState(false);
+  return (
+    <section aria-label={label} className="grid grid-rows-[34px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0" style={{ height: tall ? '58vh' : height }}>
+      <div className="flex items-center gap-3 pl-3.5 pr-2 border-b border-border min-w-0">
+        <Tabs {...{ tabs, value, onChange, label }} />
+        <span className="flex-1" />
+        {actions}
+        <button type="button" className="flex items-center gap-1.5 h-[26px] px-2 rounded border-0 bg-transparent text-muted hover:bg-surface-2 hover:text-head" onClick={() => setTall((t) => !t)}>
+          <span className={cx('flex', !tall && 'rotate-180')}><Icon name="down" size={14} /></span>{tall ? 'Kecilkan' : 'Perbesar'}
+        </button>
+      </div>
+      <div className="min-w-0 min-h-0">{children}</div>
+    </section>
+  );
+}
+
+/* Kolom kanan modul: tab file + tombol di atas, isi di bawahnya.
+   tabs: { items: [{ id, label, icon, live, dirty }], active, onSelect, onClose } */
+export function Main({ tabs, actions, children, className }) {
+  return (
+    <div className="grid grid-rows-[42px_minmax(0,1fr)] h-full min-w-0 min-h-0">
+      <div className="flex items-stretch bg-bg min-w-0">
+        <div role="tablist" aria-label="File yang dibuka" className="flex items-stretch min-w-0 overflow-x-auto [scrollbar-width:none]">
+          {tabs.items.map((t) => {
+            const on = t.id === tabs.active;
+            return (
+              <div key={t.id} className={cx('flex items-center shrink-0 border-r border-border group', on ? 'bg-surface text-head font-semibold shadow-[inset_0_2px_0_var(--accent)]' : 'text-muted hover:bg-surface-2')}>
+                <button type="button" role="tab" aria-selected={on} title={t.title || t.label} onClick={() => tabs.onSelect(t.id)}
+                  className={cx('flex items-center gap-2 h-full pl-3.5 border-0 bg-transparent whitespace-nowrap max-w-[260px] -outline-offset-2', tabs.onClose ? 'pr-1' : 'pr-3.5')}>
+                  {t.live ? <span className="w-2 h-2 rounded-full bg-good shrink-0" /> : <span className="flex text-muted"><Icon name={t.icon} size={14} /></span>}
+                  <span className="truncate">{t.label}</span>
+                </button>
+                {tabs.onClose && (
+                  <button type="button" aria-label={`Tutup ${t.label}${t.dirty ? ' (belum disimpan)' : ''}`} title={t.dirty ? 'Belum disimpan' : 'Tutup'} onClick={() => tabs.onClose(t.id)}
+                    className="relative grid place-items-center w-6 h-6 mr-1.5 rounded border-0 bg-transparent text-muted hover:bg-border-soft hover:text-head">
+                    {t.dirty && <span className="absolute w-2 h-2 rounded-full bg-accent group-hover:hidden" />}
+                    <span className={cx('flex', t.dirty && 'invisible group-hover:visible')}><Icon name="x" size={13} /></span>
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <span className="flex-1" />
+        <span className="flex items-center gap-2 px-2.5 shrink-0">{actions}</span>
+      </div>
+      <div className={cx('min-w-0 min-h-0', className)}>{children}</div>
+    </div>
+  );
+}
+
+/* Modul = daftar di kiri + isi di kanan. */
+export const Workspace = ({ label, side, children }) => (
+  <div className="grid grid-cols-[236px_minmax(0,1fr)] gap-px h-full min-h-0">
+    <nav aria-label={label} className="flex flex-col bg-surface min-h-0 min-w-0">{side}</nav>
+    <main className="min-w-0 min-h-0">{children}</main>
+  </div>
 );
 
+// ── Daftar di kiri ───────────────────────────────────────────────────────────
+export const SideGroup = ({ title, add, onAdd, icon = 'plus' }) => (
+  <div className="flex items-center justify-between h-[38px] shrink-0 pl-3 pr-2 font-semibold text-head">{title}
+    {add && <button type="button" aria-label={add} title={add} onClick={onAdd} className={BTN_ICON}><Icon name={icon} /></button>}
+  </div>
+);
+export const SideFilter = ({ value, onChange, label }) => (
+  <div className="px-2 pb-1.5 shrink-0"><input type="search" aria-label={label} placeholder={label} className={cx(INPUT, '!h-7 !px-2 text-[13px]')} value={value} onChange={(e) => onChange(e.target.value)} /></div>
+);
+export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0, open, onToggle, color, dirty, title }) {
+  return (
+    <div className={cx('relative flex items-stretch', on ? 'bg-accent-soft text-head' : 'text-text hover:bg-surface-2')}>
+      {onToggle && (
+        <button type="button" aria-label={`${open ? 'Lipat' : 'Buka'} ${label}`} aria-expanded={open} onClick={onToggle} className="grid place-items-center w-[22px] pl-1 border-0 bg-transparent text-muted hover:text-head -outline-offset-2">
+          <span className={cx('flex', !open && '-rotate-90')}><Icon name="down" size={13} /></span>
+        </button>
+      )}
+      <Link to={to} go={go} aria-current={on ? 'page' : undefined} title={title || label}
+        className={cx('flex items-center gap-2 flex-1 min-w-0 pr-3 no-underline text-inherit -outline-offset-2', sub ? 'min-h-[46px]' : 'min-h-[30px]', on && 'font-medium')} style={{ paddingLeft: onToggle ? 2 : 12 + depth * 14 }}>
+        <span className={cx('flex', color || 'text-muted')}><Icon name={icon} /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate">{label}</span>
+          {sub && <span className="block truncate text-[12.5px] font-normal text-muted">{sub}</span>}
+        </span>
+        {dirty && <span title="Belum disimpan" className="w-2 h-2 rounded-full bg-accent shrink-0" />}
+        {end && <span className={cx('text-[12.5px] font-medium tabular-nums shrink-0', endTone || 'text-muted')}>{end}</span>}
+      </Link>
+    </div>
+  );
+}
+
+/* Link biasa (bisa dibuka di tab baru), tapi klik normal tidak memuat ulang halaman. */
+export function Link({ to, go, children, ...props }) {
+  return (
+    <a href={`/${to.split('/').map(encodeURIComponent).join('/')}`} {...props} onClick={(e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); go(to); }}>{children}</a>
+  );
+}
+
+// ── Potongan kecil ───────────────────────────────────────────────────────────
 /* Pilihan tunggal berbentuk tombol berjajar. options: [value, label, title?][] */
 export function Segmented({ value, options, onChange, label }) {
   return (
-    <div role="group" aria-label={label} className="inline-flex w-fit rounded-lg border border-border p-0.5 bg-input">
+    <div role="group" aria-label={label} className="inline-flex w-fit shrink-0 rounded border border-border overflow-hidden">
       {options.map(([val, text, title]) => (
         <button key={val} type="button" title={title} aria-pressed={value === val} onClick={() => value !== val && onChange(val)}
-          className={cx('border-0 rounded-md text-[11.5px] font-medium py-1 px-3 cursor-pointer transition-colors',
-            value === val ? 'bg-accent-strong text-white' : 'bg-transparent text-muted hover:text-head')}>
+          className={cx('h-[26px] px-3 border-0 text-[13px] whitespace-nowrap -outline-offset-2', value === val ? 'bg-accent-soft text-head font-semibold' : 'bg-transparent text-muted hover:text-head')}>
           {text}
         </button>
       ))}
@@ -47,16 +144,45 @@ export function Segmented({ value, options, onChange, label }) {
 }
 
 const NOTICE = {
-  good: 'border-good/40 bg-good/10 text-good',
-  warn: 'border-warn/40 bg-warn/10 text-warn',
-  bad:  'border-bad/40 bg-bad/10 text-bad',
+  good: 'border-good/40 bg-good/10',
+  warn: 'border-warn/40 bg-warn/10',
+  bad:  'border-bad/40 bg-bad/10',
 };
-export function Notice({ tone = 'bad', children, className }) {
+const NOTICE_ICON = { good: ['check', 'text-good'], warn: ['warn', 'text-warn'], bad: ['warn', 'text-bad'] };
+export function Notice({ tone = 'bad', children, className, onClose }) {
+  const [icon, color] = NOTICE_ICON[tone];
   return (
-    <div role={tone === 'bad' ? 'alert' : 'status'}
-      className={cx('border rounded-lg py-2 px-3 text-[12px] leading-relaxed break-words', NOTICE[tone], className)}>
-      {children}
+    <div role={tone === 'bad' ? 'alert' : 'status'} className={cx('flex items-start gap-2 border rounded py-[7px] px-2.5 text-[13px] leading-[1.45] text-head', NOTICE[tone], className)}>
+      <span className={cx('flex mt-0.5', color)}><Icon name={icon} /></span>
+      <div className="min-w-0 flex-1 break-words">{children}</div>
+      {onClose && <button type="button" aria-label="Tutup pesan" onClick={onClose} className="flex p-0.5 border-0 bg-transparent text-muted hover:text-head"><Icon name="x" size={13} /></button>}
     </div>
+  );
+}
+
+/* Pesan di atas isi editor. Selalu ada elemennya supaya baris grid di bawahnya tetap. */
+export const Messages = ({ children }) => {
+  const items = React.Children.toArray(children).filter(Boolean);
+  return <div className={cx(items.length > 0 && 'grid gap-1.5 p-2 bg-surface')}>{items}</div>;
+};
+
+/* Tengah layar saat belum ada yang dibuka. */
+export const Empty = ({ title, children, actions }) => (
+  <div className="grid place-content-center justify-items-center gap-2 h-full bg-surface text-center px-6">
+    <h2 className="m-0 text-[16px] font-semibold text-head">{title}</h2>
+    <div className="max-w-[440px] text-muted">{children}</div>
+    {actions && <div className="flex gap-2 mt-2">{actions}</div>}
+  </div>
+);
+
+export function CopyButton({ text, label = 'Salin' }) {
+  const [state, setState] = React.useState('');
+  React.useEffect(() => { setState(''); }, [text]);
+  return (
+    <button type="button" className="flex items-center gap-1.5 h-[26px] px-2 rounded border-0 bg-transparent text-muted hover:bg-surface-2 hover:text-head"
+      onClick={() => copyText(text).then(() => setState('Tersalin'), () => setState('Gagal menyalin'))}>
+      <Icon name="copy" size={14} /><span role="status">{state || label}</span>
+    </button>
   );
 }
 
@@ -72,8 +198,52 @@ export function Modal({ onClose, label, className, children }) {
     <dialog ref={ref} aria-label={label}
       onCancel={(e) => { e.preventDefault(); onClose(); }}
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      className={cx('p-0 bg-surface text-text border border-border rounded-xl shadow-2xl backdrop:bg-black/60', className)}>
+      className={cx('p-0 bg-surface text-text border border-border rounded-md shadow-2xl backdrop:bg-black/50', className)}>
       {children}
     </dialog>
+  );
+}
+
+/* Dialog berisi beberapa isian. onSubmit melempar Error bila isiannya salah. */
+export function FormDialog({ title, submit, onSubmit, onClose, children, width = 440 }) {
+  const [error, setError] = React.useState('');
+  const send = (e) => { e.preventDefault(); try { onSubmit(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } };
+  return (
+    <Modal label={title} onClose={onClose} className="max-w-[calc(100vw-32px)]">
+      <form onSubmit={send} className="grid gap-4 p-5" style={{ width }}>
+        <h2 className="m-0 text-[16px] font-semibold text-head">{title}</h2>
+        {children}
+        {error && <Notice>{error}</Notice>}
+        <div className="flex justify-end gap-2"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button><button type="submit" className={BTN}>{submit}</button></div>
+      </form>
+    </Modal>
+  );
+}
+export const TextInput = ({ label, hint, className, ...props }) => (
+  <label className={cx(LABEL, className)}>{label}<input aria-label={label} className={INPUT} {...props} />{hint && <span>{hint}</span>}</label>
+);
+
+/* Angka dengan satuan di dalam kotaknya. */
+export const UnitInput = ({ label, unit, className, height = 34, ...props }) => {
+  const input = (
+    <span className="relative block">
+      <input type="number" min="0" step="any" className={cx(INPUT, 'tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')} style={{ height, paddingRight: `${unit.length + 2}ch` }} aria-label={label} {...props} />
+      <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[13px] text-muted pointer-events-none">{unit}</span>
+    </span>
+  );
+  return className?.includes('bare') ? input : <label className={cx(LABEL, className)}>{label}{input}</label>;
+};
+
+// Lebar tetap untuk teks kode yang bisa diedit penuh.
+export function CodeArea({ value, onChange, label, error, readOnly }) {
+  return (
+    <div className="grid grid-rows-[auto_minmax(0,1fr)] h-full min-h-0 bg-surface">
+      <Messages>{error && <Notice>{error}</Notice>}</Messages>
+      <textarea aria-label={label} spellCheck={false} wrap="off" value={value} readOnly={readOnly} onChange={(e) => onChange(e.target.value)}
+        onKeyDown={(e) => { // Tab = indentasi; execCommand menjaga Ctrl+Z browser. Shift+Tab tetap untuk pindah fokus.
+          if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
+        }}
+        className="row-start-2 w-full h-full resize-none border-0 bg-surface text-head font-mono text-[13px] leading-[1.6] py-3 px-4 scroll-thin [tab-size:4] focus:outline-none" />
+    </div>
   );
 }

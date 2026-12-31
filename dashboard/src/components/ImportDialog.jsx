@@ -1,12 +1,13 @@
 import React from 'react';
 import { buildSteps, findLinks, originOf, parseImport, pathOf } from '../lib/importSteps.js';
 import { BTN, BTN_OUTLINE, EYEBROW, TEXTAREA, cx } from '../lib/ui.js';
+import { Icon } from './Icon.jsx';
 import { Modal, Notice } from './common.jsx';
 
 const toggle = (set, id) => { const next = new Set(set); if (!next.delete(id)) next.add(id); return next; };
 const short = (v) => { const s = String(v); return s.length > 28 ? `${s.slice(0, 25)}…` : s; };
 
-/* Import cURL / HAR ke Script Generator: tempel/pilih file → pilih request → masukkan.
+/* Import cURL / HAR ke script: tempel/pilih file → pilih request → masukkan.
    Seluruhnya di browser; isi rekaman tidak dikirim ke server.
    base/offset/bpName/taken: keadaan form sekarang (lihat buildSteps & findLinks). */
 export function ImportDialog({ onClose, onImport, bpName, base, offset, taken }) {
@@ -44,11 +45,11 @@ export function ImportDialog({ onClose, onImport, bpName, base, offset, taken })
 
   return (
     <Modal onClose={onClose} label="Import cURL atau HAR" className="w-[min(860px,calc(100vw-32px))] max-h-[calc(100vh-48px)]">
-      <div className="p-6 grid grid-cols-[minmax(0,1fr)] gap-4">
-        <h2 className="m-0 text-[15px] font-semibold text-head">Import cURL atau HAR</h2>
+      <div className="p-5 grid grid-cols-[minmax(0,1fr)] gap-4">
+        <h2 className="m-0 text-[16px] font-semibold text-head">Import cURL atau HAR</h2>
         {!data ? (
           <>
-            <ul className="m-0 pl-4 grid gap-1 text-[12px] text-muted leading-relaxed">
+            <ul className="m-0 pl-4 list-disc grid gap-1 text-muted leading-relaxed">
               <li><strong className="text-text">cURL</strong>: di tab Network, klik kanan request → Copy → Copy as cURL (bash atau cmd), lalu tempel di bawah.</li>
               <li><strong className="text-text">HAR</strong>: rekam satu alur penuh di tab Network, lalu ekspor sebagai HAR. Token dan id antar request disambungkan otomatis.</li>
             </ul>
@@ -57,16 +58,16 @@ export function ImportDialog({ onClose, onImport, bpName, base, offset, taken })
             {error && <Notice>{error}</Notice>}
             <div className="flex flex-wrap items-center gap-2.5">
               <button type="button" className={BTN} disabled={!text.trim()} onClick={() => load(text)}>Baca cURL</button>
-              <button type="button" className={BTN_OUTLINE} onClick={() => fileRef.current.click()}>Pilih file HAR…</button>
+              <button type="button" className={BTN_OUTLINE} onClick={() => fileRef.current.click()}><Icon name="file" />Pilih file HAR</button>
               <input ref={fileRef} type="file" accept=".har,.json" hidden aria-label="File HAR" onChange={loadFile} />
-              <span className="flex-1 text-[11.5px] text-faint">Diproses di browser ini, tidak dikirim ke server.</span>
+              <span className="flex-1 text-[12.5px] text-muted">Diproses di browser ini, tidak dikirim ke server.</span>
               <button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button>
             </div>
           </>
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[12px] text-muted">
+              <span className="text-muted">
                 {picked.size} dari {data.requests.length} request dipilih{data.skipped > 0 && ` · ${data.skipped} aset statis/preflight dilewati`}
               </span>
               <span className="flex gap-2">
@@ -74,14 +75,14 @@ export function ImportDialog({ onClose, onImport, bpName, base, offset, taken })
                 <button type="button" className={BTN_OUTLINE} onClick={() => setPicked(new Set())}>Kosongkan</button>
               </span>
             </div>
-            <ul aria-label="Request" className="m-0 p-0 list-none border border-border rounded-lg max-h-[34vh] overflow-auto scroll-thin">
+            <ul aria-label="Request" className="m-0 p-0 list-none border border-border rounded max-h-[34vh] overflow-auto scroll-thin">
               {data.requests.map((r) => (
                 <li key={r.id} className="border-b border-border-soft last:border-b-0">
-                  <label className="flex items-center gap-2.5 py-1.5 px-3 text-[12px] cursor-pointer hover:bg-surface-2">
+                  <label className="flex items-center gap-2.5 py-1.5 px-3 cursor-pointer hover:bg-surface-2">
                     <input type="checkbox" className="m-0 accent-accent shrink-0" checked={picked.has(r.id)} onChange={() => setPicked((s) => toggle(s, r.id))} />
-                    <span className="font-mono text-[11px] font-semibold text-muted w-[52px] shrink-0">{r.method}</span>
-                    <span className="font-mono text-[11.5px] text-text truncate flex-1 min-w-0" title={r.url}>{origins.size > 1 && <span className="text-faint">{new URL(r.url).host}</span>}{pathOf(r.url)}</span>
-                    {r.status > 0 && <span className={cx('font-mono text-[11px] shrink-0', r.status >= 400 ? 'text-bad' : 'text-muted')}>{r.status}</span>}
+                    <span className="font-mono text-[12.5px] font-semibold text-muted w-[52px] shrink-0">{r.method}</span>
+                    <span className="font-mono text-[12.5px] text-head truncate flex-1 min-w-0" title={r.url}>{origins.size > 1 && <span className="text-muted">{new URL(r.url).host}</span>}{pathOf(r.url)}</span>
+                    {r.status > 0 && <span className={cx('font-mono text-[12.5px] shrink-0', r.status >= 400 ? 'text-bad' : 'text-muted')}>{r.status}</span>}
                   </label>
                 </li>
               ))}
@@ -92,7 +93,7 @@ export function ImportDialog({ onClose, onImport, bpName, base, offset, taken })
                 <ul aria-label="Nilai dinamis" className="m-0 p-0 list-none grid grid-cols-[minmax(0,1fr)] gap-1.5 max-h-[20vh] overflow-auto scroll-thin">
                   {links.map((l) => (
                     <li key={l.id}>
-                      <label className={'flex items-start gap-1.5 text-[12px] text-text cursor-pointer'}>
+                      <label className="flex items-start gap-1.5 text-text cursor-pointer">
                         <input type="checkbox" className="mt-0.5 mb-0 mx-0 accent-accent shrink-0" checked={!rejected.has(l.id)} onChange={() => setRejected((s) => toggle(s, l.id))} />
                         <span className="min-w-0 break-words"><code className="font-mono text-accent">session.{l.name}</code> dari {sourceOf(l)} <span className="text-muted">({l.path || `header ${l.header}`} = {short(l.value)}), dipakai {l.uses} request</span></span>
                       </label>

@@ -66,7 +66,7 @@ test('chart: rate dan rata-rata per granularitas, titik akhir tidak penuh', () =
     assert.deepEqual(v.tps, [3, 6, 5]);
     assert.deepEqual(v.vus, [1, 2, null]);
     assert.deepEqual(v.checks, [50, null, null]);
-    assert.deepEqual(v.trxRt, [2, null, null]);
+    assert.deepEqual(v.trxRt, [2000, null, null]);
     assert.equal(autoGranularity(3600 * 1000), 15);
 });
 

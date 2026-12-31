@@ -1,0 +1,58 @@
+// Ringkasan kecil tiap hasil test, disimpan di samping CSV-nya (results/<nama>.json).
+// Dengan ini daftar hasil dan "dibanding run terakhir" tidak perlu membaca CSV.
+import fs from 'fs';
+import path from 'path';
+
+const NAME = /^(.+)_(testhit|loadtest|stress|spike)_[\d-]+\.csv$/i;
+const fileOf = (dir, csv) => path.join(dir, `${csv.replace(/\.csv$/i, '')}.json`);
+const pct = (part, total) => (total ? Math.round((part / total) * 10000) / 100 : 0);
+
+export function describeCsv(csv) {
+  const m = NAME.exec(csv);
+  return { scenario: m?.[1] ?? null, mode: m?.[2] ?? null };
+}
+
+/* Hasil run yang baru selesai (lihat onFinal di k6Process.js). */
+export function fromRun({ points, tx, code, stopped }) {
+  const last = points.at(-1);
+  return {
+    seconds: Math.round(last.t), vus: points.reduce((m, p) => Math.max(m, p.vus || 0), 0),
+    reqs: last.reqs, errors: last.errors, errorPct: pct(last.errors, last.reqs), avg: last.avg, p95: last.p95,
+    code, stopped, tx: tx.filter((t) => t.name && t.n > 0),
+  };
+}
+
+/* Hasil analisa CSV (run dari CMD, atau CSV lama yang belum punya ringkasan). */
+export function fromAnalysis({ statCards: sc, timeRange, txTable }) {
+  return {
+    seconds: Math.round((timeRange.end - timeRange.start) / 1000) + 1, vus: sc.vusMax,
+    reqs: sc.totalReqs, errors: sc.errorReqs, errorPct: sc.errorPct, avg: sc.avgDuration, p95: sc.p95Duration,
+    tx: txTable.map((t) => ({ name: t.transaction, n: t.sample, fail: t.error, avg: t.avg, p95: t.p95 })),
+  };
+}
+
+export const writeSummary = (dir, csv, summary) => fs.writeFileSync(fileOf(dir, csv), JSON.stringify(summary));
+export function readSummary(dir, csv) {
+  try { return JSON.parse(fs.readFileSync(fileOf(dir, csv), 'utf8')); } catch { return null; }
+}
+
+/* Daftar CSV di results/, terbaru dulu. */
+export function listResults(dir) {
+  let files;
+  try { files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.csv')); } catch { return []; }
+  return files.map((name) => {
+    const full = path.join(dir, name), st = fs.statSync(full);
+    const { tx, ...summary } = readSummary(dir, name) || {}; // eslint-disable-line no-unused-vars
+    return { name, path: full, sizeMB: +(st.size / 1048576).toFixed(2), mtime: st.mtimeMs, ...describeCsv(name), summary: 'reqs' in summary ? summary : null };
+  }).sort((a, b) => b.mtime - a.mtime);
+}
+
+/* Angka per transaksi dari run terakhir dengan scenario & mode yang sama, atau null. */
+export function previousRun(dir, scenario, mode) {
+  for (const r of listResults(dir)) {
+    if (r.scenario !== scenario || r.mode !== mode) continue;
+    const tx = readSummary(dir, r.name)?.tx;
+    if (tx?.length) return { name: r.name, at: r.mtime, tx: Object.fromEntries(tx.map((t) => [t.name, { p95: t.p95, avg: t.avg, n: t.n }])) };
+  }
+  return null;
+}

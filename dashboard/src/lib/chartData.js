@@ -27,12 +27,11 @@ export function buildChartView({ buckets, series, timeRange }, granularitySec) {
     return out;
   };
   const rate = (arr) => sumBy(arr).map((v, i) => v / seconds[i]);
-  const mean = ({ sum, n }, scale = 1) => {
+  const mean = ({ sum, n }) => {
     const s = sumBy(sum), c = sumBy(n);
-    return s.map((v, i) => (c[i] ? v / c[i] * scale : null));
+    return s.map((v, i) => (c[i] ? v / c[i] : null));
   };
   const each = (map, fn) => Object.fromEntries(Object.entries(map).map(([k, v]) => [k, fn(v)]));
-  const MS = 1 / 1000; // ms → detik
 
   return {
     times,
@@ -43,9 +42,9 @@ export function buildChartView({ buckets, series, timeRange }, granularitySec) {
     checks: mean(series.checks),
     tpsByTx: each(series.tpsByTx, rate),
     rpsByApi: each(series.rpsByApi, rate),
-    trxRt: mean(series.trxRt, MS),
-    apiRt: mean(series.apiRt, MS),
-    trxRtByTx: each(series.trxRtByTx, (s) => mean(s, MS)),
-    apiRtByApi: each(series.apiRtByApi, (s) => mean(s, MS)),
+    trxRt: mean(series.trxRt),
+    apiRt: mean(series.apiRt),
+    trxRtByTx: each(series.trxRtByTx, (s) => mean(s)),
+    apiRtByApi: each(series.apiRtByApi, (s) => mean(s)),
   };
 }
