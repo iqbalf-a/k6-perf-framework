@@ -48,8 +48,8 @@ Output yang diharapkan:
 ========================================
  Scenario  : scenario_example
  Mode      : testhit
- VUs       : 1
- Iterations: 1
+ VUs       : (sesuai scenario/mode)
+ Iterations: (default)
  Test ID   : scenario_example_testhit_...
  Debug     : 0   CSV: 0   Dashboard: 0   Prometheus: 0
 ========================================

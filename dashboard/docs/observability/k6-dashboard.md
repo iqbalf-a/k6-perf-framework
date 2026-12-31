@@ -37,54 +37,34 @@ Path contoh: `D:\k6-portable\k6-perf-framework\results\testid.csv`
 
 ## Fitur
 
-- **Time range filter** — slider histogram atau input manual `HH:MM:SS`. Semua panel ter-recompute di browser tanpa re-parse server.
-- **Group filter** — jika script pakai `CHANNEL`, muncul dropdown filter per group/project.
-- **Dark / Light theme** — toggle di top bar, preferensi disimpan di localStorage.
-- **Fullscreen chart** — klik ⛶ pada panel untuk membuka fullscreen, lalu download PNG.
-- **Export CSV** — tabel summary bisa diekspor ke CSV.
+- **Filter waktu** — isi awal/akhir sebagai offset dari mulai test (`90`, `1:30`, atau `0:01:30`). Semua angka, termasuk percentile, dihitung ulang dari data mentah di rentang itu. Berguna untuk membuang fase ramp-up.
+- **Granularitas grafik** — otomatis mengikuti durasi test, bisa diubah.
+- **Export CSV** — tiap tabel bisa diekspor.
+- **Dark / Light theme** — pilihan disimpan di browser.
+- **Run Test** — jalankan scenario dan lihat log real-time. Tombol **Stop** menghentikan k6 secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
+
+::: tip
+Server hanya menyimpan 3 hasil terakhir di memori. Bila muncul pesan "Data hasil sudah dilepas dari memori", muat ulang CSV-nya.
+:::
 
 ## Panel
 
-### Performance Overview
+| Bagian | Isi |
+|--------|-----|
+| Performance Overview | Kartu ringkasan (request, error, puncak RPS/TPS, durasi) serta grafik VU dan error |
+| TPS · RPS · Response Time | Grafik total dan per transaksi/API, plus tabel ringkasan TPS dan RPS |
+| Checks | Pass/fail dan success rate per check |
+| Run Result | Tabel Transactions dan APIs: min/avg/max/percentile, sukses, error |
 
-| Panel | Keterangan |
-|-------|------------|
-| Stat cards | Total request, error rate, peak RPS/TPS, avg/p90/p95/p99 duration |
-| Overview chart | VUs, HTTP duration, RPS, error rate over time |
-| VU Progression | Jumlah VU aktif selama test |
+Grafik per transaksi/API awalnya menampilkan 7 garis supaya warnanya tetap bisa dibedakan; sisanya bisa dibuka, dan data lengkap selalu ada di tabel.
 
-### Overall TPS · RPS · Response Time
+## Keamanan
 
-| Panel | Keterangan |
-|-------|------------|
-| TPS Overall | Total transaksi/detik (semua transaksi) |
-| RPS Overall | Request sukses/detik (semua API) |
-| TPS by Transaction | TPS breakdown per transaksi (max 12 series) |
-| RPS by API | RPS breakdown per API (max 12 series) |
-| TPS/RPS Summary table | Min/avg/max per transaksi dan API |
-| Transaction Response Time | Avg response time per transaksi over time |
-| API Response Time | Avg response time per API over time |
+Dashboard **tidak punya login**. Secara default server bisa dibuka dari jaringan lokal, artinya siapa pun di jaringan itu bisa menjalankan test, mengubah scenario, dan membaca CSV lewat path. Untuk membatasi ke mesin sendiri:
 
-### HTTP Latency
+```bat
+set HOST=127.0.0.1
+k6perf dashboard
+```
 
-| Panel | Keterangan |
-|-------|------------|
-| Latency Breakdown | Avg waiting/sending/receiving/blocked/TLS |
-| HTTP Latency Stats | All/success/error latency over time |
-| HTTP Request Rate | req/s total/success/error |
-| HTTP Latency Timings | Multi-metric latency over time |
-| Transfer Rate | bytes sent/received per detik |
-
-### Checks
-
-| Panel | Keterangan |
-|-------|------------|
-| Checks table | Pass/fail count dan success rate per check |
-| Checks chart | Aggregate check success rate (%) over time |
-
-### Run Result
-
-| Panel | Keterangan |
-|-------|------------|
-| Execution by Transaction | Min/avg/max/p90, success/error/sample/rate |
-| Execution by API | Min/avg/max/p90, success/error/sample/rate |
+Port bisa diganti dengan `set PORT=3001`.

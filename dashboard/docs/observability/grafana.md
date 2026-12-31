@@ -10,11 +10,14 @@ Jalankan dengan flag `--web.enable-remote-write-receiver`. Gunakan config dari `
 
 ### 2. Loki
 
-Jalankan dengan config dari `framework/observability/k6-perf-framework_loki.yml`. Update host di `framework/observability/loki.js`:
+Jalankan dengan config dari `framework/observability/k6-perf-framework_loki.yml`. Pengiriman log **mati secara default**; aktifkan dengan mengisi `LOKI_URL` sebelum run:
 
-```js
-http.post("http://<loki-host>:3100/loki/api/v1/push", ...)
+```bat
+set LOKI_URL=http://<loki-host>:3100
+k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 ```
+
+Password, token, dan header auth disamarkan sebelum dikirim. Log dikirim di dalam transaksi yang gagal, jadi waktu kirimnya ikut terhitung di `trx_duration` transaksi tersebut.
 
 ### 3. Grafana
 

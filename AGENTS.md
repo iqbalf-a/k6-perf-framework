@@ -16,6 +16,7 @@ k6perf run -Scenario <nama> -Mode <mode> -Csv    # Jalankan test
 k6perf dashboard -dev                             # Dashboard mode development
 k6perf dashboard                                  # Dashboard mode production (perlu build dulu)
 k6perf list                                       # List scenario & channel
+npm test                                          # Unit test (node --test)
 ```
 
 ## Build & Run
@@ -34,15 +35,25 @@ k6perf list                                       # List scenario & channel
 - `workspace/scenarios/` — Definisi skenario
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
+  - `server.js`, `routes/runner.js`, `lib/` — backend
+  - `shared/scenario.js` — baca/tulis file scenario (dipakai server & UI)
+  - `src/pages`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css`
+  - `dist/` — di-commit; build ulang setiap mengubah `src/`
+- `tests/` — Unit test logika murni
 - `results/` — Output CSV hasil test
 
 ## Key API Endpoints
 - `GET /api/scenarios` — List scenario files
 - `GET /api/scenarios/detail` — List scenario + BP breakdown
+- `POST /api/scenarios/:name` — Simpan scenario
 - `GET /api/scripts` — List channel & BP
+- `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test
 - `GET /api/run` — Jalankan scenario via SSE
 - `POST /api/run/stop` — Stop proses k6
+- `GET /api/inspect` — Jalankan 1 iterasi, tampilkan request/response (SSE)
+- `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test
+- `POST /api/analyze` — Hitung ulang hasil untuk rentang waktu tertentu
 
 ## User Preferences
 - Bahasa Indonesia untuk komunikasi

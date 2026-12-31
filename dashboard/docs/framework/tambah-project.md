@@ -12,7 +12,7 @@ workspace/scripts/NamaProject/
 ```js
 export const parameter = {
     BASE_URL : 'https://your-server.com',
-    CHANNEL  : 'NamaProject',   // label group di Grafana / k6 Dashboard
+    CHANNEL  : 'NamaProject',   // label group di Grafana
 };
 ```
 
@@ -38,7 +38,7 @@ k6perf run -Mode loadtest -Scenario scenario_namaproject
 
 ## Menggunakan CHANNEL
 
-`CHANNEL` menjadi tag `group` di semua metric — format `::NamaProject`. Di k6 Dashboard, tombol **Group** muncul di filter bar sehingga bisa melihat metric per project secara terpisah.
+`CHANNEL` menjadi tag `group` di semua metric — format `::NamaProject`. Di Grafana, variable **Group** memfilter metric per project.
 
 ```js
 // parameter.config.js dengan CHANNEL

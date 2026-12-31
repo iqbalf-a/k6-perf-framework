@@ -57,8 +57,8 @@ k6perf help
 |-----------|---------|------------|
 | `-Mode` | `testhit` | `testhit` / `loadtest` / `stress` / `spike` |
 | `-Scenario` | `scenario_template` | Nama file di `workspace\scenarios\` (tanpa `.js`) |
-| `-Vus` | `1` | Jumlah VU |
-| `-Iterations` | `1` | Jumlah iterasi (mode `testhit`) |
+| `-Vus` | sesuai mode | Jumlah VU (`testhit` 1, `spike` 50; pada scenario `percent` menggantikan `totalVus`) |
+| `-Iterations` | `1` | Total iterasi (mode `testhit`) |
 | `-Debug` | off | `--http-debug=full` |
 | `-Dashboard` | off | k6 web dashboard (`localhost:5665`) |
 | `-Csv` | off | Export hasil ke `results\<testid>.csv` |
@@ -131,7 +131,7 @@ K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 
 1. **Prometheus** — jalankan dengan `--web.enable-remote-write-receiver`. Config server contoh: `framework/observability/k6-perf-framework_prometheus.yml`; host remote-write diatur di `framework/observability/prometheus.env`.
 2. **Grafana** — import dashboard `framework/observability/k6-perf-framework_grafana.json`.
-3. **Loki** (opsional, untuk error log) — config `framework/observability/k6-perf-framework_loki.yml`; host di `framework/observability/loki.js`.
+3. **Loki** (opsional, untuk error log) — config `framework/observability/k6-perf-framework_loki.yml`; aktifkan dengan `set LOKI_URL=http://<host>:3100` sebelum run.
 
 Panduan lengkap: web dashboard → **Documentation → Observability → Grafana Stack** (`dashboard/docs/observability/grafana.md`).
 
@@ -153,6 +153,16 @@ k6perf dashboard
 Buka **http://localhost:3000** — untuk analisa hasil CSV, dokumentasi (tab Documentation), dan generator script/scenario. Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
 
 **Mode dev vs produksi:**
-- `k6perf dashboard` otomatis jalan **mode dev (Vite HMR)** selama app belum di-build — setara `npm run dev`. Langsung jalan, tak perlu build.
-- Untuk **mode produksi** (lebih cepat): build sekali → `cd dashboard && npm run build`, lalu `k6perf dashboard` akan otomatis serve hasil build dari `dist\`.
-- Paksa mode dev kapan pun dengan `k6perf dashboard -Dev`.
+- `k6perf dashboard` memakai hasil build di `dashboard\dist\` yang sudah ikut di repo.
+- `k6perf dashboard -Dev` menjalankan langsung dari source (Vite HMR).
+- Setelah mengubah `dashboard/src`, build ulang: `cd dashboard && npm run build`, lalu commit `dist`.
+
+> Dashboard tidak punya login dan bisa dibuka dari jaringan lokal. Untuk membatasi ke mesin sendiri: `set HOST=127.0.0.1` sebelum `k6perf dashboard`.
+
+## Test
+
+```bat
+npm test
+```
+
+Unit test logika framework & dashboard (`tests/`), tanpa dependency tambahan.

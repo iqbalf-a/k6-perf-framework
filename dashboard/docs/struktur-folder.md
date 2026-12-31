@@ -12,16 +12,20 @@ k6-perf-framework/
 ├── framework/                    # Inti framework — jangan ubah kecuali perlu
 │   ├── index.js                  # ★ BARREL — satu titik import semua API
 │   ├── core/
-│   │   ├── config.js             # createOptions(), dispatchVu(), generateStages()
+│   │   ├── config.js             # createOptions(), dispatchVu(), distributeVus()
+│   │   ├── loadModel.js          # Hitungan alokasi VU & ramp (dipakai juga dashboard)
 │   │   ├── runScript.js          # Entry point BP
 │   │   ├── session.js            # Per-VU key-value store
 │   │   ├── vuContext.js          # Mapping VU → user index
 │   │   └── metrics.js            # Custom metrics: api_duration, trx_duration
 │   │
 │   ├── http/
-│   │   ├── api.js                # Request wrapper (extract, debug, metrics, fail callback)
+│   │   ├── api.js                # Satu request
+│   │   ├── request.js            # Proses request/response, dipakai api() & batch()
 │   │   ├── batch.js              # Paralel request — batch(tx, () => { api(); api(); })
 │   │   ├── _batchState.js        # Queue per-VU untuk batch (internal)
+│   │   ├── _trxState.js          # Transaksi yang sedang berjalan (internal)
+│   │   ├── inspect.js            # Data untuk API Inspector di dashboard
 │   │   ├── headers.js            # Auto-header per VU
 │   │   ├── extract.js            # Ekstrak nilai dari response (jsonpath/header/regex)
 │   │   └── transaction.js        # Grouping + TPS metrics (pass/fail) + IterationAbortError
@@ -31,7 +35,9 @@ k6-perf-framework/
 │   │   ├── csvLoader.js          # Load CSV → SharedArray (cached)
 │   │   └── userProvider.js       # getData() — ambil data sesuai index VU
 │   ├── utils/
+│   │   ├── csv.js                # Parser CSV
 │   │   ├── dateHelper.js         # today(), daysAgo(), year, dll
+│   │   ├── redact.js             # Samarkan password/token di log
 │   │   └── jsonpath.js           # helper jsonpath
 │   └── observability/
 │       ├── loki.js                  # pushLoki() — kirim log error ke Loki
@@ -62,12 +68,16 @@ k6-perf-framework/
 │
 ├── results/                      # Output CSV test (dibuat otomatis)
 │
+├── tests/                        # Unit test — jalankan: npm test
+│
 └── dashboard/                    # Web dashboard: analisa CSV, docs, generator
-    ├── server.js
-    ├── package.json
+    ├── server.js                 # Express: upload, analisa, docs
+    ├── routes/runner.js          # Endpoint scenario, run, stop, inspect
+    ├── lib/                      # Analisa CSV (DuckDB) & proses k6
+    ├── shared/scenario.js        # Baca/tulis file scenario (server & UI)
     ├── docs/                     # Source dokumentasi (Markdown)
-    ├── src/                      # React app
-    └── public/
+    ├── src/                      # React app: pages/, components/, lib/
+    └── dist/                     # Hasil build (di-commit)
 ```
 
 ::: tip

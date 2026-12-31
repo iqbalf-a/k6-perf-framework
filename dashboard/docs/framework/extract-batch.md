@@ -23,7 +23,7 @@ api({
 
 | `type` | Field wajib | Keterangan |
 |--------|-------------|------------|
-| `jsonpath` | `path` | JSONPath Plus: `$.data.token` |
+| `jsonpath` | `path` | JSONPath: `$.data.token` |
 | `header` | `header` | Nama response header |
 | `regex` | `pattern` | Regex — capture group pertama |
 
@@ -94,9 +94,10 @@ transaction(tx, () => {
 });
 ```
 
-- `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`.
+- `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `excludeHeaders`, `debug`.
 - Parameter `transaction` tidak perlu di-pass per `api()` — sudah di-pass ke `batch()` sebagai argumen pertama.
 - `check`, `extract`, dan `api_duration` diproses per item setelah semua response kembali.
+- Bila ada request yang gagal, transaksinya ikut gagal — lihat [Menangani Transaksi Gagal](./transaction-fail).
 
 ::: warning
 Gunakan `batch()` hanya jika request memang perlu dikirim serentak (load aset paralel). Untuk sequential flow, gunakan beberapa `api()` biasa dalam satu `transaction()`.

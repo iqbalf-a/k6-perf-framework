@@ -4,7 +4,7 @@
 
 | Metode | Helper | Contoh |
 |--------|--------|--------|
-| Basic Auth | `lib/auth/basicAuth.js` | `addAutoHeader('Authorization', \`Basic ${basicAuth(user, pass)}\`)` |
+| Basic Auth | `basicAuth()` dari `framework/index.js` | `addAutoHeader('Authorization', \`Basic ${basicAuth(user, pass)}\`)` |
 | Bearer / Token | `addAutoHeader` | `addAutoHeader('Authorization', \`Bearer ${session.token}\`)` |
 | API Key | `addAutoHeader` | `addAutoHeader('X-Api-Key', key)` |
 | Form / JSON body | — | Kirim via `body` di `api()` |

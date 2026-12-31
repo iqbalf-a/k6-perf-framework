@@ -358,7 +358,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\",api!=\"loki_push\"})",
           "instant": false,
           "legendFormat": "__auto",
           "range": true,
@@ -491,7 +491,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"false\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"false\",api!=\"loki_push\"})",
           "hide": false,
           "instant": false,
           "legendFormat": "__auto",
@@ -504,7 +504,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\", expected_response=\"true\",api!=\"loki_push\"})",
           "hide": false,
           "instant": false,
           "legendFormat": "__auto",
@@ -517,7 +517,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "sum(k6_http_reqs_total{testid=~\"$testid\",api!=\"loki_push\"})",
           "hide": true,
           "instant": false,
           "legendFormat": "__auto",
@@ -1625,7 +1625,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "sum(irate(k6_http_reqs_total{  testid=~\"$testid\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\",\n    transaction!=\"\"}[$__rate_interval]))",
+              "expr": "sum(irate(k6_http_reqs_total{  testid=~\"$testid\",expected_response=\"true\",api!=\"loki_push\",\n    transaction!=\"\"}[$__rate_interval]))",
               "format": "time_series",
               "hide": false,
               "instant": false,
@@ -1641,7 +1641,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "sum by (api)(irate(k6_http_reqs_total{  testid=~\"$testid\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\",\n    transaction!=\"\"}[$__rate_interval]))",
+              "expr": "sum by (api)(irate(k6_http_reqs_total{  testid=~\"$testid\",expected_response=\"true\",api!=\"loki_push\",\n    transaction!=\"\"}[$__rate_interval]))",
               "format": "time_series",
               "hide": false,
               "instant": false,
@@ -2400,7 +2400,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "sum(irate(k6_http_reqs_total{  testid=~\"$testid\",group=\"::$Group\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\",\n    transaction!=\"\"}[$__rate_interval]))",
+              "expr": "sum(irate(k6_http_reqs_total{  testid=~\"$testid\",group=\"::$Group\",expected_response=\"true\",api!=\"loki_push\",\n    transaction!=\"\"}[$__rate_interval]))",
               "format": "time_series",
               "hide": false,
               "instant": false,
@@ -2416,7 +2416,7 @@
               },
               "editorMode": "code",
               "exemplar": false,
-              "expr": "sum by (api)(irate(k6_http_reqs_total{  testid=~\"$testid\",group=\"::$Group\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\",\n    transaction!=\"\"}[$__rate_interval]))",
+              "expr": "sum by (api)(irate(k6_http_reqs_total{  testid=~\"$testid\",group=\"::$Group\",expected_response=\"true\",api!=\"loki_push\",\n    transaction!=\"\"}[$__rate_interval]))",
               "format": "time_series",
               "hide": false,
               "instant": false,
@@ -3719,7 +3719,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "avg by(name, status,api,transaction) (k6_http_req_duration_min{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "avg by(name, status,api,transaction) (k6_http_req_duration_min{testid=~\"$testid\",api!=\"loki_push\"})",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3733,7 +3733,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "avg by(name, status,transaction) (k6_http_req_duration_max{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "avg by(name, status,transaction) (k6_http_req_duration_max{testid=~\"$testid\",api!=\"loki_push\"})",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3747,7 +3747,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "avg by(name, status,transaction) (k6_http_req_duration_avg{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "avg by(name, status,transaction) (k6_http_req_duration_avg{testid=~\"$testid\",api!=\"loki_push\"})",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3761,7 +3761,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "avg by(name, status,transaction) (k6_http_req_duration_p90{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})",
+          "expr": "avg by(name, status,transaction) (k6_http_req_duration_p90{testid=~\"$testid\",api!=\"loki_push\"})",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3775,7 +3775,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "k6_http_reqs_total{testid=~\"$testid\",expected_response=\"false\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"}",
+          "expr": "k6_http_reqs_total{testid=~\"$testid\",expected_response=\"false\",api!=\"loki_push\"}",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3789,7 +3789,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "k6_http_reqs_total{testid=~\"$testid\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"}",
+          "expr": "k6_http_reqs_total{testid=~\"$testid\",expected_response=\"true\",api!=\"loki_push\"}",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3803,7 +3803,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "k6_http_reqs_total{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"}",
+          "expr": "k6_http_reqs_total{testid=~\"$testid\",api!=\"loki_push\"}",
           "format": "table",
           "hide": false,
           "instant": false,
@@ -3817,7 +3817,7 @@
             "uid": "effuobyuq0ikgd"
           },
           "editorMode": "code",
-          "expr": "(k6_http_reqs_total{testid=~\"$testid\",expected_response=\"false\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"}/k6_http_reqs_total{testid=~\"$testid\",expected_response=\"true\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"})*k6_http_reqs_total{testid=~\"$testid\",name!=\"http://10.243.208.74:3100/loki/api/v1/push\"}",
+          "expr": "(k6_http_reqs_total{testid=~\"$testid\",expected_response=\"false\",api!=\"loki_push\"}/k6_http_reqs_total{testid=~\"$testid\",expected_response=\"true\",api!=\"loki_push\"})*k6_http_reqs_total{testid=~\"$testid\",api!=\"loki_push\"}",
           "format": "table",
           "hide": false,
           "instant": false,

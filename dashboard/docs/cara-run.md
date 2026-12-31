@@ -38,8 +38,8 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 |-----------|---------|------------|
 | `-Mode` | `testhit` | `testhit` / `loadtest` / `stress` / `spike` |
 | `-Scenario` | `scenario_template` | Nama file di `workspace\scenarios\` (tanpa `.js`) |
-| `-Vus` | `1` | Jumlah VU (berlaku pada mode `testhit` dan `spike`) |
-| `-Iterations` | `1` | Jumlah iterasi (berlaku pada mode `testhit`) |
+| `-Vus` | sesuai mode | `testhit`: default 1. `spike`: default 50. `loadtest`/`stress` dengan `percent`: menggantikan `totalVus` di scenario. Tidak berpengaruh pada scenario `users` absolut |
+| `-Iterations` | `1` | Total iterasi, dibagi ke semua VU (hanya mode `testhit`). Bila lebih kecil dari `-Vus`, dinaikkan jadi 1 iterasi per VU |
 | `-Debug` | off | Aktifkan `--http-debug=full` |
 | `-Dashboard` | off | Aktifkan k6 web dashboard di `localhost:5665` |
 | `-Csv` | off | Export hasil ke `results\<testid>.csv` |
@@ -49,10 +49,20 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 
 | Mode | Executor | Behavior |
 |------|----------|----------|
-| `testhit` | per-vu iterations | Semua BP berurutan, VU dan iterasi sesuai parameter |
+| `testhit` | shared-iterations | Tiap iterasi menjalankan semua BP berurutan |
 | `loadtest` | ramping-vus | Ramp-up bertahap per `loadConfig`, hold di puncak |
-| `stress` | ramping-vus | Ramp lebih agresif, hold lebih lama dari loadtest |
-| `spike` | constant-vus | Langsung N VU sekaligus, hold 1 menit |
+| `stress` | ramping-vus | Sama seperti `loadtest` (memakai `loadConfig` yang sama) — naikkan `users`/`totalVus` untuk beban di atas normal |
+| `spike` | constant-vus | Langsung N VU sekaligus, hold 1 menit; tiap VU menjalankan semua BP berurutan |
+
+`rampStep: 0` di `loadConfig` = tanpa ramp-up, semua VU mulai bersamaan.
+
+## Think Time
+
+`thinkTime` (detik) di `bpList` = jeda setelah BP selesai, sebelum iterasi berikutnya. Berlaku di **semua mode**.
+
+::: warning
+Sebelumnya `thinkTime` diabaikan pada `loadtest` dan `stress`. Setelah pembaruan, throughput scenario yang mengisi `thinkTime` akan lebih rendah daripada hasil lama. Untuk membandingkan dengan baseline lama, set `thinkTime: 0`.
+:::
 
 ## Distribusi Beban VU (per BP)
 
@@ -68,7 +78,7 @@ const bpList = [
 // total VU = 100 (dijumlah otomatis)
 ```
 
-**(B) Persentase (gaya JMeter)** — set `percent`, dan **total VU ditentukan di scenario** (`loadConfig.totalVus`, bukan flag). `distributeVus()` membaginya ke tiap BP:
+**(B) Persentase (gaya JMeter)** — set `percent`, dan **total VU ditentukan di scenario** (`loadConfig.totalVus`; `-Vus` di command line menggantikannya untuk satu run). `distributeVus()` membaginya ke tiap BP:
 
 ```js
 import { distributeVus } from '../../framework/index.js';
@@ -79,19 +89,19 @@ const bpList = [
 ];
 
 const loadConfig = {
-    totalVus    : 100,   // ← total VU DI SINI (bukan flag -Vus)
+    totalVus    : 100,   // ← total VU
     rampStep    : 10,
     rampInterval: 1,
     holdDuration: 10,
 };
-distributeVus(bpList, loadConfig.totalVus);  // panggil SEBELUM setBpList()
+distributeVus(bpList, parseInt(__ENV.VUS) || loadConfig.totalVus);  // panggil SEBELUM createOptions()
 ```
 
 Jalankan biasa: `k6perf run -Mode loadtest -Scenario scenario_x` → BP001 = 60 VU, BP002 = 40 VU (total dari `loadConfig.totalVus`).
 
 | Hal | Keterangan |
 |-----|------------|
-| Total VU | **Ditentukan di scenario** via `loadConfig.totalVus` (bukan flag `-Vus`). |
+| Total VU | `loadConfig.totalVus` di scenario, atau `-Vus` bila diisi. |
 | Total persen | **Tidak wajib 100%.** Persen = rasio & dibagi proporsional — total VU **selalu = `totalVus`**. Kalau ≠ 100%, muncul warning. |
 | Pembulatan | Metode *largest-remainder* — jumlah VU **persis** sama dengan `totalVus` (tidak ada VU hilang/berlebih). |
 | Jumlah data CSV | Tiap BP butuh baris CSV ≥ jumlah VU-nya, jika tidak test di-abort dengan pesan jelas. |

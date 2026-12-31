@@ -2,13 +2,15 @@
 
 ## Behavior Otomatis
 
-Bila ada API yang merespons non-200, framework secara otomatis:
+Bila ada API yang merespons selain status yang diharapkan (default **200**), framework secara otomatis:
 
 1. **Stop** — API-API berikutnya dalam transaksi yang sama tidak dieksekusi.
 2. **Catat fail** — `trx_count_fail` dan `trx_duration_fail` direkam dengan tag transaksi.
 3. **Exit iterasi** — `IterationAbortError` dilempar; iterasi VU langsung selesai.
-4. **Log error** — pesan dicetak ke console dan dikirim ke Loki.
+4. **Log error** — pesan dicetak ke console (dan dikirim ke Loki bila `LOKI_URL` di-set).
 5. **Reset header** — `clearAutoHeaders()` dipanggil di `finally`.
+
+Di dalam `batch()`, semua response diproses dulu; bila ada satu saja yang gagal, transaksinya dicatat fail dan iterasi berhenti.
 
 Pola ini setara dengan `lr_exit(LR_EXIT_ITERATION_AND_CONTINUE, ...)` di LoadRunner.
 
@@ -33,6 +35,17 @@ export function BPxxx_NamaBP() {
 }
 ```
 
+## Status Sukses Selain 200
+
+Untuk API yang memang membalas status lain (mis. `201 Created`), isi `expectedStatus` — angka atau array:
+
+```js
+api({ name: '01_02_/api/orders', url: `${parameter.BASE_URL}/api/orders`, method: 'POST', body, expectedStatus: 201 });
+api({ name: '01_03_/api/cart',   url: `${parameter.BASE_URL}/api/cart`,   expectedStatus: [200, 204] });
+```
+
+Tag `expected_response` dan metric `http_req_failed` bawaan k6 mengikuti aturan yang sama, jadi angka error di k6 Dashboard dan Grafana selaras dengan check.
+
 ## Stop Manual dengan IterationAbortError
 
 Hentikan iterasi secara eksplisit dengan melempar `IterationAbortError` — berguna untuk validasi kondisi bisnis sebelum flow dimulai.
@@ -54,7 +67,7 @@ export function BPxxx_NamaBP() {
 }
 ```
 
-Output di console dan Loki:
+Output di console:
 
 ```
 [BPxxx_NamaBP] iterasi dibatalkan — transaksi gagal: companyId kosong — skip iterasi
