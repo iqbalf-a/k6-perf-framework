@@ -62,6 +62,7 @@ function App() {
 
   const showResult = React.useCallback((r) => { setResult(r); go('run/results'); }, [go]);
   const editScript = React.useCallback((s) => { setToEdit({ ...s }); go('tools'); }, [go]);
+  const runScenario = React.useCallback((name) => { setWanted({ name }); go('run'); }, [go]);
   const onRunBusy = React.useCallback((b) => setRunning((r) => ({ ...r, run: b })), []);
   const onInspectBusy = React.useCallback((b) => setRunning((r) => ({ ...r, inspect: b })), []);
 
@@ -71,19 +72,19 @@ function App() {
         running={running.run ? 'run' : running.inspect ? 'run/inspect' : null}>
         {searchOpen && (
           <SearchPalette onClose={() => setSearchOpen(false)} go={go} onScript={editScript}
-            onScenario={(name) => { setWanted({ name }); go('run'); }} />
+            onScenario={runScenario} />
         )}
 
         {route.startsWith('docs/') && <DocsPage docPath={route.slice(5)} go={go} />}
         <main className={MAIN} hidden={route.startsWith('docs/')}>
-          {/* Tiga halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
+          {/* Empat halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
           <div hidden={route !== 'run'}><RunnerPage active={route === 'run'} wanted={wanted} onBusy={onRunBusy} onResult={showResult} /></div>
           <div hidden={route !== 'run/inspect'}><InspectorPage active={route === 'run/inspect'} wanted={toInspect} onBusy={onInspectBusy} /></div>
           <div hidden={route !== 'tools'}><ScriptGeneratorPage active={route === 'tools'} wanted={toEdit} onTry={(t) => { setToInspect(t); go('run/inspect'); }} /></div>
           {route === 'run/results' && <ResultsPage result={result} setResult={setResult} />}
           {route === 'run/history' && <HistoryPage onResult={showResult} />}
           {route === 'tools/scripts' && <ScriptsPage onOpen={editScript} />}
-          {route === 'tools/scenario' && <ScenarioGeneratorPage />}
+          <div hidden={route !== 'tools/scenario'}><ScenarioGeneratorPage active={route === 'tools/scenario'} onRun={runScenario} /></div>
         </main>
       </Shell>
     </ThemeContext.Provider>

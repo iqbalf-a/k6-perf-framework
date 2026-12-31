@@ -20,7 +20,7 @@ export const parameter = {
 
 ## 3. Buat Scenario File
 
-Salin `workspace/scenarios/scenario_template.js` → `workspace/scenarios/scenario_namaproject.js`, lalu daftarkan BP:
+Susun di **Tools → Scenario Generator** lalu klik **Simpan**. Secara manual: salin `workspace/scenarios/scenario_template.js` → `workspace/scenarios/scenario_namaproject.js`, lalu daftarkan BP:
 
 ```js
 import { BPxxx_NamaBP } from '../scripts/NamaProject/BPxxx_NamaBP/BPxxx_NamaBP.js';

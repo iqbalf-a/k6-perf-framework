@@ -22,10 +22,10 @@ export function ScenarioSettings({ detail, onSaved }) {
   if (form) {
     return <Editor detail={detail} form={form} setForm={setForm}
       onClose={() => { setForm(null); setMsg(null); }}
-      onSaved={async (name) => {
+      onSaved={async ({ name, backup }) => {
         await onSaved(name); // daftar scenario termuat ulang dulu, baru form ditutup
         setForm(null);
-        setMsg({ name, tone: 'good', text: `Tersimpan ke workspace/scenarios/${name}.js` });
+        setMsg({ name, tone: 'good', text: `Tersimpan ke workspace/scenarios/${name}.js${backup ? `. Isi lama: ${backup}` : ''}` });
       }} />;
   }
   const edit = () => { setMsg(null); setForm(formFromDetail(detail)); };
@@ -110,11 +110,11 @@ function Editor({ detail, form, setForm, onClose, onSaved }) {
     const scenario = toScenario(form);
     const problem = validateScenario(scenario);
     if (problem) return setError(problem);
-    if (overwrite && manual && !window.confirm(`${name}.js ditulis manual. Komentar dan kode tambahan di dalamnya akan hilang.\n\nTimpa file ini?`)) return undefined;
+    if (overwrite && manual && !window.confirm(`${name}.js ditulis manual. Komentar dan kode tambahan di dalamnya tidak ikut ditulis ulang; isi lamanya disimpan sebagai ${name}.js.bak.\n\nTimpa file ini?`)) return undefined;
     setSaving(true); setError('');
     try {
       const j = await postJson(`/api/scenarios/${encodeURIComponent(name)}`, { overwrite, ...scenario });
-      return await onSaved(j.name);
+      return await onSaved(j);
     } catch (e) { setSaving(false); return setError(e.message); }
   };
 
@@ -126,8 +126,8 @@ function Editor({ detail, form, setForm, onClose, onSaved }) {
       </div>
       {manual && (
         <Notice tone="warn">
-          File ini ditulis manual. <strong>Simpan</strong> menulis ulang seluruh isinya, termasuk komentar dan kode tambahan
-          {detail.unparsed > 0 && `, dan ${detail.unparsed} BP yang tidak terbaca akan hilang`}. Pakai <strong>Simpan sebagai baru</strong> bila ingin aslinya tetap ada.
+          File ini ditulis manual. <strong>Simpan</strong> menulis ulang seluruh isinya tanpa komentar dan kode tambahan
+          {detail.unparsed > 0 && `, juga tanpa ${detail.unparsed} BP yang tidak terbaca`}. Isi lamanya disimpan sebagai .js.bak. Pakai <strong>Simpan sebagai baru</strong> bila ingin aslinya tetap ada.
         </Notice>
       )}
       <ScenarioForm form={form} setForm={setForm} catalog={catalog} />

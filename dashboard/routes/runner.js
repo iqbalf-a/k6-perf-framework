@@ -116,7 +116,9 @@ export function createRunnerRouter(root) {
     if (!filePath.startsWith(SCEN_DIR + path.sep)) return res.status(400).json({ error: 'Path tidak valid' });
 
     const body = req.body || {};
-    if (fs.existsSync(filePath) && body.overwrite !== true) {
+    // previous = isi yang terakhir disimpan halaman itu: bila file masih sama, tidak perlu bertanya.
+    const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null;
+    if (existing !== null && body.overwrite !== true && existing !== body.previous) {
       return res.status(409).json({ error: `Scenario "${name}" sudah ada.` });
     }
 
@@ -134,8 +136,11 @@ export function createRunnerRouter(root) {
     }
 
     try {
+      // File yang ditulis manual bisa berisi komentar & kode lain: simpan salinannya.
+      const backup = existing !== null && !parseScenarioSource(existing).generated;
+      if (backup) fs.writeFileSync(`${filePath}.bak`, existing, 'utf8');
       fs.writeFileSync(filePath, generateScenarioSource(scenario), 'utf8');
-      res.json({ success: true, name });
+      res.json({ success: true, name, backup: backup ? `workspace/scenarios/${name}.js.bak` : null });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }

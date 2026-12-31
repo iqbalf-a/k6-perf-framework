@@ -23,6 +23,8 @@ workspace/scripts/*/
 
 # (dashboard bisa menyimpan scenario dengan nama apa pun, jadi abaikan semuanya)
 workspace/scenarios/*.js
+workspace/scenarios/*.bak
+workspace/scripts/**/*.bak
 !workspace/scenarios/scenario_template.js
 !workspace/scenarios/scenario_example.js
 

@@ -94,7 +94,7 @@ export function RunnerPage({ active, wanted, onBusy, onResult }) {
     <>
       <PageHeader title="Run Test" description="Pilih scenario, atur mode, jalankan k6, dan lihat log real-time." />
       {error && <Notice className="mb-4">Gagal memuat scenario: {error}</Notice>}
-      {scenarios?.length === 0 && <Notice tone="warn" className="mb-4">Belum ada scenario di workspace/scenarios. Salin scenario_template.js, atau susun lewat Scenario Generator.</Notice>}
+      {scenarios?.length === 0 && <Notice tone="warn" className="mb-4">Belum ada scenario di workspace/scenarios. Buat lewat Tools → Scenario Generator.</Notice>}
 
       <section className={cx(PANEL, 'grid gap-4 mb-4')}>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-3">
