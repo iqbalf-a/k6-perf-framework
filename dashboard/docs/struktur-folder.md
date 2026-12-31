@@ -72,6 +72,7 @@ k6-perf-framework/
 │               └── PizzaOrder_data.csv
 │
 ├── results/                      # Output CSV test (dibuat otomatis)
+├── .studio/                      # Akun dashboard, bila login diaktifkan
 │
 ├── tests/                        # Unit test — jalankan: npm test
 │

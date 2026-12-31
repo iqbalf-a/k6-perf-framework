@@ -6,7 +6,10 @@ import os       from 'os';
 import { randomUUID } from 'crypto';
 import { fileURLToPath } from 'url';
 import { createRunnerRouter } from './routes/runner.js';
+import { createUsersRouter } from './routes/users.js';
+import { createPresence } from './lib/presence.js';
 import { openResult, analyzeResult } from './lib/results.js';
+import { createUsers } from './lib/users.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..'); // root repo = satu level di atas dashboard/
@@ -20,7 +23,7 @@ const isDev  = process.argv.includes('--dev');
 app.disable('x-powered-by');
 
 // ── Proteksi lintas-situs ────────────────────────────────────────────────────
-// Dashboard tidak punya login. Tanpa cek ini, halaman web mana pun yang dibuka
+// Login bersifat opsional. Tanpa cek ini, halaman web mana pun yang dibuka
 // user bisa memicu http://localhost:3000/api/run di belakang layar.
 app.use('/api', (req, res, next) => {
   const site = req.get('sec-fetch-site');
@@ -34,7 +37,12 @@ app.use('/api', (req, res, next) => {
 const json = express.json({ limit: '1mb' });
 app.use((req, res, next) => (req.path === '/api/scripts/data' ? next() : json(req, res, next))); // data CSV boleh lebih besar, lihat routes/runner.js
 
-const runner = createRunnerRouter(ROOT);
+// Di luar dashboard/, supaya Vite (mode dev) tidak ikut menyajikannya.
+const users = createUsers(path.join(ROOT, '.studio', 'users.json'));
+const presence = createPresence();
+app.use(createUsersRouter({ users, presence }));
+
+const runner = createRunnerRouter(ROOT, { presence });
 
 // Satu aplikasi React disajikan LANGSUNG di root "/" (tanpa redirect, tanpa /app).
 // Route API didaftarkan lebih dulu; static build + fallback SPA ditambahkan
@@ -71,6 +79,7 @@ app.post('/api/parse-path', async (req, res, next) => {
     const filePath = String(req.body?.filePath || '').trim().replace(/^"(.*)"$/, '$1'); // "Copy as path" Windows menyertakan kutip
     if (!filePath) return res.status(400).json({ error: 'Path file wajib diisi' });
     if (!filePath.toLowerCase().endsWith('.csv')) return res.status(400).json({ error: 'Hanya file .csv yang didukung' });
+    if (req.user.role === 'pemantau' && !runner.isResult(filePath)) return res.status(403).json({ error: 'Peranmu Pemantau: hanya hasil di folder results yang bisa dibuka lewat letaknya.' });
     if (!fs.statSync(filePath, { throwIfNoEntry: false })?.isFile()) return res.status(404).json({ error: `File tidak ditemukan: ${filePath}` });
     const data = await analyzeResult(await openResult(filePath));
     runner.rememberResult(filePath, data);
@@ -137,7 +146,7 @@ async function start() {
     console.log(`   Local    →  http://localhost:${PORT}`);
     if (HOST === '0.0.0.0') {
       ips.forEach((ip) => console.log(`   Network  →  http://${ip}:${PORT}`));
-      console.log('   Catatan  →  tanpa login: siapa pun di jaringan ini bisa menjalankan test. Set HOST=127.0.0.1 untuk membatasi.');
+      if (!users.enabled) console.log('   Catatan  →  tanpa login: siapa pun di jaringan ini bisa menjalankan test. Aktifkan login dari ikon pengguna, atau set HOST=127.0.0.1.');
     }
     console.log(`   Docs     →  http://localhost:${PORT}/docs`);
     console.log(`   Mode     →  ${isDev ? 'development (Vite HMR)' : 'production'}\n`);

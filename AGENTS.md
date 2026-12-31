@@ -36,9 +36,11 @@ npm test                                          # Unit test (node --test)
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
+  - `lib/users.js`, `lib/presence.js`, `routes/users.js` — akun, sesi login, peran, dan siapa yang online; `reset-password.js` untuk admin yang lupa password
   - `shared/scenario.js`, `shared/csv.js` — baca/tulis file scenario & data CSV (dipakai server & UI)
   - `src/modules`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css` (terang & gelap memakai susunan yang sama)
   - `src/lib/nav.js` — empat modul `/script`, `/scenario`, `/run`, `/analisa`, dan panduan `/docs`
+  - `src/lib/session.js` — pengguna yang sedang login & perannya; hak ditegakkan server di `routes/users.js`
   - `src/lib/runs.js` — status run & uji 1 iterasi yang sedang berjalan, dipakai semua modul
   - `src/lib/useFileDoc.js` — buka, ubah, urungkan, dan simpan satu file `workspace/`
   - `src/lib/compare.js` — aturan penilaian saat membandingkan dua hasil
@@ -47,23 +49,28 @@ npm test                                          # Unit test (node --test)
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni
 - `results/` — Output CSV hasil test
+- `.studio/users.json` — Akun & sesi dashboard (tidak di-commit); selama belum ada, dashboard terbuka tanpa login
 
 ## Key API Endpoints
+Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login aktif. Peran `pemantau` hanya boleh yang ada di daftar `VIEWER` (`routes/users.js`): endpoint baru otomatis tertutup untuknya.
+- `GET /api/me`, `POST /api/login|logout|password` — Akun sendiri
+- `POST /api/setup` — Buat admin pertama (hanya dari komputer yang menjalankan dashboard)
+- `GET|POST /api/users`, `POST|DELETE /api/users/:id`, `POST /api/users/:id/reset` — Atur pengguna (admin)
 - `GET /api/scenarios` — List scenario files
 - `GET /api/scenarios/detail` — List scenario + BP breakdown
 - `POST /api/scenarios/:name` — Simpan scenario dari form
 - `GET|POST /api/scenarios/:name/source` — Buka & simpan kode scenario apa adanya
 - `GET /api/scenarios/:name/check` — Cek kesiapan: k6, script, data CSV, `BASE_URL`
 - `GET /api/scripts` — List channel, BP, dan file CSV
-- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
+- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (tanpa login, semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
 - `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
 - `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test + ringkasannya
 - `POST /api/run` — Jalankan scenario
 - `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
-- `GET /api/run/status` — Run terakhir & apakah masih berjalan
-- `POST /api/run/stop` — Stop proses k6
+- `GET /api/run/status` — Run terakhir, pemiliknya, siapa yang online, dan `rev` (naik tiap ada file yang disimpan). Ditanya tiap tab tiap 4 detik
+- `POST /api/run/stop` — Stop proses k6 (pemilik run atau admin)
 - `POST /api/inspect` — Jalankan 1 iterasi, request/response-nya lewat `/api/run/live?kind=inspect`
 - `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test
 - `POST /api/analyze` — Hitung ulang hasil untuk rentang waktu tertentu

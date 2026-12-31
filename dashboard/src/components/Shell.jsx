@@ -2,51 +2,55 @@ import React from 'react';
 import { useElapsed } from '../lib/clock.js';
 import { fmtClock } from '../lib/format.js';
 import { isBusy } from '../lib/k6Stream.js';
-import { MODULES } from '../lib/nav.js';
-import { inspect, run, system } from '../lib/runs.js';
+import { modulesFor } from '../lib/nav.js';
+import { mayStop, run, stopAny, system } from '../lib/runs.js';
+import { useMe } from '../lib/session.js';
 import { useStore } from '../lib/store.js';
 import { cx } from '../lib/ui.js';
+import { Account } from './Account.jsx';
 import { Icon } from './Icon.jsx';
 import { Link } from './common.jsx';
 
 const BAR = 'flex items-center h-9 border-0 rounded bg-transparent text-bar-text hover:bg-bar-hover';
 
-/* Test yang sedang berjalan, terlihat & bisa dihentikan dari modul mana pun. */
-function RunCapsule({ go }) {
+/* Test yang sedang berjalan milik siapa pun, terlihat dari modul mana pun. */
+function RunCapsule({ go, me }) {
   const { status, info, progress } = useStore(run);
-  const test = useStore(inspect);
-  const busy = isBusy(run.get()), testing = isBusy(test);
+  const { inspect: test } = useStore(system, (s) => s.jobs);
+  const busy = isBusy({ status }), testing = Boolean(test?.running);
   const elapsed = useElapsed(info, busy);
   if (!busy && !testing) {
     return <span className="flex items-center gap-[9px] h-9 px-2.5 text-bar-dim"><span className="w-2 h-2 rounded-full border-2 border-bar-dim box-border" />Tidak ada test berjalan</span>;
   }
-  const source = busy ? run : inspect;
   const total = busy && info?.plan?.minutes ? info.plan.minutes * 60 : null;
   const share = !busy ? null : total ? Math.min(100, (elapsed / total) * 100) : progress;
-  const stopping = (busy ? status : test.status) === 'stopping';
+  const stopping = busy ? status === 'stopping' : test.stopping;
+  const by = busy ? info?.by : test.by, owner = by && by.id !== me.id ? by.name : '';
   return (
-    <div role="group" aria-label="Test yang berjalan" className="flex items-center h-9 border border-bar-line rounded overflow-hidden">
-      <Link to={busy ? `run/${info?.scenario || ''}` : `script/${test.target?.folder || ''}`} go={go} className="relative flex items-center gap-[9px] h-full px-3 text-bar-text no-underline hover:bg-bar-hover -outline-offset-2">
+    <div role="group" aria-label="Test yang berjalan" title={owner && `Dijalankan ${owner}`} className="flex items-center h-9 border border-bar-line rounded overflow-hidden">
+      <Link to={busy ? `run/${info?.scenario || ''}` : `script/${test.name}`} go={go} className="relative flex items-center gap-[9px] h-full px-3 text-bar-text no-underline hover:bg-bar-hover -outline-offset-2">
         <span className="w-2 h-2 rounded-full bg-live" />
-        <span className="max-w-[220px] truncate">{busy ? info?.scenario || 'Memulai…' : `Uji ${test.target?.folder?.split('/')[1] || ''}`}</span>
+        <span className="max-w-[180px] truncate">{busy ? info?.scenario || 'Memulai…' : `Uji ${test.name.split('/')[1]}`}</span>
+        {owner && <span className="max-w-[110px] truncate text-bar-dim">{owner}</span>}
         {busy && info && <span className="tabular-nums text-bar-dim">{fmtClock(elapsed)}{total ? ` / ${fmtClock(total)}` : ''}</span>}
         {share !== null && <span className="absolute left-0 bottom-0 h-[3px] bg-live" style={{ width: `${share}%` }} />}
       </Link>
-      <button type="button" onClick={source.stop} disabled={stopping} className="flex items-center gap-1.5 h-full px-3 border-0 bg-stop text-white font-semibold hover:brightness-110 disabled:opacity-70 -outline-offset-2">
+      {(busy ? Boolean(info) : true) && mayStop(by) && <button type="button" onClick={busy ? run.stop : stopAny} disabled={stopping} className="flex items-center gap-1.5 h-full px-3 border-0 bg-stop text-white font-semibold hover:brightness-110 disabled:opacity-70 -outline-offset-2">
         <Icon name="stop" size={13} />{stopping ? 'Menghentikan…' : 'Stop'}
-      </button>
+      </button>}
     </div>
   );
 }
 
-function StatusBar() {
-  const { k6, path } = useStore(system);
+function StatusBar({ route, me }) {
+  const { k6, path, online } = useStore(system);
   const { status, info, points, progress } = useStore(run);
   const p = points.at(-1);
   const busy = isBusy({ status });
+  const together = /^s\w+\/./.test(route) ? online.filter((u) => u.id !== me.id && u.at.includes(route)).map((u) => u.name) : [];   // script & scenario
   return (
     <footer className="flex items-center gap-5 px-3 bg-surface text-[12.5px] text-muted whitespace-nowrap tabular-nums min-w-0">
-      <span className="truncate">{path}</span><span className="flex-1" />
+      <span className="truncate">{path}</span>{together.length > 0 && <span className="text-warn">Juga dibuka {together.join(', ')}</span>}<span className="flex-1" />
       {busy && info ? (
         <>
           <span className="text-good">{info.mode}{progress != null && ` ${progress}%`}</span>
@@ -59,7 +63,7 @@ function StatusBar() {
 
 /* Kerangka aplikasi: modul di atas, isi di tengah, keterangan di bawah. */
 export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, children }) {
-  const current = route.split('/')[0];
+  const current = route.split('/')[0], me = useMe();
   return (
     <div className="grid grid-rows-[52px_minmax(0,1fr)_27px] h-screen min-w-[1024px] bg-border">
       <header className="flex items-stretch gap-2 pr-3 bg-bar text-bar-text border-b border-bar-edge">
@@ -67,7 +71,7 @@ export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, chil
           <span className="grid place-items-center w-7 h-7 rounded-[5px] bg-[#6cb2ff] text-[#0d1b2a] text-[13px]">k6</span>Performance Studio
         </strong>
         <nav aria-label="Modul" className="flex">
-          {MODULES.map((m) => {
+          {modulesFor(me.role).map((m) => {
             const on = m.id === current;
             return (
               <Link key={m.id} to={on ? m.id : lastRoute(m.id)} go={go} aria-current={on ? 'page' : undefined}
@@ -79,17 +83,18 @@ export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, chil
         </nav>
         <span className="flex-1" />
         <div className="flex items-center gap-2">
-          <RunCapsule go={go} />
+          <RunCapsule go={go} me={me} />
           <button type="button" onClick={onSearch} title="Cari (Ctrl+K)" className={cx(BAR, 'gap-2 px-3 !border border-solid border-bar-line')}><Icon name="search" />Cari<span className="text-[12.5px] text-bar-dim">Ctrl K</span></button>
           <Link to="docs/getting-started" go={go} aria-label="Panduan" title="Panduan" aria-current={current === 'docs' ? 'page' : undefined}
             className={cx(BAR, 'justify-center w-9', current === 'docs' && '!bg-bar-on-bg !text-bar-on')}><Icon name="book" size={17} /></Link>
           <button type="button" onClick={toggleTheme} aria-label={`Ganti ke mode ${theme === 'dark' ? 'terang' : 'gelap'}`} title={`Ganti ke mode ${theme === 'dark' ? 'terang' : 'gelap'}`} className={cx(BAR, 'justify-center w-9')}>
             <Icon name={theme === 'dark' ? 'light' : 'dark'} size={17} />
           </button>
+          <Account go={go} bar={BAR} />
         </div>
       </header>
       <div className="min-h-0 min-w-0">{children}</div>
-      <div className="grid pt-px min-w-0"><StatusBar /></div>
+      <div className="grid pt-px min-w-0"><StatusBar route={route} me={me} /></div>
     </div>
   );
 }

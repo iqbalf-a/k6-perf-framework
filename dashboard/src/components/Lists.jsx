@@ -9,7 +9,7 @@ import { SideItem } from './common.jsx';
 /* Nama scenario yang sedang dijalankan, atau null. */
 export const useRunning = () => useStore(run, (s) => (isBusy(s) ? s.info?.scenario : null)) || null;
 export const resultId = (r) => r.name.replace(/\.csv$/i, '');
-export const describeResult = (r) => (r.scenario ? `${r.scenario}, ${r.mode}` : r.name);
+export const describeResult = (r) => (r.scenario ? [r.scenario, r.mode, r.summary?.by?.name].filter(Boolean).join(', ') : r.name);
 
 /* Daftar scenario di kiri. module: 'scenario' | 'run'. */
 export function ScenarioItems({ list, module, current, go, dirty = () => false }) {
@@ -26,6 +26,6 @@ export function ScenarioItems({ list, module, current, go, dirty = () => false }
 
 /* Daftar hasil test. sub(r): keterangan pengganti, mis. "Acuan". */
 export const ResultItems = ({ list, current, go, sub = () => null }) => list.map((r) => (
-  <SideItem key={r.name} to={`analisa/${resultId(r)}`} go={go} icon="chart" label={fmtDay(r.mtime)} on={resultId(r) === current} title={r.name}
+  <SideItem key={r.name} to={`analisa/${resultId(r)}`} go={go} icon="chart" label={fmtDay(r.mtime)} on={resultId(r) === current} title={`${r.name}${r.summary?.by ? `, dijalankan ${r.summary.by.name}` : ''}`}
     sub={sub(r) || describeResult(r)} end={r.running ? 'berjalan' : r.summary && fmtPct(r.summary.errorPct)} endTone={r.running ? 'text-good' : r.summary?.errorPct >= 1 && 'text-bad'} />
 ));

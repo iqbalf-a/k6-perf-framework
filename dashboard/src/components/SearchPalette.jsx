@@ -1,11 +1,12 @@
 import React from 'react';
 import { getJson } from '../lib/api.js';
 import { stripMd } from '../lib/markdown.js';
-import { DOCS_NAV, MODULES } from '../lib/nav.js';
+import { DOCS_NAV, modulesFor } from '../lib/nav.js';
+import { isViewer, session } from '../lib/session.js';
 import { cx } from '../lib/ui.js';
 import { Modal } from './common.jsx';
 
-const PAGES = [...MODULES, { id: 'docs/getting-started', label: 'Panduan' }].map((m) => ({ group: 'Modul', label: m.label, hint: 'buka modul', to: m.id }));
+const pages = ({ role }) => [...modulesFor(role), { id: 'docs/getting-started', label: 'Panduan' }, ...(role === 'admin' ? [{ id: 'pengguna', label: 'Pengguna' }] : [])].map((m) => ({ group: 'Modul', label: m.label, hint: 'buka modul', to: m.id }));
 
 // Docs tidak berubah selama dashboard terbuka → cukup diambil sekali.
 let docsPromise = null;
@@ -14,7 +15,7 @@ const loadDocs = () => (docsPromise ??= Promise.all(DOCS_NAV.flatMap((s) => s.it
     .then((j) => ({ group: 'Panduan', label: d.label, text: stripMd(j.content), hint: '', to: `docs/${d.path}` }))
     .catch(() => null))).then((docs) => docs.filter(Boolean)));
 
-function search(items, query) {
+function search(items, query, PAGES) {
   const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (tokens.length === 0) return PAGES.map((it) => ({ it })); // tanpa query: navigasi cepat
   const out = [];
@@ -37,6 +38,7 @@ function search(items, query) {
    Di-mount hanya saat dibuka, jadi scenario/script baru selalu ikut terindeks. */
 export function SearchPalette({ onClose, go }) {
   const [query, setQuery] = React.useState('');
+  const [PAGES] = React.useState(() => pages(session.get().user));
   const [items, setItems] = React.useState(PAGES);
   const [loading, setLoading] = React.useState(true);
   const [active, setActive] = React.useState(0);
@@ -46,7 +48,7 @@ export function SearchPalette({ onClose, go }) {
     let alive = true;
     Promise.all([
       getJson('/api/scenarios').then((d) => d.scenarios.map((name) => ({ group: 'Scenario', label: name, hint: 'jalankan', to: `run/${name}` }))).catch(() => []),
-      getJson('/api/scripts').then((d) => d.channels.flatMap((c) => [
+      isViewer(session.get().user) ? [] : getJson('/api/scripts').then((d) => d.channels.flatMap((c) => [
         { group: 'Channel', label: c.channel, hint: 'BP dan parameter', to: `script/${c.channel}` },
         ...c.bps.filter((b) => b.script).map((b) => ({ group: 'Script', label: b.bp, hint: c.channel, to: `script/${c.channel}/${b.bp}` })),
       ])).catch(() => []),
@@ -56,7 +58,7 @@ export function SearchPalette({ onClose, go }) {
     return () => { alive = false; };
   }, []);
 
-  const results = React.useMemo(() => search(items, query), [items, query]);
+  const results = React.useMemo(() => search(items, query, PAGES), [items, query]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => { setActive(0); }, [query]);
   React.useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
 

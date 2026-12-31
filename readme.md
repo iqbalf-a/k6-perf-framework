@@ -157,7 +157,7 @@ Buka **http://localhost:3000** — satu aplikasi dengan empat modul: `/script` (
 - `k6perf dashboard -Dev` menjalankan langsung dari source (Vite HMR).
 - Setelah mengubah `dashboard/src`, build ulang: `cd dashboard && npm run build`, lalu commit `dist`.
 
-> Dashboard tidak punya login dan bisa dibuka dari jaringan lokal. Untuk membatasi ke mesin sendiri: `set HOST=127.0.0.1` sebelum `k6perf dashboard`.
+> Dashboard bisa dibuka dari jaringan lokal. Untuk dipakai bersama tim, aktifkan login dari ikon pengguna di kanan atas: tiap orang punya akun dan peran, dan semua melihat test yang sedang berjalan ([panduan](dashboard/docs/pengguna.md)). Untuk dipakai sendiri, batasi ke mesin sendiri dengan `set HOST=127.0.0.1` sebelum `k6perf dashboard`.
 
 ## Test
 

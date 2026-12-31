@@ -1,13 +1,29 @@
 /* Dua hal yang bisa dijalankan k6: test (modul Run) dan uji 1 iterasi (modul Script).
    Server hanya menjalankan satu pada satu waktu. */
 import { addPoint } from '../../lib/liveStats.js';
-import { getJson } from './api.js';
+import { getJson, postJson } from './api.js';
 import { createK6Stream } from './k6Stream.js';
 import { createLog } from './logBuffer.js';
-import { createStore } from './store.js';
+import { session, syncUser } from './session.js';
+import { createStore, useStore } from './store.js';
+import { uid } from './ui.js';
 
 // k6: ada di folder bin? (null = belum diketahui) · path: file yang sedang dibuka, untuk baris status
-export const system = createStore({ k6: null, path: '' });
+// rev: berubah tiap ada file atau hasil yang berubah, oleh siapa pun · online: orang yang membuka dashboard
+// jobs: { run, inspect } milik siapa pun → { testid, running, stopping, by, name }
+export const system = createStore({ k6: null, path: '', rev: null, online: [], jobs: {} });
+
+const mine = (by) => !by || by.id === session.get().user?.id;
+/* Penguji hanya menghentikan miliknya; aturan yang sama ditegakkan server. */
+export const mayStop = (by) => { const role = session.get().user?.role; return role === 'admin' || (role === 'penguji' && mine(by)); };
+export const stopAny = () => postJson('/api/run/stop').then(syncRuns, syncRuns);
+/* Kenapa test belum bisa dimulai, mis. "Budi sedang menjalankan scenario_x", atau ''. */
+export const useBlocker = () => useStore(system, ({ jobs }) => {
+  const kind = ['run', 'inspect'].find((k) => jobs[k]?.running);
+  if (!kind) return '';
+  const { by, name } = jobs[kind];
+  return `${by ? (mine(by) ? 'Kamu' : by.name) : 'Seseorang'} sedang ${kind === 'run' ? 'menjalankan' : 'menguji'} ${name}`;
+});
 
 // ── Test ─────────────────────────────────────────────────────────────────────
 const NO_RUN = { info: null, points: [], progress: null, top: [], tx: [], error: '', csvPath: null };
@@ -77,8 +93,15 @@ export function lastTest(folder) {
   try { return JSON.parse(localStorage.getItem(KEY + folder)); } catch { return null; }
 }
 
-export const syncRuns = () => getJson('/api/run/status').then((all) => {
-  if (system.get().k6 !== all.k6) system.set({ k6: all.k6 });
+/* Ditanya tiap beberapa detik, sekaligus melaporkan layar mana yang sedang dibuka. */
+const TAB = uid();
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+export const syncRuns = () => getJson(`/api/run/status?tab=${TAB}&at=${window.location.pathname.slice(1)}`).then((all) => {
+  const { user, k6, rev, online, ...jobs } = all, now = system.get();
+  syncUser(user);
+  if (now.k6 !== k6 || now.rev !== rev || !same(now.online, online) || !same(now.jobs, jobs)) {
+    system.set({ k6, rev, online: same(now.online, online) ? now.online : online, jobs: same(now.jobs, jobs) ? now.jobs : jobs });
+  }
   run.sync(all);
-  inspect.sync(all);
+  if (mine(all.inspect?.by)) inspect.sync(all);   // isi request orang lain tidak ikut diunduh
 }).catch(() => {});

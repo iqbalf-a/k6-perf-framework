@@ -2,6 +2,7 @@ import React from 'react';
 import { uploadCsv } from '../lib/api.js';
 import { fmtDay } from '../lib/format.js';
 import { openPath } from '../lib/results.js';
+import { isViewer, useMe } from '../lib/session.js';
 import { BTN, BTN_OUTLINE, cx, INPUT } from '../lib/ui.js';
 import { useResults, useTabs } from '../lib/useTabs.js';
 import { Icon } from '../components/Icon.jsx';
@@ -13,6 +14,7 @@ const cleanId = (name) => name.split(/[\\/]/).pop().replace(/\.csv$/i, '');
 
 /* Semua CSV hasil test: buka satu, dan bandingkan dengan yang lain. */
 export function AnalisaModule({ active, path, go }) {
+  const viewer = isViewer(useMe());
   const { list, error, reload } = useResults(active);
   const [filter, setFilter] = React.useState('');
   const [opening, setOpening] = React.useState(false);
@@ -50,15 +52,15 @@ export function AnalisaModule({ active, path, go }) {
       })}
       {!current && list && (
         <Empty title="Belum ada hasil test" actions={(
-          <><button type="button" className={BTN} onClick={() => go('run')}><Icon name="play" size={14} />Jalankan test</button><button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}><Icon name="file" />Buka CSV lain</button></>
+          <>{!viewer && <button type="button" className={BTN} onClick={() => go('run')}><Icon name="play" size={14} />Jalankan test</button>}<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}><Icon name="file" />Buka CSV lain</button></>
         )}>Jalankan test dengan “Simpan hasil ke CSV” aktif, atau lewat terminal: <code className="font-mono text-head">k6perf run -Scenario nama -Mode loadtest -Csv</code></Empty>
       )}
-      {opening && <OpenCsv onClose={() => setOpening(false)} onData={(name, data) => { setOpening(false); open({ path: name, data }); }} />}
+      {opening && <OpenCsv viewer={viewer} onClose={() => setOpening(false)} onData={(name, data) => { setOpening(false); open({ path: name, data }); }} />}
     </Workspace>
   );
 }
 
-function OpenCsv({ onClose, onData }) {
+function OpenCsv({ viewer, onClose, onData }) {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState('');
   const [drag, setDrag] = React.useState(false);
@@ -78,13 +80,13 @@ function OpenCsv({ onClose, onData }) {
           <strong className="font-semibold text-head">{loading ? 'Membaca CSV…' : 'Pilih atau seret file CSV k6'}</strong>
           <span className="text-muted">dari komputer ini</span>
         </div>
-        <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); if (file.trim()) load(file.trim(), () => openPath(file.trim())); }}>
+        {!viewer && <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); if (file.trim()) load(file.trim(), () => openPath(file.trim())); }}>
           <span className="text-muted">File besar lebih cepat dibuka lewat letaknya di komputer yang menjalankan dashboard:</span>
           <span className="flex gap-2">
             <input className={cx(INPUT, 'font-mono text-[13px]')} aria-label="Path file CSV di komputer yang menjalankan dashboard" value={file} placeholder="D:\path\ke\hasil.csv" onChange={(e) => setFile(e.target.value)} />
             <button type="submit" className={cx(BTN, '!h-[34px]')} disabled={loading || !file.trim()}>Buka</button>
           </span>
-        </form>
+        </form>}
         {error && <Notice>{error}</Notice>}
         <div className="flex justify-end"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button></div>
       </div>

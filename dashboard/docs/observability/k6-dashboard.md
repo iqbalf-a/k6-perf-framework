@@ -30,6 +30,7 @@ Tekan **Ctrl+K** untuk mencari script, scenario, hasil test, atau isi panduan. M
 ## Saat Test Berjalan
 
 - **Test berjalan di server** — refresh atau menutup tab tidak menghentikan test. Buka lagi modul Run dari komputer mana pun untuk menyambung.
+- **Siapa yang menjalankan** — bila login aktif, namanya tampil di baris atas, di modul Run, dan di daftar hasil. Server menjalankan satu test pada satu waktu, jadi yang lain menunggu sampai selesai.
 - **Stop** — tersedia di semua modul. k6 dihentikan secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
 - Error yang sama dikelompokkan di **Error terbanyak**; di log hanya 10 baris pertamanya yang dicetak supaya browser tetap ringan.
 
@@ -60,7 +61,10 @@ Grafik per transaksi/API awalnya menampilkan 7 garis supaya warnanya tetap bisa 
 
 ## Keamanan
 
-Dashboard **tidak punya login**. Secara default server bisa dibuka dari jaringan lokal, artinya siapa pun di jaringan itu bisa menjalankan test, mengubah scenario, dan membaca CSV lewat path. Untuk membatasi ke mesin sendiri:
+Secara default server bisa dibuka dari jaringan lokal. Selama login belum diaktifkan, siapa pun di jaringan itu bisa menjalankan test, mengubah scenario, dan membaca CSV lewat path. Pilihannya:
+
+- **Dipakai bersama tim** — aktifkan login dan beri tiap orang peran, lihat [Pengguna dan Peran](../pengguna).
+- **Dipakai sendiri** — batasi ke mesin sendiri:
 
 ```bat
 set HOST=127.0.0.1

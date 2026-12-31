@@ -1,0 +1,89 @@
+// ─────────────────────────────────────────────────────────────────────────────
+// Login, hak akses, dan pengaturan pengguna. Dipasang sebelum semua route /api lain:
+// sesudahnya req.user selalu terisi. Sebelum ada pengguna, req.user = OPEN dan
+// dashboard terbuka seperti dipakai sendiri.
+// ─────────────────────────────────────────────────────────────────────────────
+import { Router } from 'express';
+import { isLocalRequest } from '../lib/scriptFiles.js';
+import { temporaryPassword } from '../lib/users.js';
+
+const COOKIE = 'k6studio';
+const OPEN = { id: null, name: null, role: 'admin', open: true };
+
+// Yang boleh dibuka Pemantau. Selain ini ditolak, termasuk endpoint baru yang lupa didaftarkan.
+const VIEWER = [
+  ['GET', /^\/api\/docs\//], ['GET', /^\/api\/results$/], ['GET', /^\/api\/scenarios(\/detail)?$/],
+  ['GET', /^\/api\/run\/(status|live)$/], ['POST', /^\/api\/(upload|parse-path|analyze)$/],
+];
+const viewerMay = (method, path) => VIEWER.some(([m, re]) => m === (method === 'HEAD' ? 'GET' : method) && re.test(path));
+
+const tokenOf = (req) => /(?:^|;\s*)k6studio=([\w-]+)/.exec(req.get('cookie') || '')?.[1];
+
+export function createUsersRouter({ users, presence }) {
+  const router = Router();
+  const streams = new Set();   // { res, id }: siaran langsung yang harus putus bila aksesnya dicabut
+  const revoke = (id) => { presence.leave(id); for (const s of streams) if (s.id === id) s.res.end(); };
+
+  const setCookie = (req, res, token, maxAge) => res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/', maxAge });
+  const route = (fn) => async (req, res, next) => { try { res.json(await fn(req, res) ?? { ok: true }); } catch (err) { next(err); } };
+  const enter = (req, res, { token, maxAge, user }) => { setCookie(req, res, token, maxAge); return { user, open: false }; };
+
+  router.get('/api/me', (req, res) => {
+    if (!users.enabled) return res.json({ user: OPEN, open: true, canSetup: isLocalRequest(req) });
+    const user = users.whoIs(tokenOf(req));
+    return res.json({ user, open: false });
+  });
+  router.post('/api/login', route(async (req, res) => {
+    if (!users.enabled) throw Object.assign(new Error('Login belum diaktifkan.'), { status: 409 });
+    return enter(req, res, await users.login(req.body || {}, req.ip));
+  }));
+  router.post('/api/setup', route(async (req, res) => {
+    // Hanya dari komputer dashboard: kalau tidak, orang pertama di jaringan bisa mengambil alih.
+    if (!isLocalRequest(req)) throw Object.assign(new Error('Admin pertama hanya bisa dibuat dari komputer yang menjalankan dashboard, lewat http://localhost.'), { status: 403 });
+    const entered = await users.setup(req.body || {});
+    revoke(null);   // yang menonton tanpa login harus masuk dulu
+    return enter(req, res, entered);
+  }));
+
+  // ── Mulai dari sini harus dikenal ──────────────────────────────────────────
+  router.use('/api', (req, res, next) => {
+    if (!users.enabled) { req.user = OPEN; return next(); }
+    const user = users.whoIs(tokenOf(req));
+    if (!user) return res.status(401).json({ error: 'Silakan login dulu.' });
+    req.user = user;
+    const own = /^\/api\/(logout|password)$/.test(req.baseUrl + req.path);
+    if (user.mustChange && !own) return res.status(403).json({ error: 'Ganti password sementara dulu.' });
+    if (user.role === 'pemantau' && !own && !viewerMay(req.method, req.baseUrl + req.path)) {
+      return res.status(403).json({ error: 'Peranmu Pemantau: hanya bisa melihat test dan hasilnya.' });
+    }
+    if (/^\/run\/live\/?$/i.test(req.path)) { const s = { res, id: user.id }; streams.add(s); res.on('close', () => streams.delete(s)); }
+    return next();
+  });
+
+  router.post('/api/logout', route((req, res) => { users.logout(tokenOf(req)); if (req.user.id) presence.leave(req.user.id); res.clearCookie(COOKIE, { path: '/' }); }));
+  router.post('/api/password', route(async (req) => ({ user: await users.changePassword(req.user.id, req.body || {}, tokenOf(req)) })));
+
+  // ── Pengaturan pengguna (admin) ─────────────────────────────────────────────
+  router.use('/api/users', (req, res, next) => (req.user.role === 'admin' && !req.user.open ? next() : res.status(403).json({ error: 'Hanya admin yang bisa mengatur pengguna.' })));
+  router.get('/api/users', route(() => ({ users: users.list() })));
+  router.post('/api/users', route(async (req) => {
+    const password = temporaryPassword();
+    const { username, name, role } = req.body || {};
+    return { user: await users.create({ username, name, role, password }), password };
+  }));
+  router.post('/api/users/:id', route((req) => {
+    const { name, role, active } = req.body || {};
+    const user = users.update(req.params.id, { name, role, active });
+    if (!user.active || user.role === 'pemantau') revoke(user.id);
+    return { user };
+  }));
+  router.post('/api/users/:id/reset', route(async (req) => {
+    if (req.params.id === req.user.id) throw Object.assign(new Error('Untuk akunmu sendiri, pakai Ganti password.'), { status: 400 });
+    const password = temporaryPassword();
+    await users.resetPassword(req.params.id, password);
+    revoke(req.params.id);
+    return { password };
+  }));
+  router.delete('/api/users/:id', route((req) => { users.remove(req.params.id); revoke(req.params.id); }));
+  return router;
+}

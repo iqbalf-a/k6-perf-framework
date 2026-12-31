@@ -4,6 +4,7 @@ import { useElapsed } from '../lib/clock.js';
 import { fmtClock, fmtDay, fmtMinutes, fmtMs, fmtN, fmtPct } from '../lib/format.js';
 import { RUN_STATUS } from '../lib/k6Stream.js';
 import { run, runLog, system } from '../lib/runs.js';
+import { isViewer, useMe } from '../lib/session.js';
 import { useStore } from '../lib/store.js';
 import { BTN, BTN_OUTLINE, cx, seriesColor } from '../lib/ui.js';
 import { ChartPanel } from '../components/Chart.jsx';
@@ -23,6 +24,7 @@ const NO_LINES = { times: [], rate: [], p95: [], errors: [] };
 export function RunLive({ tabs, active, go, busy, onAgain }) {
   const { status, info, points, progress, top, tx, error, csvPath } = useStore(run);
   const [dock, setDock] = React.useState('log');
+  const me = useMe(), owner = info.by && ` oleh ${info.by.id === me.id ? 'kamu' : info.by.name}`;
   const p = points.at(-1);
   const live = useElapsed(info, busy);
   const elapsed = busy ? live : p?.t ?? 0;
@@ -46,9 +48,9 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
   return (
     <Main tabs={tabs} className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-px" actions={(
       <>
-        <span className={cx('whitespace-nowrap', busy ? 'text-muted' : RUN_STATUS[status].color)}>{info.mode}, {busy ? `mulai ${new Date(info.startedAt).toLocaleTimeString('id-ID')}` : RUN_STATUS[status].label.toLowerCase()}</span>
+        <span className={cx('whitespace-nowrap', busy ? 'text-muted' : RUN_STATUS[status].color)}>{info.mode}, {busy ? `mulai ${new Date(info.startedAt).toLocaleTimeString('id-ID')}` : RUN_STATUS[status].label.toLowerCase()}{owner}</span>
         {busy && info.webdash && <a className={BTN_OUTLINE} href={`http://${window.location.hostname}:5665`} target="_blank" rel="noreferrer">k6 web dashboard</a>}
-        {!busy && <button type="button" className={BTN_OUTLINE} onClick={onAgain}><Icon name="undo" />Siapkan lagi</button>}
+        {!busy && onAgain && <button type="button" className={BTN_OUTLINE} onClick={onAgain}><Icon name="undo" />Siapkan lagi</button>}
         {csv && p && <button type="button" className={busy ? BTN_OUTLINE : BTN} onClick={() => go(`analisa/${csv.replace(/\.csv$/i, '')}`)}><Icon name="chart" />{busy ? 'Analisa data sejauh ini' : 'Analisa hasil'}</button>}
       </>
     )}>
@@ -82,7 +84,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
       <Dock label="Log" height={150} value={dock} onChange={setDock} tabs={[['log', 'Log'], ['errors', 'Hanya error'], ['cmd', 'Perintah k6']]} actions={dock === 'cmd' && <CopyButton text={info.cmd} />}>
         {dock === 'cmd'
           ? <pre tabIndex={0} className="m-0 h-full py-2.5 px-3.5 font-mono text-[12.5px] leading-[1.6] text-head whitespace-pre-wrap break-all overflow-auto scroll-thin">{info.cmd}</pre>
-          : <LogView log={runLog} onlyErrors={dock === 'errors'} placeholder="Log k6 tampil di sini." className="h-full" />}
+          : <LogView log={runLog} onlyErrors={dock === 'errors'} placeholder={info.debug && isViewer(me) ? 'Log debug bisa berisi password dan token, jadi tidak ditampilkan untuk Pemantau.' : 'Log k6 tampil di sini.'} className="h-full" />}
       </Dock>
     </Main>
   );

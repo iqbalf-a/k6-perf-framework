@@ -1,11 +1,12 @@
 import React from 'react';
 import { isBusy } from '../lib/k6Stream.js';
 import { run } from '../lib/runs.js';
+import { isViewer, useMe } from '../lib/session.js';
 import { useStore } from '../lib/store.js';
 import { BTN } from '../lib/ui.js';
 import { useResults, useScenarios, useTabs } from '../lib/useTabs.js';
 import { ResultItems, ScenarioItems, useRunning } from '../components/Lists.jsx';
-import { Empty, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
+import { Empty, Link, Main, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { newScenario } from './ScenarioModule.jsx';
 import { RunLive } from './RunLive.jsx';
@@ -16,6 +17,7 @@ const OPTIONS = { mode: 'testhit', iterations: 1, vus: 50, tags: '', csv: true, 
 /* Pilih scenario → siapkan → jalankan & pantau. Test berjalan di server, jadi tampilan
    ini boleh ditutup kapan saja. */
 export function RunModule({ active, path, go }) {
+  const viewer = isViewer(useMe());
   const { list, error, reload } = useScenarios(active);
   const results = useResults(active);
   const [filter, setFilter] = React.useState('');
@@ -36,7 +38,7 @@ export function RunModule({ active, path, go }) {
   return (
     <Workspace label="Scenario dan hasil" side={(
       <>
-        <SideGroup title="Scenario" add="Scenario baru" onAdd={newOne} />
+        <SideGroup title="Scenario" add={!viewer && 'Scenario baru'} onAdd={newOne} />
         {list?.length > 10 && <SideFilter label="Cari scenario" value={filter} onChange={setFilter} />}
         <div className="min-h-[92px] max-h-[55%] overflow-auto scroll-thin">
           {error && <Notice className="mx-2">{error}</Notice>}
@@ -50,11 +52,17 @@ export function RunModule({ active, path, go }) {
       </>
     )}>
       {current && (info?.scenario === current.path && info.testid !== setAside
-        ? <RunLive tabs={items} active={active} go={go} busy={busy} onAgain={() => { setOptions((o) => ({ ...o, mode: info.mode })); setSetAside(info.testid); }} />
-        : <RunReady tabs={items} active={active} go={go} name={current.path} detail={list?.find((s) => s.name === current.path)} loaded={Boolean(list)} busy={busy}
+        ? <RunLive tabs={items} active={active} go={go} busy={busy} onAgain={!viewer && (() => { setOptions((o) => ({ ...o, mode: info.mode })); setSetAside(info.testid); })} />
+        : viewer ? (
+          <Main tabs={items}>
+            <Empty title={busy ? `Yang sedang berjalan: ${running}` : 'Tidak ada test berjalan'} actions={busy && <Link to={`run/${running}`} go={go} className={BTN}>Lihat test itu</Link>}>
+              {busy ? 'Kamu bisa mengikutinya sampai selesai.' : 'Begitu seseorang menjalankan test, tombol untuk melihatnya muncul di sini. Hasil yang sudah selesai ada di Analisa.'}
+            </Empty>
+          </Main>
+        ) : <RunReady tabs={items} active={active} go={go} name={current.path} detail={list?.find((s) => s.name === current.path)} loaded={Boolean(list)} busy={busy}
           results={results.list || []} options={options} setOptions={setOptions} onStart={start} onReload={reload} />)}
       {!current && list?.length === 0 && (
-        <Empty title="Belum ada scenario" actions={<button type="button" className={BTN} onClick={newOne}><Icon name="plus" />Scenario baru</button>}>
+        <Empty title="Belum ada scenario" actions={!viewer && <button type="button" className={BTN} onClick={newOne}><Icon name="plus" />Scenario baru</button>}>
           Test dijalankan dari sebuah scenario: daftar script, jumlah VU, dan lamanya.
         </Empty>
       )}

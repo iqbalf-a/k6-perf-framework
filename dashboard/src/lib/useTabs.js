@@ -1,5 +1,7 @@
 import React from 'react';
 import { getJson } from './api.js';
+import { system } from './runs.js';
+import { useStore } from './store.js';
 import { uid } from './ui.js';
 
 /* Tab file di satu modul. Alamat = /<module>/<path>; membuka alamat = membuka tabnya.
@@ -35,13 +37,14 @@ export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t
 export function useList(url, pick, active) {
   const [list, setList] = React.useState(null);
   const [error, setError] = React.useState('');
+  const rev = useStore(system, (s) => s.rev);   // orang lain menyimpan sesuatu
   const reload = React.useCallback(() => getJson(url).then((d) => { setList(pick(d)); setError(''); }).catch((e) => setError(e.message)), [url]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!active) return undefined;
     reload();
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
-  }, [active, reload]);
+  }, [active, reload, rev]);
   return { list, error, reload };
 }
 const pickScenarios = (d) => d.scenarios, pickResults = (d) => d.results;

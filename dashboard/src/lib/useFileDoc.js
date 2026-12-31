@@ -1,5 +1,6 @@
 import React from 'react';
 import { system } from './runs.js';
+import { useStore } from './store.js';
 
 const HISTORY = 100;
 
@@ -28,7 +29,9 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
     if (source !== latest.current.doc.disk) { setDoc({ text: source, disk: source }); setPast([]); }
   }).catch((e) => { if (latest.current.doc.text === null) setMissing(e.message); }), []);
 
-  // File juga boleh diedit di luar dashboard: baca ulang saat tab ini dilihat lagi.
+  // File juga boleh diedit orang lain atau di luar dashboard: baca ulang saat ada yang
+  // menyimpan (rev) dan saat tab ini dilihat lagi.
+  const rev = useStore(system, (s) => s.rev);
   React.useEffect(() => {
     if (!active) return undefined;
     system.set({ path });
@@ -36,7 +39,7 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
     const onFocus = () => { if (latest.current.doc.disk !== null) read(); };
     window.addEventListener('focus', onFocus);
     return () => window.removeEventListener('focus', onFocus);
-  }, [active, path, read]);
+  }, [active, path, read, rev]);
 
   React.useEffect(() => { onDirty?.(dirty); }, [dirty]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {

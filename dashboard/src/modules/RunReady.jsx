@@ -2,7 +2,7 @@ import React from 'react';
 import { loadPlan } from '../../shared/scenario.js';
 import { getJson } from '../lib/api.js';
 import { fmtDay, fmtMinutes, fmtMs, fmtN, fmtPct } from '../lib/format.js';
-import { run, system } from '../lib/runs.js';
+import { run, system, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import { BTN, BTN_OUTLINE, cx, INPUT, LABEL } from '../lib/ui.js';
 import { testLabel } from './ChannelEditor.jsx';
@@ -79,6 +79,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
   const [check, setCheck] = React.useState(null);
   const error = useStore(run, (s) => (s.info ? '' : s.error));
   const starting = useStore(run, (s) => s.status !== 'idle' && !s.info) && busy;
+  const rev = useStore(system, (s) => s.rev), blocker = useBlocker();
   const set = (key, value) => setOptions((o) => ({ ...o, [key]: value }));
   const { mode } = options, testhit = mode === 'testhit', spike = mode === 'spike';
 
@@ -90,7 +91,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
     load();
     window.addEventListener('focus', load);
     return () => { alive = false; window.removeEventListener('focus', load); };
-  }, [active, name]);
+  }, [active, name, rev]);
 
   if (!detail) return <Main tabs={tabs}>{loaded ? <Empty title={`Scenario ${name} tidak ada`}>Mungkin sudah dihapus atau diganti namanya.</Empty> : null}</Main>;
   const plan = loadPlan(detail, mode, { vus: spike ? Number(options.vus) || 0 : 0, iterations: Number(options.iterations) || 1 });
@@ -103,8 +104,9 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
   return (
     <Main tabs={tabs} className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-px" actions={(
       <>
+        {blocker && !starting && <span className="max-w-[320px] truncate text-muted" title={blocker}>{blocker}</span>}
         <button type="button" className={BTN_OUTLINE} onClick={() => go(`scenario/${name}`)}><Icon name="load" />Ubah scenario</button>
-        <button type="button" className={BTN} onClick={onStart} disabled={busy || check?.k6 === false} title={busy && !starting ? 'Tunggu test yang berjalan selesai' : undefined}><Icon name="play" size={14} />{starting ? 'Memulai…' : `Jalankan ${mode}`}</button>
+        <button type="button" className={BTN} onClick={onStart} disabled={busy || Boolean(blocker) || check?.k6 === false} title={blocker && !starting ? `${blocker}. Tunggu sampai selesai.` : undefined}><Icon name="play" size={14} />{starting ? 'Memulai…' : `Jalankan ${mode}`}</button>
       </>
     )}>
       <Messages>{error && <Notice>{error}</Notice>}</Messages>
@@ -164,7 +166,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
           </ul>
           {last && (
             <div className="grid gap-1 p-3.5">
-              <Link to={`analisa/${resultId(last)}`} go={go} className="font-semibold text-head no-underline hover:underline">Terakhir dijalankan {fmtDay(last.mtime)}</Link>
+              <Link to={`analisa/${resultId(last)}`} go={go} className="font-semibold text-head no-underline hover:underline">Terakhir dijalankan {fmtDay(last.mtime)}{last.summary.by && ` oleh ${last.summary.by.name}`}</Link>
               <span className="text-muted">{last.mode}, p95 {fmtMs(last.summary.p95)}, {fmtPct(last.summary.errorPct)} request gagal</span>
             </div>
           )}

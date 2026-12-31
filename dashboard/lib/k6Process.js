@@ -173,10 +173,12 @@ export function createK6Runner({ bin, cwd }) {
   }
 
   // Sambungkan satu tab: kirim riwayat, lalu ikuti sampai run selesai.
-  function attach(kind, res) {
+  // allow(event, info): saring yang tidak boleh dilihat orang itu.
+  function attach(kind, res, allow = () => true) {
     const run = latest[kind];
     if (!run) return res.status(404).json({ error: 'Tidak ada run.' });
-    const client = { res, send: openSse(res) };
+    const push = openSse(res);
+    const client = { res, send: (event, data) => { if (allow(event, run.info)) push(event, data); } };
     client.send('start', { testid: run.testid, cmd: run.cmd, startedAt: run.startedAt, now: Date.now(), stopping: run.stopping, ...run.info });
     if (run.tail) client.send('log', { text: run.tail });
     if (run.points.length) {
@@ -191,6 +193,7 @@ export function createK6Runner({ bin, cwd }) {
   return {
     start, stop, attach,
     get busy() { return current !== null; },
-    status: () => Object.fromEntries(Object.entries(latest).map(([kind, r]) => [kind, { testid: r.testid, running: !r.end }])),
+    get info() { return current && current.info; },
+    status: () => Object.fromEntries(Object.entries(latest).map(([kind, r]) => [kind, { testid: r.testid, running: !r.end, stopping: r.stopping && !r.end, by: r.info.by, name: r.info.scenario ?? r.info.target?.folder }])),
   };
 }

@@ -51,7 +51,7 @@ export function createK6Stream(kind, initial, on) {
         if (all?.[kind]) attach();
         else if (all) giveUp('Server dashboard dimulai ulang, jadi test ini ikut berhenti. CSV-nya mungkin tidak lengkap.');
         else if (left > 0) reconnect(left - 1);
-        else giveUp('Koneksi ke server dashboard terputus. Bila server masih hidup, test tetap berjalan: muat ulang halaman ini untuk menyambung lagi.');
+        else { seen = null; giveUp('Koneksi ke server dashboard terputus. Bila server masih hidup, test tetap berjalan: tampilan ini menyambung lagi sendiri begitu server menjawab.'); }
       }, RETRY_MS);
     };
     // Event 'error' dipakai dua pihak: server (punya data) dan browser (koneksi putus).
@@ -85,7 +85,7 @@ export function createK6Stream(kind, initial, on) {
     // Stream dibiarkan terbuka: ringkasan k6 & event `done` masih menyusul.
     stop() {
       setStatus('stopping');
-      postJson('/api/run/stop').catch((err) => on.error?.(err.message));
+      postJson('/api/run/stop').catch((err) => { if (es) setStatus('running'); on.error?.(err.message); });
     },
   };
 }

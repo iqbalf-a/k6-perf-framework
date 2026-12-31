@@ -1,4 +1,5 @@
 /* Empat modul kerja + panduan. Alamat = /<modul>/<file yang dibuka>:
+     /pengguna                     pengaturan pengguna (admin)
      /script/<channel>             parameter channel
      /script/<channel>/<bp>        script BP       /script/<channel>/<bp>/<file>.csv   datanya
      /scenario/<nama>   /run/<nama>   /analisa/<nama hasil>   /docs/<halaman>          */
@@ -9,10 +10,14 @@ export const MODULES = [
   { id: 'analisa',  label: 'Analisa',  icon: 'chart' },
 ];
 
+/* Pemantau tidak mengubah apa pun, jadi hanya melihat dua modul terakhir. */
+export const modulesFor = (role) => (role === 'pemantau' ? MODULES.slice(2) : MODULES);
+
 export const DOCS_NAV = [
   { title: 'Pengenalan', items: [
     { label: 'Mulai',            path: 'getting-started' },
     { label: 'Menjalankan Test', path: 'cara-run'        },
+    { label: 'Pengguna dan Peran', path: 'pengguna'      },
     { label: 'Struktur Folder',  path: 'struktur-folder' },
   ]},
   { title: 'Membuat Test', items: [
@@ -42,13 +47,13 @@ const OLD = {
 };
 const OLD_HASH = { run: 'run', inspect: 'script', results: 'analisa', script: 'script', scenario: 'scenario', scripts: 'script' };
 
-export function getRoute() {
+export function getRoute(role) {
   const hash = window.location.hash.slice(1);
   let path;
   try { path = decodeURIComponent(window.location.pathname); } catch { path = ''; }
   path = path.replace(/^\/+|\/+$/g, '');
   const route = path === '' && hash ? (hash.startsWith('docs') ? hash : OLD_HASH[hash]) : OLD[path] ?? path;
   if (route === 'docs') return 'docs/getting-started';
-  return [...MODULES.map((m) => m.id), 'docs'].includes(route?.split('/')[0]) ? route : 'run';
+  return [...modulesFor(role).map((m) => m.id), 'docs', 'pengguna'].includes(route?.split('/')[0]) ? route : 'run';
 }
 export const urlOf = (route) => `/${route.split('/').map(encodeURIComponent).join('/')}`;

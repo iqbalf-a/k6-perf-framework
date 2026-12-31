@@ -19,7 +19,7 @@ const show = (scriptsDir, p) => ['workspace', 'scripts', ...path.relative(script
 const dirs = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch { return []; } };
 
 /* Request dari komputer ini sendiri? Script = kode yang dijalankan k6, sedangkan
-   dashboard terbuka ke jaringan tanpa login. Host harus localhost/IP: nama domain
+   dashboard tanpa login terbuka ke seluruh jaringan. Host harus localhost/IP: nama domain
    berarti halaman luar yang diarahkan ke komputer ini (DNS rebinding). */
 export function isLocalRequest(req) {
   const ip = (s) => String(s || '').replace(/^::ffff:/, '');

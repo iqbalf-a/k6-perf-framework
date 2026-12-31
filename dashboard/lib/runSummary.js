@@ -13,12 +13,12 @@ export function describeCsv(csv) {
 }
 
 /* Hasil run yang baru selesai (lihat onFinal di k6Process.js). */
-export function fromRun({ points, tx, code, stopped }) {
+export function fromRun({ points, tx, code, stopped, by }) {
   const last = points.at(-1);
   return {
     seconds: Math.round(last.t), vus: points.reduce((m, p) => Math.max(m, p.vus || 0), 0),
     reqs: last.reqs, errors: last.errors, errorPct: pct(last.errors, last.reqs), avg: last.avg, p95: last.p95,
-    code, stopped, tx: tx.filter((t) => t.name && t.n > 0),
+    code, stopped, ...(by && { by }), tx: tx.filter((t) => t.name && t.n > 0),
   };
 }
 

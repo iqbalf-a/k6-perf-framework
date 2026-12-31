@@ -1,7 +1,7 @@
 import React from 'react';
 import { getJson, postJson } from '../lib/api.js';
 import { isBusy } from '../lib/k6Stream.js';
-import { inspect, inspectLog, run, tests } from '../lib/runs.js';
+import { inspect, inspectLog, run, tests, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import {
   addExtract, appendScript, checkEdit, CONTAINERS, dataColumns, ensureImport, findNode, insertNode, moveNode, nodeText, parentPath, parseScript, readExtract, removeNode, renameBp, usesBaseUrl, walk,
@@ -126,6 +126,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   // ── Uji 1 iterasi ──────────────────────────────────────────────────────────
   const test = useStore(tests, (s) => s[folder]) || NO_TEST;
   const status = useStore(inspect, (s) => s.status), running = useStore(run, isBusy);
+  const blocker = useBlocker();
   const testing = isBusy({ status }) && inspect.get().target?.folder === folder;
   const tryIt = async () => {
     if (doc.dirty && !(await doc.save())) return;
@@ -166,7 +167,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
         {!template && <button type="button" className={BTN_OUTLINE} onClick={() => { if (ready()) setImporting(true); }} disabled={Boolean(tree.error)}><Icon name="downArrow" />Import HAR atau cURL</button>}
         {testing
           ? <button type="button" className={BTN_OUTLINE} onClick={inspect.stop} disabled={status === 'stopping'}><Icon name="stop" size={14} />Hentikan uji</button>
-          : <button type="button" className={BTN_OUTLINE} onClick={tryIt} disabled={running || isBusy({ status }) || doc.text === null} title={running ? 'Tunggu test yang berjalan selesai' : 'Jalankan script ini sekali dengan 1 VU'}><Icon name="play" size={14} />{doc.dirty ? 'Simpan & uji' : 'Uji 1 iterasi'}</button>}
+          : <button type="button" className={BTN_OUTLINE} onClick={tryIt} disabled={running || Boolean(blocker) || isBusy({ status }) || doc.text === null} title={blocker ? `${blocker}. Tunggu sampai selesai.` : 'Jalankan script ini sekali dengan 1 VU'}><Icon name="play" size={14} />{doc.dirty ? 'Simpan & uji' : 'Uji 1 iterasi'}</button>}
         <button type="button" className={BTN} onClick={() => doc.save()} disabled={template || doc.saving || !doc.dirty} title="Ctrl+S"><Icon name="save" />{doc.saving ? 'Menyimpan…' : 'Simpan'}</button>
       </>
     )}>

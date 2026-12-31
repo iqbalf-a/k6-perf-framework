@@ -204,17 +204,22 @@ export function Modal({ onClose, label, className, children }) {
   );
 }
 
-/* Dialog berisi beberapa isian. onSubmit melempar Error bila isiannya salah. */
-export function FormDialog({ title, submit, onSubmit, onClose, children, width = 440 }) {
+/* Dialog berisi beberapa isian. onSubmit (boleh async) melempar Error bila isiannya salah. */
+export function FormDialog({ title, submit, onSubmit, onClose, children, width = 440, danger = false }) {
   const [error, setError] = React.useState('');
-  const send = (e) => { e.preventDefault(); try { onSubmit(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } };
+  const [busy, setBusy] = React.useState(false);
+  const send = async (e) => {
+    e.preventDefault();
+    setBusy(true); setError('');
+    try { await onSubmit(new FormData(e.currentTarget)); } catch (err) { setError(err.message); } finally { setBusy(false); }
+  };
   return (
     <Modal label={title} onClose={onClose} className="max-w-[calc(100vw-32px)]">
       <form onSubmit={send} className="grid gap-4 p-5" style={{ width }}>
         <h2 className="m-0 text-[16px] font-semibold text-head">{title}</h2>
         {children}
         {error && <Notice>{error}</Notice>}
-        <div className="flex justify-end gap-2"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button><button type="submit" className={BTN}>{submit}</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button><button type="submit" disabled={busy} className={cx(BTN, danger && '!bg-stop !border-stop !text-white')}>{submit}</button></div>
       </form>
     </Modal>
   );

@@ -66,7 +66,7 @@ function parseTags(raw) {
 const listDirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
 /** Router API runner. `root` = folder repo (satu level di atas dashboard/). */
-export function createRunnerRouter(root) {
+export function createRunnerRouter(root, { presence }) {
   const SCEN_DIR    = path.join(root, 'workspace', 'scenarios');
   const SCRIPTS_DIR = path.join(root, 'workspace', 'scripts');
   const RESULTS_DIR = path.join(root, 'results');
@@ -75,11 +75,17 @@ export function createRunnerRouter(root) {
   const router = Router();
   const runner = createK6Runner({ bin: K6_BIN, cwd: root });
   let writing = null; // CSV yang sedang ditulis k6
+  let rev = Date.now(); // naik tiap ada file atau hasil yang berubah: halaman orang lain ikut memuat ulang
+  const isResult = (file) => path.resolve(path.dirname(file)) === path.resolve(RESULTS_DIR);
+  const byOf = ({ id, name }) => (id ? { id, name } : null);
 
   // Alasan run tidak bisa dimulai sekarang ([status, pesan]), atau null.
   const notReady = () => {
     if (!hasK6(K6_BIN)) return [500, `k6 binary tidak ditemukan: ${path.relative(root, K6_BIN)}. Unduh k6 lalu letakkan di folder bin.`];
-    if (runner.busy) return [409, 'Masih ada test yang berjalan. Hentikan dulu.'];
+    if (runner.busy) {
+      const { by, scenario, target } = runner.info;
+      return [409, `${by ? by.name : 'Seseorang'} sedang ${scenario ? `menjalankan ${scenario}` : `menguji ${target?.folder}`}. Tunggu sampai selesai.`];
+    }
     return null;
   };
 
@@ -93,14 +99,19 @@ export function createRunnerRouter(root) {
   };
   const readScenario = (name) => parseScenarioSource(fs.readFileSync(path.join(SCEN_DIR, `${name}.js`), 'utf8'));
 
-  // Isi file script & data hanya untuk komputer yang menjalankan dashboard.
+  // Tanpa login, isi file script & data hanya untuk komputer yang menjalankan dashboard.
   const scriptAccess = (action) => async (req, res) => {
-    if (!isLocalRequest(req)) {
-      return res.status(403).json({ error: 'Script, data CSV, dan parameter hanya bisa dibuka dan disimpan dari komputer yang menjalankan dashboard, lewat http://localhost.' });
+    if (req.user.open && !isLocalRequest(req)) {
+      return res.status(403).json({ error: 'Script, data CSV, dan parameter hanya bisa dibuka dari komputer yang menjalankan dashboard, lewat http://localhost. Supaya bisa dari komputer lain, aktifkan login dulu.' });
     }
     try { return res.json(await action(req)); }
     catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal mengakses file: ${err.message}` }); }
   };
+
+  router.use(['/api/scenarios', '/api/scripts'], (req, res, next) => {
+    if (req.method === 'POST' && req.path !== '/ping') res.on('finish', () => { if (res.statusCode < 400) rev++; });
+    next();
+  });
 
   // ── List scenario ──────────────────────────────────────────────────────────
   router.get('/api/scenarios', (req, res) => res.json({ scenarios: listScenarios() }));
@@ -258,13 +269,15 @@ export function createRunnerRouter(root) {
     const names = [...new Set(checkBps(SCRIPTS_DIR, detail.bps).flatMap((b) => b.transactions))]
       .filter((n) => n && !/[{},"\\]/.test(n)).slice(0, 100); // tanda ini tidak bisa dipakai di threshold k6
     const previous = previousRun(RESULTS_DIR, scenario, mode);
+    const by = byOf(req.user);
     writing = csv;
+    rev++;
     await runner.start({
       kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`, transactions: names,
-      info: { scenario, mode, webdash: on('webdash'), csvPath: csv && path.join(RESULTS_DIR, csv), plan: loadPlan(detail, mode, { vus, iterations }), previous },
+      info: { scenario, mode, by, debug: on('debug'), webdash: on('webdash'), csvPath: csv && path.join(RESULTS_DIR, csv), plan: loadPlan(detail, mode, { vus, iterations }), previous },
       doneInfo: { csv, csvPath: csv && path.join(RESULTS_DIR, csv) },
-      onExit: () => { writing = null; },
-      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun(final)); },
+      onExit: () => { writing = null; rev++; },
+      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by })); },
     });
     res.json({ testid });
   });
@@ -291,7 +304,7 @@ export function createRunnerRouter(root) {
     const testid = `inspect_${cleanBpName(entry.bp)}_${stampWib()}`;
     await runner.start({
       kind: 'inspect', live: false, testid,
-      info: { target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath } },
+      info: { by: byOf(req.user), target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath } },
       cmd: `k6 run (inspect) ${entry.channel}/${entry.bp} · ${entry.fn}`,
       // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
       // baris; parsing di client deterministik.
@@ -302,20 +315,35 @@ export function createRunnerRouter(root) {
   });
 
   // ── Ikuti run lewat SSE (?kind=run|inspect). Boleh menyambung kapan saja ─────
-  router.get('/api/run/status', (req, res) => res.json({ ...runner.status(), k6: hasK6(K6_BIN) }));
-  router.get('/api/run/live', (req, res) => runner.attach(req.query.kind === 'inspect' ? 'inspect' : 'run', res));
+  //    status juga dipakai tiap tab untuk melapor (tab, at) & mengetahui perubahan.
+  //    Isi request/response dan log debug bisa memuat password: tidak untuk Pemantau.
+  const isViewer = (req) => req.user.role === 'pemantau';
+  router.get('/api/run/status', (req, res) => {
+    if (!req.user.open) presence.seen(req.query.tab, req.user, req.query.at);
+    const { inspect, ...run } = runner.status();
+    res.json({ ...run, ...(!isViewer(req) && inspect && { inspect }), k6: hasK6(K6_BIN), rev, ...(req.user.open ? { online: [] } : { user: req.user, online: presence.list() }) });
+  });
+  router.get('/api/run/live', (req, res) => {
+    const inspect = req.query.kind === 'inspect';
+    if (inspect && isViewer(req)) return res.status(403).json({ error: 'Peranmu Pemantau: isi request tidak bisa dibuka.' });
+    return runner.attach(inspect ? 'inspect' : 'run', res, (event, info) => event !== 'log' || !info.debug || !isViewer(req));
+  });
 
   // ── Stop run ─────────────────────────────────────────────────────────────────
   // Hanya meminta berhenti; run benar-benar selesai saat event `done` terkirim.
+  // Penguji hanya menghentikan miliknya; admin bisa semua.
   router.post('/api/run/stop', (req, res) => {
+    const owner = runner.info?.by;
+    if (req.user.role !== 'admin' && owner && owner.id !== req.user.id) return res.status(403).json({ error: `Test ini dijalankan ${owner.name}. Hanya pemiliknya atau admin yang bisa menghentikannya.` });
     const testid = runner.stop();
     res.json(testid ? { stopped: true, testid } : { stopped: false });
   });
 
   router.rememberResult = (filePath, data) => {
     const csv = path.basename(filePath);
-    if (path.resolve(path.dirname(filePath)) !== path.resolve(RESULTS_DIR) || csv === writing || !data.buckets.length || readSummary(RESULTS_DIR, csv)) return;
+    if (!isResult(filePath) || csv === writing || !data.buckets.length || readSummary(RESULTS_DIR, csv)) return;
     try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data)); } catch { /* hanya pelengkap daftar hasil */ }
   };
+  router.isResult = isResult;
   return router;
 }
