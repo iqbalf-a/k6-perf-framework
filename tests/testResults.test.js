@@ -98,6 +98,10 @@ test('variablesAt: isi session sesudah tiap request', () => {
     assert.deepEqual(variablesAt(calls, 0).map((v) => [v.name, v.value, v.from, v.extracted, v.changed]), [['token', 'a', 0, true, true], ['x', 1, 0, false, true]]);
     assert.deepEqual(variablesAt(calls, 2).map((v) => [v.name, v.value, v.from, v.extracted, v.changed]), [['id_1', 5, 1, true, false], ['id_count', 1, 1, true, false], ['token', 'b', 2, false, true]]);
     assert.deepEqual(variablesAt([{ }], 0), []);
+    // iterasi berikutnya mengambil nilai yang sama: asalnya tetap request terakhir
+    const again = [{ vars: { id: 7 }, saved: ['id'] }, { vars: {}, saved: ['id'] }];
+    assert.deepEqual(variablesAt(again, 1), [{ name: 'id', value: 7, from: 1, extracted: true, changed: true }]);
+    assert.equal(variablesAt([{ vars: { accessToken: 'a', token: 'a' }, saved: ['accessToken'] }], 0)[1].extracted, true);
 });
 
 test('matchIteration: hanya request iterasi itu, bagian sekali per VU tetap ikut', () => {

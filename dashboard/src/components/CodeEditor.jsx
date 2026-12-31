@@ -11,7 +11,14 @@ const FONT = 'font-mono text-[13px] leading-[21px] [tab-size:4]';
    names  : { session, data, parameter } untuk saran otomatis
    reveal : { at } → kursor dipindah ke posisi itu saat berubah
    onCaret: (posisi) dipanggil saat kursor pindah                                      */
-export function CodeArea({ error, plain, ...props }) {
+export function CodeArea({ error: problem, plain, ...props }) {
+  // Kode yang sedang diketik hampir selalu salah sesaat: tunggu berhenti mengetik dulu,
+  // supaya pesannya tidak muncul-hilang dan menggeser teks.
+  const [error, setError] = React.useState(problem);
+  React.useEffect(() => {
+    const t = setTimeout(() => setError(problem), problem ? 900 : 0);
+    return () => clearTimeout(t);
+  }, [problem, props.value]);
   return (
     <div className="grid grid-rows-[auto_minmax(0,1fr)] h-full min-h-0 bg-surface">
       <Messages>{error && <Notice>{error}</Notice>}</Messages>

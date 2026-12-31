@@ -112,9 +112,15 @@ export function wordBefore(text, start) {
 export function variablesAt(calls, at) {
   const now = new Map();
   for (let i = 0; i <= at && i < calls.length; i++) {
+    const saved = calls[i].saved || [];
+    // session.token = alias otomatis dari accessToken, authToken, dst.
+    const isSaved = (name) => saved.some((s) => name === s || (name.startsWith(`${s}_`) && /_(\d+|count)$/.test(name)) || (name === 'token' && /token/i.test(s)));
     for (const name of calls[i].gone || []) now.delete(name);
+    // Diambil ulang dengan nilai yang sama: tidak tercatat berubah, tapi berasal dari request ini.
+    // (Extract yang gagal menghapus nilainya, jadi yang masih ada pasti berhasil.)
+    for (const [name, v] of now) if (saved.includes(name) || (v.extracted && isSaved(name))) now.set(name, { ...v, from: i, extracted: true, changed: i === at });
     for (const [name, value] of Object.entries(calls[i].vars || {})) {
-      now.set(name, { name, value, from: i, extracted: (calls[i].saved || []).some((s) => name === s || name.startsWith(`${s}_`)), changed: i === at });
+      now.set(name, { name, value, from: i, extracted: isSaved(name), changed: i === at });
     }
   }
   return [...now.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
