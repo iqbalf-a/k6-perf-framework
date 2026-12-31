@@ -39,6 +39,7 @@ npm test                                          # Unit test (node --test)
   - `shared/scenario.js` — baca/tulis file scenario (dipakai server & UI)
   - `src/pages`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css`
   - `src/lib/nav.js` — tiga halaman: `/run`, `/tools`, `/docs`
+  - `src/lib/compare.js` — aturan penilaian halaman Bandingkan
   - `src/lib/scriptTree.js` — kode script ↔ tree di Script Generator
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni

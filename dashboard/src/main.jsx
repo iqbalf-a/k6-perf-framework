@@ -15,6 +15,7 @@ import { Shell } from './components/Shell.jsx';
 import { AREAS, areaOf, DOCS_NAV, getRoute } from './lib/nav.js';
 import { ThemeContext, useTheme } from './lib/theme.js';
 import { MAIN } from './lib/ui.js';
+import { ComparePage } from './pages/ComparePage.jsx';
 import { DocsPage } from './pages/DocsPage.jsx';
 import { HistoryPage } from './pages/HistoryPage.jsx';
 import { InspectorPage } from './pages/InspectorPage.jsx';
@@ -30,6 +31,7 @@ const labelOf = (route) => [...AREAS.flatMap((a) => a.items || []), ...DOCS_NAV.
 function App() {
   const [route, setRoute] = React.useState(getRoute);
   const [result, setResult] = React.useState(null);        // hasil CSV yang sedang dibuka
+  const [compare, setCompare] = React.useState({});        // dua hasil yang dibandingkan: { a, b, data }
   const [wanted, setWanted] = React.useState(null);        // scenario yang dipilih dari pencarian
   const [toInspect, setToInspect] = React.useState(null);  // script yang baru disimpan, langsung dicoba
   const [toEdit, setToEdit] = React.useState(null);        // script yang dibuka dari daftar / pencarian
@@ -82,7 +84,8 @@ function App() {
           <div hidden={route !== 'run/inspect'}><InspectorPage active={route === 'run/inspect'} wanted={toInspect} onBusy={onInspectBusy} /></div>
           <div hidden={route !== 'tools'}><ScriptGeneratorPage active={route === 'tools'} wanted={toEdit} onTry={(t) => { setToInspect(t); go('run/inspect'); }} /></div>
           {route === 'run/results' && <ResultsPage result={result} setResult={setResult} />}
-          {route === 'run/history' && <HistoryPage onResult={showResult} />}
+          {route === 'run/history' && <HistoryPage onResult={showResult} onCompare={(a, b) => { setCompare({ a, b }); go('run/compare'); }} />}
+          {route === 'run/compare' && <ComparePage state={compare} setState={setCompare} />}
           {route === 'tools/scripts' && <ScriptsPage onOpen={editScript} />}
           <div hidden={route !== 'tools/scenario'}><ScenarioGeneratorPage active={route === 'tools/scenario'} onRun={runScenario} /></div>
         </main>

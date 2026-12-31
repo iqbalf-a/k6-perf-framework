@@ -119,6 +119,15 @@ Setiap run mencetak ringkasan, mis. `[distributeVus] total 100 VU → BP001=60, 
 
 **Persen desimal** (mis. `percent: 0.5`) didukung — diterapkan ke `totalVus` lalu dibulatkan ke VU utuh (k6 tidak bisa 0,5 VU). Jadi `0.5%` baru jadi 1 VU kalau total cukup besar: `0.5% × 1000 = 5 VU`, tapi `0.5% × 100 = 0.5` → membulat ke 1/0. Kalau membulat jadi 0, ada warning — naikkan `totalVus`.
 
+## Membandingkan Dua Hasil
+
+Untuk melihat dampak perubahan, mis. sebelum dan sesudah tuning, buka **Run → Run History**, centang dua hasil, lalu klik **Bandingkan**. File yang lebih lama menjadi acuan.
+
+- Tiap transaksi dan API dinilai lebih lambat, lebih cepat, setara, atau error naik. Ukuran (Avg, p90, p95, p99) dan batas perubahannya bisa dipilih.
+- Pakai filter waktu untuk membuang ramp-up, mis. **Mulai** `5:00`. Rentangnya dihitung dari awal masing-masing test.
+- Bandingkan test dengan jumlah VU yang sama. Bila berbeda, dashboard memberi peringatan.
+- Transaksi dengan kurang dari 30 sampel tidak dinilai karena percentile-nya terlalu kasar.
+
 ## Prometheus Remote Write (Grafana)
 
 Cukup tambahkan flag `-Prometheus` (alias `-Prom`) saat run — tidak perlu mengedit `k6perf.cmd`:

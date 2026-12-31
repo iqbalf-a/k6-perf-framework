@@ -16,8 +16,9 @@ const resolveColor = (color, css) => {
 
 /* Panel grafik garis terhadap waktu.
    times  : epoch ms, sumbu waktu bersama · origin : awal test (label = offset, sama dengan Time Filter)
+   clock  : tampilkan jam di tooltip; false bila times sudah berupa offset
    series : [{ label, data, color, fill?, stepped? }], data sejajar dengan times */
-export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, height = 250 }) {
+export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, height = 250, clock = true }) {
   const canvasRef = React.useRef(null);
   const chartRef = React.useRef(null);
   const [showAll, setShowAll] = React.useState(false);
@@ -62,7 +63,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
             usePointStyle: true, boxWidth: 8, boxHeight: 8, boxPadding: 4,
             itemSort: (a, b) => (b.parsed.y ?? -1) - (a.parsed.y ?? -1),
             callbacks: {
-              title: ([it]) => (it ? `+${it.label} · ${fmtTime(latest.current.times[it.dataIndex])}` : ''),
+              title: ([it]) => (it ? `+${it.label}${clock ? ` · ${fmtTime(latest.current.times[it.dataIndex])}` : ''}` : ''),
               label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(digits)}${unit}`,
               labelColor: (c) => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }),
               labelPointStyle: () => ({ pointStyle: 'circle', rotation: 0 }),
@@ -77,7 +78,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     });
     chartRef.current = chart;
     return () => { chartRef.current = null; chart.destroy(); };
-  }, [shape, origin, unit, digits, theme]);
+  }, [shape, origin, unit, digits, clock, theme]);
 
   React.useEffect(() => {
     const { data } = chartRef.current;

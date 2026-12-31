@@ -1,13 +1,26 @@
 import React from 'react';
 import { postJson, uploadCsv } from '../lib/api.js';
 import { autoGranularity, buildChartView } from '../lib/chartData.js';
-import { fmt2, fmtDuration, fmtN, fmtSec, parseOffset } from '../lib/format.js';
-import { BTN, BTN_OUTLINE, CARD, INPUT, LABEL, PANEL, PANEL_H2, cx, seriesColor } from '../lib/ui.js';
+import { fmt2, fmtDuration, fmtN, fmtSec } from '../lib/format.js';
+import { BTN, BTN_OUTLINE, CARD, INPUT, PANEL, PANEL_H2, cx, seriesColor } from '../lib/ui.js';
 import { ChartPanel } from '../components/Chart.jsx';
 import { DataTable } from '../components/DataTable.jsx';
+import { TimeFilter } from '../components/TimeFilter.jsx';
 import { Notice, PageHeader, Section } from '../components/common.jsx';
 
 export const openPath = (filePath) => postJson('/api/parse-path', { filePath }).then((r) => ({ ...r, source: filePath }));
+
+/* Hitung ulang `result` untuk rentang offset (ms) dari awal test. */
+export async function analyzeRange(result, start, end) {
+  const origin = result.timeRange.start;
+  const range = { from: origin + (start ?? 0), ...(end != null && { to: origin + end }) };
+  try { return await postJson('/api/analyze', { id: result.id, ...range }); }
+  catch (err) {
+    // Server sudah melepas datanya dari memori (lama tidak dipakai) → baca ulang.
+    if (err.status !== 410 || !result.source) throw err;
+    return postJson('/api/analyze', { id: (await openPath(result.source)).id, ...range });
+  }
+}
 
 /* Hasil dimuat → analisa; belum ada → form muat CSV. */
 export function ResultsPage({ result, setResult }) {
@@ -76,42 +89,6 @@ function LoadPage({ onData }) {
   );
 }
 
-/* ─── Time filter ───────────────────────────────────────────────────────── */
-function TimeFilter({ durationMs, active, granularity, loading, onApply }) {
-  const [v, setV] = React.useState({ start: '', end: '', gran: '' });
-  const [error, setError] = React.useState('');
-  const field = (label, key, props) => (
-    <label className="grid gap-1 text-[11.5px] text-muted">{label}
-      <input className={cx(INPUT, '!w-[104px] !py-1')} value={v[key]} onChange={(e) => setV({ ...v, [key]: e.target.value })} {...props} />
-    </label>
-  );
-  const submit = (e) => {
-    e.preventDefault();
-    const start = parseOffset(v.start), end = parseOffset(v.end);
-    if (Number.isNaN(start) || Number.isNaN(end)) return setError('Format waktu: jj:mm:dd, mm:dd, atau detik. Contoh 0:01:30.');
-    if ((start ?? 0) > durationMs) return setError(`Mulai melebihi durasi test (${fmtDuration(durationMs)}).`);
-    if (end != null && end <= (start ?? 0)) return setError('Selesai harus setelah Mulai.');
-    setError('');
-    return onApply({ start, end, gran: Math.max(0, Math.floor(Number(v.gran) || 0)) });
-  };
-  const reset = () => { setV({ start: '', end: '', gran: '' }); setError(''); onApply({ start: null, end: null, gran: 0 }); };
-  return (
-    <form onSubmit={submit} className={cx(CARD, 'py-3 px-5')}>
-      <div className="flex items-end gap-3 flex-wrap">
-        {field('Mulai', 'start', { placeholder: '0:00:00' })}
-        {field('Selesai', 'end', { placeholder: 'jj:mm:dd' })}
-        {field('Granularity (s)', 'gran', { type: 'number', min: 1, placeholder: `auto (${granularity})` })}
-        <button type="submit" className={BTN} disabled={loading}>{loading ? 'Menghitung…' : 'Terapkan'}</button>
-        <button type="button" className={cx(BTN_OUTLINE, 'py-[7px]')} onClick={reset} disabled={loading}>Reset</button>
-        <span className="ml-auto text-[12px] text-muted self-center">
-          {active && <strong className="text-accent font-medium">Rentang difilter · </strong>}Durasi test {fmtDuration(durationMs)}
-        </span>
-      </div>
-      {error && <Notice className="mt-3">{error}</Notice>}
-    </form>
-  );
-}
-
 function StatCard({ label, value, sub, tone = 'text-head' }) {
   return (
     <div className="border border-border rounded-xl bg-surface py-4 px-5 min-w-0">
@@ -164,15 +141,8 @@ function ResultsView({ base, setResult }) {
   const apply = async ({ start, end, gran: g }) => {
     if (start == null && end == null) { setError(''); return setFilter({ data: base, active: false, gran: g }); }
     setLoading(true); setError('');
-    const range = { from: origin + (start ?? 0), ...(end != null && { to: origin + end }) };
     try {
-      let next;
-      try { next = await postJson('/api/analyze', { id: base.id, ...range }); }
-      catch (err) {
-        // Server sudah melepas datanya dari memori (lama tidak dipakai) → baca ulang.
-        if (err.status !== 410 || !base.source) throw err;
-        next = await postJson('/api/analyze', { id: (await openPath(base.source)).id, ...range });
-      }
+      const next = await analyzeRange(base, start, end);
       if (next.buckets.length === 0) setError('Tidak ada data di rentang waktu itu.');
       else setFilter({ data: next, active: true, gran: g });
     } catch (err) { setError(err.message); }

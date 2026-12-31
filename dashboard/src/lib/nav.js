@@ -5,6 +5,7 @@ export const AREAS = [
     { id: 'run/inspect', label: 'API Inspector' },
     { id: 'run/results', label: 'Results'       },
     { id: 'run/history', label: 'Run History'   },
+    { id: 'run/compare', label: 'Bandingkan'    },
   ]},
   { id: 'tools', label: 'Tools', title: 'Tools', items: [
     { id: 'tools',          label: 'Script Generator'   },
