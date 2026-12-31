@@ -2,8 +2,9 @@ import React from 'react';
 import { getJson } from '../lib/api.js';
 import { BTN, BTN_DANGER, CARD, CODE_BLOCK, EYEBROW, LABEL, PANEL, cx } from '../lib/ui.js';
 import { listFolders, pickFolder, comboOf, scriptOptions } from '../lib/scenarioForm.js';
-import { RUN_STATUS, useK6Stream, useLogBuffer } from '../lib/useK6Stream.js';
+import { RUN_STATUS, useK6Stream } from '../lib/useK6Stream.js';
 import { Caret, Notice, PageHeader } from '../components/common.jsx';
+import { LogView, useLogBuffer } from '../components/LogView.jsx';
 import { SearchableSelect } from '../components/SearchableSelect.jsx';
 
 const METHOD = { GET: 'text-cyan', POST: 'text-good', PUT: 'text-warn', PATCH: 'text-purple', DELETE: 'text-bad' };
@@ -74,7 +75,10 @@ export function InspectorPage({ active, onBusy }) {
     if (active) getJson('/api/bp-catalog').then((d) => setCatalog(d.catalog)).catch((e) => setError(e.message));
   }, [active]);
 
-  const stream = useK6Stream({
+  const reset = () => { setCalls([]); setSelected(0); clearLog(); setError(''); setShowLog(false); };
+  const stream = useK6Stream('inspect', {
+    active,
+    onStart: ({ target: t }) => { reset(); if (t) setTarget(t); },
     // Server mengirim baris utuh. k6 memakai --log-format=json: baris @@REQRES =
     // satu panggilan API, sisanya log biasa.
     onLog: (text) => {
@@ -99,8 +103,8 @@ export function InspectorPage({ active, onBusy }) {
   React.useEffect(() => { onBusy(busy); }, [busy, onBusy]);
 
   const run = () => {
-    setCalls([]); setSelected(0); clearLog(); setError(''); setShowLog(false);
-    stream.start(`/api/inspect?${new URLSearchParams({ fn: target.fn, importPath: target.importPath })}`);
+    reset();
+    stream.start('/api/inspect', { fn: target.fn, importPath: target.importPath });
   };
 
   const call = calls[selected] || null;
@@ -150,6 +154,7 @@ export function InspectorPage({ active, onBusy }) {
                   <span className={cx('text-[11px] font-mono font-bold w-[50px] shrink-0', METHOD[c.method] || 'text-muted')}>{c.method}</span>
                   <span className="text-[12px] text-text font-mono truncate flex-1" title={c.url}>{c.api}</span>
                   {c.batch && <span className="text-[10px] text-text bg-border px-1 rounded shrink-0">batch</span>}
+                  {c.bodyOk === false && <span className="text-[10px] text-bad bg-bad/10 border border-bad/30 px-1 rounded shrink-0" title="Status benar, tapi isi response tidak sesuai expectBody">isi salah</span>}
                   <StatusBadge code={c.status} />
                   <span className="text-[11px] text-muted font-mono min-w-[56px] text-right shrink-0 tabular-nums">{c.duration} ms</span>
                 </button>
@@ -170,7 +175,7 @@ export function InspectorPage({ active, onBusy }) {
           className={cx(EYEBROW, 'w-full flex items-center gap-2 bg-transparent border-0 py-2.5 px-3 cursor-pointer hover:text-head -outline-offset-2')}>
           <Caret open={showLog} /> Log k6
         </button>
-        {showLog && <pre tabIndex={0} className={cx(CODE_BLOCK, 'py-3 px-4 whitespace-pre-wrap break-words max-h-[40vh] border-t border-border')}>{log || 'Belum ada log.'}</pre>}
+        {showLog && <LogView chunks={log} placeholder="Belum ada log." className="max-h-[40vh] border-t border-border" />}
       </section>
     </>
   );

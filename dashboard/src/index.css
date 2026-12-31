@@ -122,6 +122,8 @@
   .prose-doc td { @apply py-2.5 px-3.5 border-b border-border-soft align-top; }
   .prose-doc tr:last-child td { @apply border-b-0; }
   .prose-doc tbody tr:hover td { background: var(--accent-soft); }
+  /* Ligatur Geist Mono menumpuk "...." & "===" di log dan kode */
+  pre, code, .font-mono { font-variant-ligatures: none; }
   .prose-doc code { @apply font-mono text-[12.5px] text-accent py-0.5 px-1.5 rounded-[4px]; background: var(--accent-soft); }
   .prose-doc pre { @apply relative bg-code border border-border rounded-lg py-3.5 px-4 overflow-x-auto my-4; }
   .prose-doc pre::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; background: linear-gradient(135deg, var(--accent-strong), var(--accent-2)); border-radius: 8px 8px 0 0; }

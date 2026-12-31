@@ -6,7 +6,7 @@ import { Notice, PageHeader } from '../components/common.jsx';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const newApi = (step, no) => ({
-  id: uid(), name: `${pad(step, 3)}_${pad(no, 2)}_/api/example`, method: 'GET', path: '/api/example', headers: '', body: 'JSON.stringify({})',
+  id: uid(), name: `${pad(step, 3)}_${pad(no, 2)}_/api/example`, method: 'GET', path: '/api/example', headers: '', body: '{}',
 });
 
 export function ScriptGeneratorPage() {
@@ -65,8 +65,8 @@ export function ScriptGeneratorPage() {
                   </div>
                   {field('Headers (opsional)', a.headers, (v) => editApi(step.id, a.id, { headers: v }), { placeholder: "{ 'Content-Type': 'application/json' }" })}
                   {hasBody(a.method) && (
-                    <label className={LABEL}>Body (ekspresi JS)
-                      <textarea className={TEXTAREA} value={a.body} placeholder={form.useCsv ? 'JSON.stringify({ id: data.id })' : 'JSON.stringify({ id: 1 })'} onChange={(e) => editApi(step.id, a.id, { body: e.target.value })} />
+                    <label className={LABEL}>Body (object = JSON)
+                      <textarea className={TEXTAREA} value={a.body} placeholder={form.useCsv ? '{ id: data.id }' : '{ id: 1 }'} onChange={(e) => editApi(step.id, a.id, { body: e.target.value })} />
                     </label>
                   )}
                 </div>

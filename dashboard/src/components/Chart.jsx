@@ -17,14 +17,22 @@ const resolveColor = (color, css) => {
 /* Panel grafik garis terhadap waktu.
    times  : epoch ms, sumbu waktu bersama · origin : awal test (label = offset, sama dengan Time Filter)
    series : [{ label, data, color, fill?, stepped? }], data sejajar dengan times */
-export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2 }) {
+export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, height = 250 }) {
   const canvasRef = React.useRef(null);
+  const chartRef = React.useRef(null);
   const [showAll, setShowAll] = React.useState(false);
   const theme = React.useContext(ThemeContext);
   const extra = series.length - MAX_COLORS;
   const visible = React.useMemo(() => (showAll ? series : series.slice(0, MAX_COLORS)), [series, showAll]);
 
+  // Susunan seri sama → cukup ganti datanya. Chart dibuat ulang hanya bila seri
+  // atau tema berubah; penting untuk grafik live yang bertambah tiap 2 detik.
+  const shape = visible.map((s) => `${s.label}|${s.color}`).join('\n');
+  const latest = React.useRef(null);
+  latest.current = { visible, times };
+
   React.useEffect(() => {
+    const { visible, times } = latest.current;
     const css = getComputedStyle(document.documentElement);
     const v = (name) => css.getPropertyValue(name).trim();
     const font = { family: getComputedStyle(document.body).fontFamily, size: 11 };
@@ -54,7 +62,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
             usePointStyle: true, boxWidth: 8, boxHeight: 8, boxPadding: 4,
             itemSort: (a, b) => (b.parsed.y ?? -1) - (a.parsed.y ?? -1),
             callbacks: {
-              title: ([it]) => (it ? `+${it.label} · ${fmtTime(times[it.dataIndex])}` : ''),
+              title: ([it]) => (it ? `+${it.label} · ${fmtTime(latest.current.times[it.dataIndex])}` : ''),
               label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(digits)}${unit}`,
               labelColor: (c) => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }),
               labelPointStyle: () => ({ pointStyle: 'circle', rotation: 0 }),
@@ -67,13 +75,22 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
         },
       },
     });
-    return () => chart.destroy();
-  }, [visible, times, origin, unit, digits, theme]);
+    chartRef.current = chart;
+    return () => { chartRef.current = null; chart.destroy(); };
+  }, [shape, origin, unit, digits, theme]);
+
+  React.useEffect(() => {
+    const { data } = chartRef.current;
+    if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // baru saja dibuat
+    data.labels = times.map((t) => fmtOffset(t - origin));
+    data.datasets.forEach((d, i) => { d.data = visible[i].data; d.pointRadius = times.length === 1 ? 3 : 0; });
+    chartRef.current.update('none');
+  }, [visible, times, origin]);
 
   return (
     <figure className={cx(CARD, 'm-0 p-5')}>
       <figcaption className={PANEL_H2}>{title}</figcaption>
-      <div className="relative h-[250px]"><canvas ref={canvasRef} role="img" aria-label={`Grafik ${title}`} /></div>
+      <div className="relative" style={{ height }}><canvas ref={canvasRef} role="img" aria-label={`Grafik ${title}`} /></div>
       {series.length > 1 && (
         <div className="flex flex-wrap gap-x-3.5 gap-y-1.5 mt-3 text-[11.5px] text-muted">
           {visible.map((s) => (

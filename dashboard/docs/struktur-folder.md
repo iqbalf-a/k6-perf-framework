@@ -17,12 +17,13 @@ k6-perf-framework/
 │   │   ├── runScript.js          # Entry point BP
 │   │   ├── session.js            # Per-VU key-value store
 │   │   ├── vuContext.js          # Mapping VU → user index
-│   │   └── metrics.js            # Custom metrics: api_duration, trx_duration
+│   │   ├── metrics.js            # Custom metrics: api_duration, trx_duration
+│   │   └── think.js              # Jeda berpikir user
 │   │
 │   ├── http/
 │   │   ├── api.js                # Satu request
 │   │   ├── request.js            # Proses request/response, dipakai api() & batch()
-│   │   ├── batch.js              # Paralel request — batch(tx, () => { api(); api(); })
+│   │   ├── batch.js              # Paralel request — batch(() => { api(); api(); })
 │   │   ├── _batchState.js        # Queue per-VU untuk batch (internal)
 │   │   ├── _trxState.js          # Transaksi yang sedang berjalan (internal)
 │   │   ├── inspect.js            # Data untuk API Inspector di dashboard
@@ -38,6 +39,8 @@ k6-perf-framework/
 │   │   ├── csv.js                # Parser CSV
 │   │   ├── dateHelper.js         # today(), daysAgo(), year, dll
 │   │   ├── redact.js             # Samarkan password/token di log
+│   │   ├── random.js             # uuid(), randomInt(), randomItem(), randomString()
+│   │   ├── expectBody.js         # Cocokkan isi response
 │   │   ├── watchColumns.js       # Deteksi kolom CSV yang tidak ada
 │   │   └── jsonpath.js           # helper jsonpath
 │   └── observability/
@@ -74,7 +77,7 @@ k6-perf-framework/
 └── dashboard/                    # Web dashboard: analisa CSV, docs, generator
     ├── server.js                 # Express: upload, analisa, docs
     ├── routes/runner.js          # Endpoint scenario, run, stop, inspect
-    ├── lib/                      # Analisa CSV (DuckDB) & proses k6
+    ├── lib/                      # Analisa CSV (DuckDB), proses k6, log & statistik live
     ├── shared/scenario.js        # Baca/tulis file scenario (server & UI)
     ├── docs/                     # Source dokumentasi (Markdown)
     ├── src/                      # React app: pages/, components/, lib/

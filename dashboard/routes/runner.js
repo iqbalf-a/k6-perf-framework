@@ -5,7 +5,7 @@
 import { Router } from 'express';
 import fs from 'fs';
 import path from 'path';
-import { createK6Runner, rejectRun } from '../lib/k6Process.js';
+import { createK6Runner } from '../lib/k6Process.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -58,7 +58,7 @@ export function createRunnerRouter(root) {
   const router = Router();
   const runner = createK6Runner({ bin: K6_BIN, cwd: root });
 
-  // Alasan run tidak bisa dimulai sekarang, atau null.
+  // Alasan run tidak bisa dimulai sekarang ([status, pesan]), atau null.
   const notReady = () => {
     if (!fs.existsSync(K6_BIN)) return [500, `k6 binary tidak ditemukan: ${path.relative(root, K6_BIN)}. Unduh k6 lalu letakkan di folder bin.`];
     if (runner.busy) return [409, 'Masih ada test yang berjalan. Hentikan dulu.'];
@@ -162,10 +162,10 @@ export function createRunnerRouter(root) {
     } catch { res.json({ results: [] }); }
   });
 
-  // ── Jalankan scenario — stream log via SSE ───────────────────────────────────
-  router.get('/api/run', (req, res) => {
-    const q        = req.query;
-    const on       = (k) => String(q[k]) === 'true';
+  // ── Jalankan scenario. Log & statistiknya diikuti lewat /api/run/live ─────────
+  router.post('/api/run', async (req, res) => {
+    const q        = req.body || {};
+    const on       = (k) => q[k] === true;
     const scenario = cleanScenarioName(q.scenario);
     const mode     = MODES.includes(String(q.mode)) ? String(q.mode) : 'testhit';
     // VUS opsional: bila tidak dikirim, scenario yang menentukan.
@@ -174,10 +174,10 @@ export function createRunnerRouter(root) {
 
     const scenPath = path.join(SCEN_DIR, `${scenario}.js`);
     if (!scenario || !scenPath.startsWith(SCEN_DIR + path.sep) || !fs.existsSync(scenPath)) {
-      return rejectRun(req, res, 404, `Scenario "${scenario}" tidak ditemukan.`);
+      return res.status(404).json({ error: `Scenario "${scenario}" tidak ditemukan.` });
     }
     const problem = notReady();
-    if (problem) return rejectRun(req, res, ...problem);
+    if (problem) return res.status(problem[0]).json({ error: problem[1] });
 
     const testid = `${scenario}_${mode}_${stampWib()}`;
     const args = [
@@ -203,18 +203,24 @@ export function createRunnerRouter(root) {
     }
     args.push(scenPath);
 
-    runner.start(req, res, { args, env, testid, cmd: `k6 ${args.join(' ')}`, doneInfo: { csv } });
+    await runner.start({
+      kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`,
+      info: { scenario, mode, webdash: on('webdash') },
+      doneInfo: { csv, csvPath: csv && path.join(RESULTS_DIR, csv) },
+    });
+    res.json({ testid });
   });
 
-  // ── API Inspector — jalankan 1 BP (1 VU, 1 iterasi) dan stream log via SSE.
+  // ── API Inspector — jalankan 1 BP (1 VU, 1 iterasi).
   //    Framework emit baris @@REQRES (lihat framework/http/inspect.js) yang
   //    di-parse dashboard menjadi daftar request/response per API. ───────────
-  router.get('/api/inspect', (req, res) => {
+  router.post('/api/inspect', async (req, res) => {
+    const { fn, importPath } = req.body || {};
     // Validasi terhadap katalog — cegah import file sembarangan.
-    const entry = buildBpCatalog().find((c) => c.fn === req.query.fn && c.importPath === req.query.importPath);
-    if (!entry) return rejectRun(req, res, 404, 'Script BP tidak ditemukan di katalog.');
+    const entry = buildBpCatalog().find((c) => c.fn === fn && c.importPath === importPath);
+    if (!entry) return res.status(404).json({ error: 'Script BP tidak ditemukan di katalog.' });
     const problem = notReady();
-    if (problem) return rejectRun(req, res, ...problem);
+    if (problem) return res.status(problem[0]).json({ error: problem[1] });
 
     // Scenario temporer: 1 BP, 1 user, testhit. Dihapus setelah run selesai.
     const tmpPath = path.join(SCEN_DIR, `${INSPECT_PREFIX}_tmp.js`);
@@ -222,18 +228,24 @@ export function createRunnerRouter(root) {
       mode: 'users', bps: [{ name: entry.bp, fn: entry.fn, importPath: entry.importPath, value: 1, thinkTime: 0 }],
     }));
     try { fs.writeFileSync(tmpPath, source); }
-    catch (err) { return rejectRun(req, res, 500, `Gagal menulis scenario temporer: ${err.message}`); }
+    catch (err) { return res.status(500).json({ error: `Gagal menulis scenario temporer: ${err.message}` }); }
 
     const testid = `inspect_${cleanBpName(entry.bp)}_${stampWib()}`;
-    runner.start(req, res, {
-      testid,
+    await runner.start({
+      kind: 'inspect', live: false, testid,
+      info: { target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath } },
       cmd: `k6 run (inspect) ${entry.channel}/${entry.bp} · ${entry.fn}`,
       // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
       // baris; parsing di client deterministik.
       args: ['run', '-e', 'MODE=testhit', '-e', 'ITERATIONS=1', '-e', 'INSPECT=1', '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
       onExit: () => { try { fs.unlinkSync(tmpPath); } catch {} },
     });
+    res.json({ testid });
   });
+
+  // ── Ikuti run lewat SSE (?kind=run|inspect). Boleh menyambung kapan saja ─────
+  router.get('/api/run/status', (req, res) => res.json(runner.status()));
+  router.get('/api/run/live', (req, res) => runner.attach(req.query.kind === 'inspect' ? 'inspect' : 'run', res));
 
   // ── Stop run ─────────────────────────────────────────────────────────────────
   // Hanya meminta berhenti; run benar-benar selesai saat event `done` terkirim.

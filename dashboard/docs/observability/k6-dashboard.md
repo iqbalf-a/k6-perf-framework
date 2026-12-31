@@ -41,7 +41,9 @@ Path contoh: `D:\k6-portable\k6-perf-framework\results\testid.csv`
 - **Granularitas grafik** — otomatis mengikuti durasi test, bisa diubah.
 - **Export CSV** — tiap tabel bisa diekspor.
 - **Dark / Light theme** — pilihan disimpan di browser.
-- **Run Test** — jalankan scenario dan lihat log real-time. Tombol **Stop** menghentikan k6 secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
+- **Run Test** — jalankan scenario sambil memantau VU, RPS, TPS, error, dan progres. Error yang sama dikelompokkan di "Error terbanyak"; di log hanya 10 baris pertamanya yang dicetak supaya browser tetap ringan.
+- **Test berjalan di server** — refresh atau menutup tab tidak menghentikan test. Buka lagi halaman Run Test dari komputer mana pun untuk menyambung.
+- **Stop** — tombol **Stop** menghentikan k6 secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
 
 ::: tip
 Server hanya menyimpan 3 hasil terakhir di memori. Bila muncul pesan "Data hasil sudah dilepas dari memori", muat ulang CSV-nya.

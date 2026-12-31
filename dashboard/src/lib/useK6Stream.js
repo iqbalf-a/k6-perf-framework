@@ -1,7 +1,8 @@
 import React from 'react';
-import { postJson } from './api.js';
+import { getJson, postJson } from './api.js';
 
-/* Satu run k6 via SSE — dipakai Run Test & API Inspector.
+/* Satu run k6 — dipakai Run Test & API Inspector. Run hidup di server: hook ini
+   hanya "menonton" lewat SSE, dan otomatis tersambung lagi setelah refresh.
    status: idle | running | stopping | done | stopped | error                */
 export const RUN_STATUS = {
   idle:     { label: 'Siap',          color: 'text-muted'  },
@@ -12,47 +13,79 @@ export const RUN_STATUS = {
   error:    { label: 'Error',         color: 'text-bad'    },
 };
 
-export function useK6Stream({ onStart, onLog, onDone, onError }) {
+const RETRY_MS = 2000;
+const MAX_RETRY = 15;
+
+/* kind: 'run' | 'inspect'. onStart selalu diikuti riwayat dari awal, jadi
+   pemakai harus mengosongkan tampilannya di situ. */
+export function useK6Stream(kind, { active, onStart, onLog, onStats, onHistory, onDone, onError }) {
   const [status, setStatus] = React.useState('idle');
   const esRef = React.useRef(null);
+  const retry = React.useRef(null);
   const cb = React.useRef({});
-  cb.current = { onStart, onLog, onDone, onError };
+  cb.current = { onStart, onLog, onStats, onHistory, onDone, onError };
 
   const busy = status === 'running' || status === 'stopping';
 
-  React.useEffect(() => () => esRef.current?.close(), []);
-
-  // Menutup tab menghentikan test di server → minta konfirmasi dulu.
-  React.useEffect(() => {
-    if (!busy) return undefined;
-    const warn = (e) => { e.preventDefault(); e.returnValue = ''; };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, [busy]);
-
-  const start = (url) => {
-    if (busy) return;
+  const attach = React.useCallback(() => {
+    esRef.current?.close();
+    clearTimeout(retry.current);
     setStatus('running');
-    let started = false;
-    const es = new EventSource(url);
+    const es = new EventSource(`/api/run/live?kind=${kind}`);
     esRef.current = es;
-    const end = (next) => { es.close(); esRef.current = null; setStatus(next); };
-    es.addEventListener('start', (e) => { started = true; cb.current.onStart?.(JSON.parse(e.data)); });
-    es.addEventListener('log', (e) => cb.current.onLog?.(JSON.parse(e.data).text));
-    es.addEventListener('done', (e) => {
-      const d = JSON.parse(e.data);
+    const on = (event, fn) => es.addEventListener(event, (e) => fn(JSON.parse(e.data)));
+    const end = (next) => { es.close(); esRef.current = null; clearTimeout(retry.current); setStatus(next); };
+
+    on('start', (d) => { if (d.stopping) setStatus('stopping'); cb.current.onStart?.(d); });
+    on('log', (d) => cb.current.onLog?.(d.text));
+    on('stats', (d) => cb.current.onStats?.(d));
+    on('history', (d) => cb.current.onHistory?.(d.points));
+    on('done', (d) => {
       const next = d.stopped ? 'stopped' : d.code === 0 ? 'done' : 'error';
       end(next);
       cb.current.onDone?.(d, next);
     });
+    // Koneksi putus ≠ test berhenti: tanya server dulu, lalu sambung lagi.
+    const giveUp = (message) => { end('error'); cb.current.onError?.(message); };
+    const reconnect = (left = MAX_RETRY) => {
+      retry.current = setTimeout(async () => {
+        const all = await getJson('/api/run/status').catch(() => null);
+        if (esRef.current !== es) return; // halaman ditutup / sudah pindah run
+        if (all?.[kind]) attach();
+        else if (all) giveUp('Server dashboard dimulai ulang, jadi test ini ikut berhenti. CSV-nya mungkin tidak lengkap.');
+        else if (left > 0) reconnect(left - 1);
+        else giveUp('Koneksi ke server dashboard terputus. Bila server masih hidup, test tetap berjalan: muat ulang halaman ini untuk menyambung lagi.');
+      }, RETRY_MS);
+    };
     // Event 'error' dipakai dua pihak: server (punya data) dan browser (koneksi putus).
     es.addEventListener('error', (e) => {
-      const message = e.data ? JSON.parse(e.data).message
-        : started ? 'Koneksi ke server terputus. Test ikut dihentikan oleh server.'
-          : 'Server dashboard tidak bisa dihubungi.';
-      end('error');
-      cb.current.onError?.(message);
+      if (e.data) { giveUp(JSON.parse(e.data).message); return; }
+      es.close();
+      reconnect();
     });
+  }, [kind]);
+
+  React.useEffect(() => () => { esRef.current?.close(); esRef.current = null; clearTimeout(retry.current); }, []);
+
+  // Halaman dibuka: sambungkan ke run yang ada, termasuk yang dimulai dari tab lain.
+  const seen = React.useRef(null);
+  const sync = React.useCallback(() => getJson('/api/run/status').then((all) => {
+    const run = all[kind];
+    if (run && !esRef.current && run.testid !== seen.current) { seen.current = run.testid; attach(); }
+  }).catch(() => {}), [kind, attach]);
+  React.useEffect(() => { if (active && !busy) sync(); }, [active, busy, sync]);
+
+  const start = async (url, body) => {
+    if (busy) return;
+    setStatus('running');
+    try {
+      const { testid } = await postJson(url, body);
+      seen.current = testid;
+      attach();
+    } catch (err) {
+      setStatus('error');
+      cb.current.onError?.(err.message);
+    }
   };
 
   // Stream dibiarkan terbuka: ringkasan k6 & event `done` masih menyusul.
@@ -62,25 +95,4 @@ export function useK6Stream({ onStart, onLog, onDone, onError }) {
   };
 
   return { status, busy, start, stop };
-}
-
-/* Log panjang: tulis ke ref, render paling cepat tiap 150 ms, dan simpan hanya
-   bagian akhir — load test berjam-jam tidak boleh membuat browser macet. */
-const MAX_LOG = 300_000;
-export function useLogBuffer() {
-  const [text, setText] = React.useState('');
-  const buf = React.useRef('');
-  const timer = React.useRef(null);
-  React.useEffect(() => () => clearTimeout(timer.current), []);
-
-  const append = React.useCallback((s) => {
-    buf.current += s;
-    if (buf.current.length > MAX_LOG * 1.2) {
-      const cut = buf.current.slice(-MAX_LOG);
-      buf.current = `… (log awal dipotong)\n${cut.slice(cut.indexOf('\n') + 1)}`;
-    }
-    timer.current ??= setTimeout(() => { timer.current = null; setText(buf.current); }, 150);
-  }, []);
-  const clear = React.useCallback(() => { buf.current = ''; setText(''); }, []);
-  return [text, append, clear];
 }

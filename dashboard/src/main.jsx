@@ -49,6 +49,7 @@ function App() {
     window.scrollTo(0, 0);
   }, []);
 
+  const showResult = React.useCallback((r) => { setResult(r); go(''); }, [go]);
   const onRunBusy = React.useCallback((b) => setRunning((r) => ({ ...r, run: b })), []);
   const onInspectBusy = React.useCallback((b) => setRunning((r) => ({ ...r, inspect: b })), []);
 
@@ -66,12 +67,12 @@ function App() {
           ? <DocsPage docPath={route.slice(5)} go={go} />
           : null}
         <main className={MAIN} hidden={route.startsWith('docs/')}>
-          {/* Dua halaman ini tetap hidup saat pindah halaman: menutupnya = menghentikan test. */}
-          <div hidden={route !== 'run'}><RunnerPage active={route === 'run'} go={go} wanted={wanted} onBusy={onRunBusy} /></div>
+          {/* Dua halaman ini tetap hidup saat pindah halaman: log & isian tidak hilang. */}
+          <div hidden={route !== 'run'}><RunnerPage active={route === 'run'} wanted={wanted} onBusy={onRunBusy} onResult={showResult} /></div>
           <div hidden={route !== 'inspect'}><InspectorPage active={route === 'inspect'} onBusy={onInspectBusy} /></div>
           {route === '' && <ResultsPage result={result} setResult={setResult} />}
           {route === 'scripts' && <ScriptsPage />}
-          {route === 'results' && <HistoryPage onResult={(r) => { setResult(r); go(''); }} />}
+          {route === 'results' && <HistoryPage onResult={showResult} />}
           {route === 'script' && <ScriptGeneratorPage />}
           {route === 'scenario' && <ScenarioGeneratorPage />}
         </main>

@@ -49,9 +49,11 @@ npm test                                          # Unit test (node --test)
 - `GET /api/scripts` — List channel & BP
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test
-- `GET /api/run` — Jalankan scenario via SSE
+- `POST /api/run` — Jalankan scenario
+- `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
+- `GET /api/run/status` — Run terakhir & apakah masih berjalan
 - `POST /api/run/stop` — Stop proses k6
-- `GET /api/inspect` — Jalankan 1 iterasi, tampilkan request/response (SSE)
+- `POST /api/inspect` — Jalankan 1 iterasi, request/response-nya lewat `/api/run/live?kind=inspect`
 - `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test
 - `POST /api/analyze` — Hitung ulang hasil untuk rentang waktu tertentu
 

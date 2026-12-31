@@ -82,7 +82,9 @@ test('script generator: nama function valid & base URL tersisip benar', () => {
     assert.equal(toIdent('01Login'), 'BP01Login');
     const api = { name: "it's", method: 'GET', path: '/x', headers: '', body: '' };
     const src = buildScript({ channel: 'C', bpName: 'BP1', baseUrl: 'parameter.BASE_URL', steps: [{ transaction: 'T', apis: [api] }] });
-    assert.match(src, /url: `\$\{parameter\.BASE_URL\}\/x`/);
+    assert.match(src, /url: '\/x'/);
+    assert.match(buildScript({ bpName: 'B', baseUrl: 'parameter.BASE_URL_SUB', steps: [{ transaction: 'T', apis: [api] }] }), /url: `\$\{parameter\.BASE_URL_SUB\}\/x`/);
+    assert.match(buildScript({ bpName: 'B', baseUrl: '', steps: [{ transaction: 'T', apis: [{ ...api, path: '/x/${data.id}' }] }] }), /url: `\/x\/\$\{data\.id\}`/);
     assert.match(src, /name: 'it\\'s'/);
     assert.match(buildScript({ bpName: 'B', baseUrl: 'https://a.test/', steps: [{ transaction: 'T', apis: [api] }] }), /url: `https:\/\/a\.test\/x`/);
 });
