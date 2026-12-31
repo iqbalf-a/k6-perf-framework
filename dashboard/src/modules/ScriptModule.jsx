@@ -5,9 +5,10 @@ import { useStore } from '../lib/store.js';
 import { renameBp } from '../lib/scriptTree.js';
 import { toIdent } from '../lib/scriptTemplate.js';
 import { BTN, BTN_OUTLINE, INPUT, LABEL } from '../lib/ui.js';
+import { rememberScript, recentScripts } from '../lib/recent.js';
 import { useList, useTabs } from '../lib/useTabs.js';
 import { Icon } from '../components/Icon.jsx';
-import { Empty, FormDialog, Notice, SideFilter, SideGroup, SideItem, TextInput, Workspace } from '../components/common.jsx';
+import { Empty, FormDialog, Link, Notice, SideFilter, SideGroup, SideItem, TextInput, Workspace } from '../components/common.jsx';
 import { BpEditor, newScript } from './BpEditor.jsx';
 import { ChannelEditor } from './ChannelEditor.jsx';
 import { DataEditor } from './DataEditor.jsx';
@@ -34,6 +35,10 @@ export function ScriptModule({ active, path, go }) {
   const channel = path[0] === TRX ? undefined : path[0];
   const { tabs, current, patch, open, rename, bar } = useTabs({ module: 'script', path: path.join('/'), active, go, labelOf });
   const items = bar((t) => { if (t.path === TRX) return { icon: 'list' }; const f = partsOf(t); return { title: t.path, icon: f.file ? 'file' : f.bp ? 'code' : 'folder', live: Boolean(testing) && t.path === testing }; });
+
+  const here = path.length === 2 ? path.join('/') : null;
+  React.useEffect(() => { if (active && here && channel !== '_template') rememberScript(here); }, [active, here, channel]);
+  const recent = current || !channels ? [] : recentScripts().filter((p) => channels.some((c) => c.bps.some((b) => b.script && `${c.channel}/${b.bp}` === p)));
 
   const create = (form) => {
     const at = form.get('channel').trim(), raw = form.get('bp').trim(), name = toIdent(raw, '');
@@ -105,7 +110,14 @@ export function ScriptModule({ active, path, go }) {
             <button type="button" className={BTN} onClick={() => setCreating({})}><Icon name="plus" />Script baru</button>
             <button type="button" className={BTN_OUTLINE} onClick={() => setCreating({ importing: true })}><Icon name="downArrow" />Dari rekaman HAR atau cURL</button>
           </>
-        )}>Pilih script di daftar kiri. Tiap BP punya langkah test, data CSV, dan alamat dari channel-nya.</Empty>
+        )}>Pilih script di daftar kiri. Tiap BP punya langkah test, data CSV, dan alamat dari channel-nya.
+          {recent.length > 0 && (
+            <nav aria-label="Terakhir dibuka" className="mt-6 text-left text-text">
+              <h3 className="m-0 mb-1 text-[14px] font-semibold text-head">Terakhir dibuka</h3>
+              {recent.map((p) => { const [c, b] = p.split('/'); return <Link key={p} to={`script/${p}`} go={go} className="flex items-center gap-2 h-9 px-2 -mx-2 rounded border-b border-border-soft no-underline text-text hover:bg-surface-2"><span className="flex text-accent"><Icon name="code" /></span><span className="flex-1 truncate font-medium text-head">{b}</span><span className="text-muted">{c}</span></Link>; })}
+            </nav>
+          )}
+        </Empty>
       )}
       {creating && (
         <FormDialog title={creating.copy ? `Salin ${creating.copy.bp}` : creating.importing ? 'Script baru dari rekaman' : 'Script baru'} submit={creating.importing ? 'Lanjut pilih rekaman' : 'Buat'} onClose={() => setCreating(null)} onSubmit={create}>

@@ -4,6 +4,7 @@ import './index.css';
 
 import { SearchPalette } from './components/SearchPalette.jsx';
 import { Shell } from './components/Shell.jsx';
+import { Shortcuts } from './components/Shortcuts.jsx';
 import { DOCS_NAV, getRoute, MODULES, urlOf } from './lib/nav.js';
 import { syncRuns } from './lib/runs.js';
 import { loadMe, session, useMe } from './lib/session.js';
@@ -32,6 +33,7 @@ function App() {
   const [address, setRoute] = React.useState(() => getRoute(role));
   const route = role === 'pemantau' && /^s/.test(address) ? 'run' : address;   // peran bisa berubah saat aplikasi terbuka
   const [searchOpen, setSearchOpen] = React.useState(false);
+  const [keysOpen, setKeysOpen] = React.useState(false);
   const [theme, toggleTheme] = useTheme();
   const current = moduleOf(route);
   // Alamat terakhir tiap modul. Modul yang pernah dibuka tetap hidup: isian & tab tidak hilang.
@@ -42,7 +44,10 @@ function App() {
     const roleNow = () => session.get().user?.role;
     if (window.location.pathname !== urlOf(getRoute(role))) window.history.replaceState(null, '', urlOf(getRoute(role))); // alamat lama atau "/"
     const onPop = () => setRoute(getRoute(roleNow()));
-    const onKey = (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); } };
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setSearchOpen((o) => !o); }
+      else if (e.key === '?' && !e.target.closest('input, textarea, select, dialog')) setKeysOpen(true);
+    };
     window.addEventListener('popstate', onPop);
     window.addEventListener('keydown', onKey);
     window.addEventListener('focus', syncRuns);
@@ -62,13 +67,14 @@ function App() {
 
   return (
     <ThemeContext.Provider value={theme}>
-      <Shell route={route} go={go} lastRoute={(id) => last.current[id] || id} theme={theme} toggleTheme={toggleTheme} onSearch={() => setSearchOpen(true)}>
+      <Shell route={route} go={go} lastRoute={(id) => last.current[id] || id} theme={theme} toggleTheme={toggleTheme} onSearch={() => setSearchOpen(true)} onKeys={() => setKeysOpen(true)}>
         {Object.entries(VIEWS).map(([id, View]) => last.current[id] && (
           <div key={id} hidden={id !== current} className="h-full">
             <View active={id === current} path={last.current[id].split('/').slice(1).filter(Boolean)} go={go} />
           </div>
         ))}
       </Shell>
+      {keysOpen && <Shortcuts onClose={() => setKeysOpen(false)} />}
       {searchOpen && <SearchPalette onClose={() => setSearchOpen(false)} go={go} />}
     </ThemeContext.Provider>
   );

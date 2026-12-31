@@ -161,6 +161,43 @@ export function insertValue(src, a, b, expr, isCode) {
   return done(str.start, str.end, before || after ? `\`${clean(before)}\${${expr}}${clean(after)}\`` : expr);
 }
 
+/* Rapikan indentasi: 4 spasi tiap kurung yang masih terbuka, dan satu tingkat untuk sambungan
+   baris. Isi `runScript({ name, …` yang dimulai di baris itu sejajar dengannya, seperti template.
+   Hanya spasi di awal dan akhir baris yang berubah; isi teks `…` dan komentar tetap. */
+export function formatIndent(src) {
+  const lines = src.split('\n'), T = scan(src);
+  const starts = []; let pos = 0;
+  for (const l of lines) { starts.push(pos); pos += l.length + 1; }
+  const out = [], open = [];                 // open: { at: indentasi baris pembukanya, step: isinya, cases: di dalam case }
+  let k = 0, inHole = 0, last = null;        // last: token kode terakhir
+  for (let n = 0; n < lines.length; n++) {
+    const start = starts[n], end = start + lines[n].length;
+    while (k < T.length && T[k].end <= start) k++;
+    const inside = T[k] && T[k].start < start && T[k].type !== 'space';        // baris ini lanjutan teks atau komentar
+    const own = []; for (let j = k; j < T.length && T[j].start < end; j++) if (T[j].start >= start && T[j].type !== 'space') own.push(T[j]);
+    const tokens = own.filter((t) => t.type !== 'comment'), lead = tokens[0];
+    const keep = inside || inHole > 0;
+    let indent = /^[ \t]*/.exec(lines[n])[0].length;
+    if (!keep && lines[n].trim()) {
+      let closing = 0;
+      while (closing < tokens.length && tokens[closing].type === 'punct' && ')]}'.includes(tokens[closing].text)) closing++;
+      const box = open.at(-1), label = lead?.type === 'id' && /^(case|default)$/.test(lead.text);
+      indent = closing ? open[open.length - closing]?.at ?? 0 : box ? box.at + box.step + (box.cases && !label ? 4 : 0) : 0;
+      if (label && box) box.cases = true;
+      const joined = lead && last && !closing && ((lead.type === 'punct' && '.?:+*&|<>='.includes(lead.text) && !(lead.text === '.' && src[lead.end] === '.')) || (last.type === 'punct' && '=+?&|'.includes(last.text)) || (last.text === '>' && src[last.start - 1] === '='));
+      if (joined) indent += 4;
+    }
+    for (const [i, t] of tokens.entries()) {
+      if (t.type === 'open') inHole++; else if (t.type === 'close') inHole--;
+      else if (t.type === 'punct' && '([{'.includes(t.text)) open.push({ at: indent, step: t.text === '{' && tokens[i - 2]?.text === 'runScript' && tokens[i + 1] ? 0 : 4, cases: false }); else if (t.type === 'punct' && ')]}'.includes(t.text)) open.pop();
+      last = t;
+    }
+    const tail = own.at(-1), whole = tail && tail.end > end;                   // teks `…` atau komentar masih berlanjut: ekornya jangan dipotong
+    out.push(keep ? lines[n] : lines[n].trim() ? `${' '.repeat(indent)}${whole ? lines[n].trimStart() : lines[n].trim()}` : '');
+  }
+  return open.length || inHole ? src : out.join('\n');                        // kurung belum lengkap: jangan disentuh
+}
+
 /* Semua posisi teks yang dicari, tanpa membedakan huruf besar → [awal] */
 export function findAll(src, query, max = 2000) {
   const out = [];

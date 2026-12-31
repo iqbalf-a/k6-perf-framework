@@ -10,6 +10,7 @@ import https from 'https';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
 import { createQueue } from '../lib/queue.js';
+import { machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
 import { isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
@@ -224,6 +225,11 @@ export function createRunnerRouter(root, { presence }) {
     try { return await ping(url); }
     catch (err) { throw Object.assign(new Error(`${url.host} tidak bisa dihubungi: ${err.message || err.code}`), { status: 502 }); }
   }));
+
+  // ── Keadaan komputer dashboard (admin) ───────────────────────────────────────
+  router.get('/api/server', (req, res) => (req.user.role === 'admin' && (!req.user.open || isLocalRequest(req))
+    ? res.json(machineStatus({ root, resultsDir: RESULTS_DIR }))
+    : res.status(403).json({ error: 'Hanya admin yang bisa melihat keadaan komputer dashboard.' })));
 
   // ── Hasil test (CSV di results/) beserta ringkasannya ───────────────────────
   router.get('/api/results', (req, res) => res.json({ results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })) }));

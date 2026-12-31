@@ -1,6 +1,7 @@
 import React from 'react';
 import { BTN, BTN_ICON, BTN_OUTLINE, copyText, cx, INPUT, LABEL, PANEL_H2 } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
+import { Splitter, useSize } from './Splitter.jsx';
 
 // ── Panel ────────────────────────────────────────────────────────────────────
 /* Kotak dengan judul 38px dan isi yang bisa digulir. actions = tombol di kanan judul. */
@@ -29,11 +30,13 @@ export function Tabs({ tabs, value, onChange, label, height = 34 }) {
   );
 }
 
-/* Panel bawah dengan tab. Tinggi bisa dibesarkan, supaya log / kode panjang tetap terbaca. */
+/* Panel bawah dengan tab. Tinggi bisa dibesarkan atau digeser, supaya log / kode panjang tetap terbaca. */
 export function Dock({ tabs, value, onChange, label, height, actions, children }) {
-  const [tall, setTall] = React.useState(false);
+  const [tall, setTall] = React.useState(false), own = useSize(`dock-${label}`);
   return (
-    <section aria-label={label} className="grid grid-rows-[34px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0" style={{ height: tall ? '58vh' : height }}>
+    <div className="relative min-w-0">
+    <Splitter id={`dock-${label}`} edge="top" label={`Ubah tinggi panel ${label}`} min={72} />
+    <section aria-label={label} className="grid grid-rows-[34px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0" style={{ height: tall ? '58vh' : own ? `min(${own}px, 62vh)` : height }}>
       <div className="flex items-center gap-3 pl-3.5 pr-2 border-b border-border min-w-0">
         <Tabs {...{ tabs, value, onChange, label }} />
         <span className="flex-1" />
@@ -44,6 +47,7 @@ export function Dock({ tabs, value, onChange, label, height, actions, children }
       </div>
       <div className="min-w-0 min-h-0">{children}</div>
     </section>
+    </div>
   );
 }
 
@@ -83,12 +87,15 @@ export function Main({ tabs, actions, children, className }) {
 }
 
 /* Modul = daftar di kiri + isi di kanan. */
-export const Workspace = ({ label, side, children }) => (
-  <div className="grid grid-cols-[236px_minmax(0,1fr)] gap-px h-full min-h-0">
-    <nav aria-label={label} className="flex flex-col bg-surface min-h-0 min-w-0">{side}</nav>
-    <main className="min-w-0 min-h-0">{children}</main>
-  </div>
-);
+export function Workspace({ label, side, children }) {
+  const width = useSize('side');
+  return (
+    <div className="grid gap-px h-full min-h-0" style={{ gridTemplateColumns: `min(${width ?? 236}px, 40vw) minmax(0, 1fr)` }}>
+      <nav aria-label={label} className="relative flex flex-col bg-surface min-h-0 min-w-0">{side}<Splitter id="side" edge="right" label="Ubah lebar daftar" min={180} max={420} /></nav>
+      <main className="min-w-0 min-h-0">{children}</main>
+    </div>
+  );
+}
 
 // ── Daftar di kiri ───────────────────────────────────────────────────────────
 export const SideGroup = ({ title, add, onAdd, icon = 'plus' }) => (

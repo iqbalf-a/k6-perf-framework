@@ -47,7 +47,7 @@ function RunCapsule({ go, me }) {
   );
 }
 
-function StatusBar({ route, me }) {
+function StatusBar({ route, me, onKeys }) {
   const { k6, path, online } = useStore(system);
   const { status, info, points, progress } = useStore(run);
   const p = points.at(-1);
@@ -62,12 +62,13 @@ function StatusBar({ route, me }) {
           {p && <><span>{p.vus ?? '-'} VU</span><span>{p.tps.toFixed(1)} TPS</span><span>{p.rps.toFixed(1)} RPS</span><span className={cx(p.errors > 0 && 'text-warn')}>{p.errors.toLocaleString('en-US')} error</span></>}
         </>
       ) : k6 === false ? <span className="text-bad">k6 tidak ditemukan di folder bin</span> : k6 ? <span>k6 siap</span> : null}
+      <button type="button" onClick={onKeys} title="Daftar shortcut (?)" className="border-0 bg-transparent p-0 text-muted hover:text-head">Shortcut</button>
     </footer>
   );
 }
 
 /* Kerangka aplikasi: modul di atas, isi di tengah, keterangan di bawah. */
-export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, children }) {
+export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, onKeys, children }) {
   const current = route.split('/')[0], me = useMe();
   return (
     <div className="grid grid-rows-[52px_minmax(0,1fr)_27px] h-screen min-w-[1024px] bg-border">
@@ -99,7 +100,7 @@ export function Shell({ route, go, lastRoute, theme, toggleTheme, onSearch, chil
         </div>
       </header>
       <div className="min-h-0 min-w-0">{children}</div>
-      <div className="grid pt-px min-w-0"><StatusBar route={route} me={me} /></div>
+      <div className="grid pt-px min-w-0"><StatusBar route={route} me={me} onKeys={onKeys} /></div>
     </div>
   );
 }

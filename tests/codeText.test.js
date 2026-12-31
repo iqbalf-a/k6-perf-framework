@@ -2,7 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { commentLines, expand, findAll, highlight, importEdit, indentLines, newLine, placeOf, suggest } from '../dashboard/src/lib/codeText.js';
+import { commentLines, expand, findAll, formatIndent, highlight, importEdit, indentLines, newLine, placeOf, suggest } from '../dashboard/src/lib/codeText.js';
+import { parseScript } from '../dashboard/src/lib/scriptTree.js';
 
 const plain = (html) => html.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 const root = new URL('../', import.meta.url);
@@ -68,4 +69,19 @@ test('findAll & placeOf', () => {
     assert.deepEqual(findAll('Aa aA', 'aa'), [0, 3]);
     assert.deepEqual(findAll('abc', ''), []);
     assert.deepEqual(placeOf('ab\ncd', 4), { line: 1, col: 1 });
+});
+
+test('indentasi dirapikan tanpa mengubah isi', () => {
+    const messy = "export function A() {\n  runScript({ name: 'A', fn: (data, session) => {\ntransaction('T', () => {\n        api({ url: `/a\n  tetap ${x}`,\n   body: {\n a: 1 } });   \n      });\n// komentar\n const a =\n1;\n   list\n.map((x) => x)\n .filter(Boolean);\n  } });\n}\n";
+    assert.equal(formatIndent(messy), "export function A() {\n    runScript({ name: 'A', fn: (data, session) => {\n        transaction('T', () => {\n            api({ url: `/a\n  tetap ${x}`,\n                body: {\n                    a: 1 } });\n        });\n        // komentar\n        const a =\n            1;\n        list\n            .map((x) => x)\n            .filter(Boolean);\n    } });\n}\n");
+    assert.equal(formatIndent('f({\n  a'), 'f({\n  a');                  // belum selesai diketik
+    assert.equal(formatIndent('switch (a) {\ncase 1:\nb();\nbreak;\ndefault:\nc();\n}'), 'switch (a) {\n    case 1:\n        b();\n        break;\n    default:\n        c();\n}');
+    assert.equal(formatIndent("runScript({ name: 'A',\n  fn: () => {\n  a();\n}});"), "runScript({ name: 'A',\nfn: () => {\n    a();\n}});");
+    for (const file of ['_template/BPxxx_NamaBP/BPxxx_NamaBP.js', '_exampleChannel/PizzaOrder/PizzaOrder.js']) {
+        const src = fs.readFileSync(new URL(`../workspace/scripts/${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+        const out = formatIndent(src), squash = (s) => s.replace(/[ \t]+/g, '');
+        assert.equal(squash(out), squash(src), file);
+        assert.equal(formatIndent(out), out, file);
+        assert.equal(parseScript(out).error, parseScript(src).error, file);
+    }
 });

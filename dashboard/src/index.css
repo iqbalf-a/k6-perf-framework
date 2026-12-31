@@ -172,3 +172,7 @@
 .c-keyword { color: var(--accent); }
 .c-known { color: rgb(var(--cyan)); }
 .c-object { color: rgb(var(--warn)); }
+
+/* Panel yang disempitkan: tombol yang ikonnya sudah jelas tinggal ikonnya. */
+.tools { container-type: inline-size; }
+@container (max-width: 660px) { .tool-text { display: none; } }

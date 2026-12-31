@@ -37,6 +37,7 @@ npm test                                          # Unit test (node --test)
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
   - `lib/users.js`, `lib/presence.js`, `routes/users.js` — akun, sesi login, peran, dan siapa yang online; `reset-password.js` untuk admin yang lupa password
+  - `lib/machine.js` — keadaan komputer dashboard, tampil di `src/components/ServerStatus.jsx`
   - `shared/scenario.js`, `shared/csv.js` — baca/tulis file scenario & data CSV (dipakai server & UI)
   - `src/modules`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css` (terang & gelap memakai susunan yang sama)
   - `src/lib/nav.js` — empat modul `/script`, `/scenario`, `/run`, `/analisa`, dan panduan `/docs`
@@ -48,6 +49,7 @@ npm test                                          # Unit test (node --test)
   - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script; langkah nonaktif = komentar bertanda `//~` / `//|`
   - `src/lib/testResults.js` — hasil uji ↔ langkah script, per iterasi, dan nilai variabelnya
   - `src/lib/jump.js` — buka file tepat di satu baris; `src/lib/pretty.js` — XML dirapikan & HTML sebagai halaman
+  - `src/components/Splitter.jsx` — tepi panel yang bisa digeser; ukurannya di localStorage. `Shortcuts.jsx` — daftar shortcut, perbarui bila menambah shortcut
   - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — editor kode buatan sendiri (warna, saran, cari & ganti). Field baru di framework: tambahkan juga ke `KEYS` di `codeText.js`
   - `src/lib/functions.js` — daftar fungsi framework (saran editor, panel Fungsi, dan pilihan nilai otomatis `{ }`). Fungsi baru di `framework/index.js`: tambahkan di sini
   - UI selalu menulis file biasa di `workspace/`; file yang diedit manual tidak boleh ditimpa tanpa bertanya
@@ -61,6 +63,7 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `GET /api/me`, `POST /api/login|logout|password` — Akun sendiri
 - `POST /api/setup` — Buat admin pertama (hanya dari komputer yang menjalankan dashboard)
 - `GET|POST /api/users`, `POST|DELETE /api/users/:id`, `POST /api/users/:id/reset` — Atur pengguna (admin)
+- `GET /api/server` — CPU, memori, disk, dan lama menyala komputer dashboard (admin; tanpa login hanya dari komputer itu)
 - `GET /api/scenarios` — List scenario files
 - `GET /api/scenarios/detail` — List scenario + BP breakdown
 - `POST /api/scenarios/:name` — Simpan scenario dari form

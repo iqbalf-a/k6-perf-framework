@@ -7,6 +7,7 @@ import { useStore } from '../lib/store.js';
 import { BTN, BTN_GHOST, BTN_OUTLINE, cx } from '../lib/ui.js';
 import { Avatar, whereIs } from '../components/Account.jsx';
 import { Icon } from '../components/Icon.jsx';
+import { ServerStatus } from '../components/ServerStatus.jsx';
 import { CopyButton, Empty, FormDialog, Modal, Notice, Panel, TextInput } from '../components/common.jsx';
 import { GateForm, NewPassword, readPassword } from './Gate.jsx';
 
@@ -27,7 +28,7 @@ export function UsersModule({ active, go }) {
   const { open, canSetup } = useStore(session);
   const me = useMe();
   React.useEffect(() => { if (active) system.set({ path: '' }); }, [active]);
-  if (open) return canSetup ? <Setup /> : (
+  if (open) return canSetup ? <Setup active={active} /> : (
     <Empty title="Login belum diaktifkan" actions={<button type="button" className={BTN_OUTLINE} onClick={() => go('docs/pengguna')}>Baca panduannya</button>}>
       Semua orang di jaringan ini punya hak penuh. Admin pertama dibuat dari komputer yang menjalankan dashboard, lewat http://localhost.
     </Empty>
@@ -36,7 +37,7 @@ export function UsersModule({ active, go }) {
   return <UserList active={active} me={me} />;
 }
 
-const Setup = () => (
+const Setup = ({ active }) => (
   <div className="grid grid-cols-[minmax(0,1fr)_420px] gap-px h-full">
     <div className="bg-surface overflow-auto scroll-thin p-10">
       <h1 className="m-0 text-[22px] font-semibold text-head">Pakai dashboard ini bersama tim</h1>
@@ -45,13 +46,13 @@ const Setup = () => (
         {ROLES.map(([id, label, text]) => <div key={id} className="grid grid-cols-[110px_minmax(0,1fr)] pt-4 border-t border-border-soft"><dt className="font-semibold text-head">{label}</dt><dd className="m-0">{text}</dd></div>)}
       </dl>
     </div>
-    <div className="bg-surface overflow-auto scroll-thin p-7">
+    <div className="grid grid-rows-[auto_minmax(0,1fr)] gap-px min-h-0"><div className="bg-surface p-7">
       <GateForm title="Admin pertama" submit="Aktifkan login" onSubmit={(f) => setup({ name: f.get('name'), username: f.get('username'), password: readPassword(f) })}>
         <TextInput label="Nama" name="name" autoComplete="name" required maxLength={60} />
         <TextInput label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck="false" required maxLength={32} hint="Huruf, angka, titik, _ dan -." />
         <NewPassword />
       </GateForm>
-    </div>
+    </div><ServerStatus active={active} /></div>
   </div>
 );
 
@@ -92,10 +93,10 @@ function UserList({ active, me }) {
           </tbody>
         </table>
       </Panel>
-      <Panel title="Peran">
+      <div className="grid grid-rows-[minmax(0,1fr)_minmax(0,1fr)] gap-px min-h-0"><ServerStatus active={active} /><Panel title="Peran">
         <dl className="m-0 grid">{ROLES.map(([id, label, text]) => <div key={id} className="p-3.5 border-b border-border-soft"><dt className="font-semibold text-head">{label}</dt><dd className="m-0 mt-0.5 text-muted">{text}</dd></div>)}</dl>
         <p className="m-0 p-3.5 text-muted">Script dijalankan di komputer dashboard. Beri peran Penguji hanya ke orang yang kamu percaya.</p>
-      </Panel>
+      </Panel></div>
 
       {kind === 'new' && (
         <FormDialog title="Tambah pengguna" submit="Tambah" onClose={close} onSubmit={async (f) => { const d = await postJson('/api/users', Object.fromEntries(f)); saved({ kind: 'password', ...d }); }}>

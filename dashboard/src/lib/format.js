@@ -24,6 +24,14 @@ export function parseOffset(str) {
   return parts.reduce((acc, p) => acc * 60 + p, 0) * 1000;
 }
 
+// byte → "1.8 GB" / "640 MB"
+export const fmtBytes = (n) => (n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 ** 2 ? `${Math.round(n / 1024 ** 2)} MB` : `${Math.ceil(n / 1024)} KB`);
+// detik → "3 hari 4 jam" / "2 jam 5 menit" / "5 menit"
+export const fmtSpan = (sec) => {
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  return d ? `${d} hari ${h} jam` : h ? `${h} jam ${m} menit` : m ? `${m} menit` : 'kurang dari semenit';
+};
+
 // Titik = desimal di seluruh UI, sama dengan output k6 (jangan campur 1.604 dan 0.500).
 export const fmtN   = (v) => (v == null || Number.isNaN(Number(v)) ? '-' : Number(v).toLocaleString('en-US'));
 export const fmt2   = (v) => Number(v || 0).toFixed(2);

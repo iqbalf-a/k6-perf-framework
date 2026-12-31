@@ -20,6 +20,7 @@ import { Icon } from '../components/Icon.jsx';
 import { ImportDialog } from '../components/ImportDialog.jsx';
 import { NodePanel } from '../components/NodePanel.jsx';
 import { reasonOf, ResponseDock } from '../components/ResponseDock.jsx';
+import { Resizable, useSize } from '../components/Splitter.jsx';
 import { StepTable } from '../components/StepTable.jsx';
 import { PLAN, TestButton } from '../components/TestButton.jsx';
 import { NamesContext } from '../components/ValuePicker.jsx';
@@ -48,6 +49,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   const [reveal, setReveal] = React.useState(null);         // posisi yang dituju saat pindah ke Kode
   const [functions, setFunctions] = React.useState(false);  // daftar fungsi di samping kode
   const [insert, setInsert] = React.useState(null);
+  const panelSize = useSize('step'), listSize = useSize('functions');
   const caret = React.useRef(null);
   const [invalid, report] = useInvalid();
 
@@ -240,15 +242,16 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
         {imported?.notes.map((n) => <Notice key={n} tone="warn" onClose={() => setImported({ ...imported, notes: imported.notes.filter((x) => x !== n) })}>{n}</Notice>)}
       </Messages>
 
-      <div className={cx('grid gap-px min-h-0', view === 'tree' && node && 'grid-cols-[minmax(0,1fr)_minmax(380px,36%)]', view === 'code' && functions && 'grid-cols-[minmax(0,1fr)_300px]')}>
-        <Panel title={view === 'tree' ? 'Langkah' : 'Kode'} actions={(
+      <div className="grid gap-px min-h-0" style={{ gridTemplateColumns: view === 'tree' && node ? `minmax(0, 1fr) ${panelSize ? `min(${panelSize}px, calc(100% - 540px))` : 'minmax(380px, 36%)'}` : view === 'code' && functions ? `minmax(0, 1fr) min(${listSize ?? 300}px, calc(100% - 460px))` : 'minmax(0, 1fr)' }}>
+        <Panel title={view === 'tree' ? 'Langkah' : 'Kode'} className="tools" actions={(
           <>
             {view === 'tree' && node && !template && (
               <div role="toolbar" aria-label="Tambah langkah" className="flex min-w-0 overflow-x-auto [scrollbar-width:none]">
-                {ADD.map(([kind, icon, text]) => <button key={kind} type="button" aria-label={`Tambah ${text}`} title={`Tambah ${text}`} className={BTN_GHOST} onClick={() => add(kind)}><Icon name={icon} size={14} />{text}</button>)}
+                {ADD.map(([kind, icon, text]) => <button key={kind} type="button" aria-label={`Tambah ${text}`} title={`Tambah ${text}`} className={BTN_GHOST} onClick={() => add(kind)}><Icon name={icon} size={14} />{icon === 'plus' ? text : <span className="tool-text">{text}</span>}</button>)}
               </div>
             )}
             {view === 'code' && <button type="button" className={cx(BTN_GHOST, functions && '!text-accent')} aria-pressed={functions} onClick={() => setFunctions(!functions)}><Icon name="book" size={14} />Fungsi</button>}
+            {view === 'code' && !template && <button type="button" className={BTN_GHOST} title="Rapikan indentasi (Shift+Alt+F)" onClick={() => setInsert({ format: true })}><Icon name="list" size={14} />Rapikan</button>}
             <Segmented label="Tampilan" value={view} options={[['tree', 'Tree'], ['code', 'Kode']]} onChange={show} />
           </>
         )}>
@@ -257,9 +260,9 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
             ? <StepTable roots={tree.roots} src={code} selected={node.path} onSelect={select} onMove={move} onToggle={toggle} onRemove={remove} calls={calls} matches={matches} />
             : doc.text !== null && <div className="p-3.5"><Notice>Script ini tidak bisa ditampilkan sebagai langkah. {tree.error} Buka tampilan Kode untuk mengubahnya.</Notice></div>)}
         </Panel>
-        {view === 'code' && functions && <FunctionList readOnly={template} onInsert={(name) => setInsert({ name })} onClose={() => setFunctions(false)} />}
+        {view === 'code' && functions && <Resizable id="functions" label="Ubah lebar daftar fungsi" min={220}><FunctionList readOnly={template} onInsert={(name) => setInsert({ name })} onClose={() => setFunctions(false)} /></Resizable>}
         {view === 'tree' && node && (
-          <Panel title={TITLE[node.kind]} actions={!fixed && !template && (
+          <Resizable id="step" label="Ubah lebar isian" min={320} room={540}><Panel title={TITLE[node.kind]} actions={!fixed && !template && (
             <span className="flex">
               {node.kind !== 'init' && (
                 <>
@@ -278,7 +281,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
                   bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${bp}_data.csv`) }} />
               </fieldset>
             </NamesContext.Provider></InvalidContext.Provider>
-          </Panel>
+          </Panel></Resizable>
         )}
       </div>
 

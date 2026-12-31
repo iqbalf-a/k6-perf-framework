@@ -27,6 +27,8 @@ Yang ditulis dashboard adalah file `.js` dan `.csv` biasa di `workspace/`, jadi 
 
 Tekan **Ctrl+K** untuk mencari script, isi script, scenario, hasil test, atau isi panduan. Mode terang dan gelap diganti lewat ikon di kanan atas.
 
+Tepi daftar di kiri, panel isian script, dan panel bawah bisa ditarik untuk mengubah ukurannya. Ukurannya diingat di browser itu; klik dua kali untuk kembali ke semula. Daftar shortcut ada di kanan bawah, atau tekan **?**.
+
 ## Saat Test Berjalan
 
 - **Test berjalan di server** — refresh atau menutup tab tidak menghentikan test. Buka lagi modul Run dari komputer mana pun untuk menyambung.

@@ -1,6 +1,6 @@
 import React from 'react';
 import { FRAMEWORK } from '../lib/functions.js';
-import { commentLines, expand, findAll, highlight, importEdit, indentLines, newLine, placeOf, suggest } from '../lib/codeText.js';
+import { commentLines, expand, findAll, formatIndent, highlight, importEdit, indentLines, newLine, placeOf, suggest } from '../lib/codeText.js';
 import { BTN_GHOST, BTN_ICON, cx, INPUT } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 import { Messages, Notice } from './common.jsx';
@@ -11,7 +11,7 @@ const FONT = 'font-mono text-[13px] leading-[21px] [tab-size:4]';
 /* Kode yang bisa diedit penuh. error = pesan di atasnya. Untuk teks non-kode: plain.
    names  : { session, data, parameter } untuk saran otomatis
    reveal : { at } → kursor dipindah ke posisi itu saat berubah
-   insert : { name } → fungsi framework disisipkan di kursor saat berubah
+   insert : { name } → fungsi framework disisipkan di kursor saat berubah; { format } → indentasi dirapikan
    onCaret: (posisi) dipanggil saat kursor pindah                                      */
 export function CodeArea({ error: problem, plain, ...props }) {
   // Kode yang sedang diketik hampir selalu salah sesaat: tunggu berhenti mengetik dulu,
@@ -71,6 +71,7 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
     if (!insert || readOnly) return undefined;
     // Ditunda: di dalam effect React mengembalikan isi textarea ke nilai lama.
     const t = setTimeout(() => {
+      if (insert.format) { format(); return; }
       const el = ta.current, src = el.value, start = el.selectionStart, line = src.slice(src.lastIndexOf('\n', start - 1) + 1, start);
       place(start, expand(FRAMEWORK[insert.name][0], /^[ \t]*/.exec(line)[0]), insert.name);
       show(el.value, el.selectionStart);
@@ -97,6 +98,14 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
     else if (type === 'deleteContentBackward' && hint) ask(false);
     else setHint(null);
   };
+  function format() {
+    const el = ta.current, src = el.value, next = formatIndent(src);
+    if (next === src) return;
+    // Kursor tetap di baris dan huruf yang sama.
+    const { line } = placeOf(src, el.selectionStart), past = src.slice(0, el.selectionStart).split('\n')[line].trimStart().length;
+    const lines = next.split('\n'), row = lines[line], at = lines.slice(0, line).join('\n').length + (line ? 1 : 0) + Math.min(row.length, row.length - row.trimStart().length + past);
+    put(el, 0, src.length, next, at); setHint(null); setCaret(at); show(next, at);
+  }
   // Tulis teks di start (menggantikan pilihan), sekalian import-nya.
   function place(start, { text, caret: at }, name) {
     const el = ta.current;
@@ -143,6 +152,7 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
   const onKeyDown = (e) => {
     const el = ta.current, a = el.selectionStart, b = el.selectionEnd, src = el.value, mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
     if (mod && (key === 'f' || key === 'h')) { e.preventDefault(); openFind(key === 'h'); return; }
+    if (e.shiftKey && e.altKey && e.code === 'KeyF') { e.preventDefault(); if (!readOnly) format(); return; }
     if (e.key === 'F3') { e.preventDefault(); if (find) step(e.shiftKey ? -1 : 1); else openFind(false); return; }
     if (readOnly) return;
     if (hint && !mod) {

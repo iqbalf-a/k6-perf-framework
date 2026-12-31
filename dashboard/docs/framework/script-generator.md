@@ -81,6 +81,7 @@ Tampilan **Kode** membuka langkah yang sedang dipilih di Tree, dan sebaliknya.
 | Enter / Tab | Pakai saran. Import dari framework ditambahkan sendiri |
 | Ctrl+F / Ctrl+H | Cari / cari dan ganti. F3 dan Shift+F3 berpindah hasil |
 | Ctrl+/ | Jadikan komentar, atau kembalikan |
+| Shift+Alt+F | Rapikan indentasi, sama dengan tombol **Rapikan**. Hanya spasi di awal dan akhir baris yang berubah |
 
 Klik **Fungsi** di atas kode untuk melihat semua fungsi framework beserta contohnya. **Sisipkan di kursor** menaruhnya di posisi terakhir kursor.
 

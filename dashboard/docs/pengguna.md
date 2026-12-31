@@ -46,6 +46,10 @@ Di halaman Pengguna, admin bisa mengganti nama dan peran, mematikan **Boleh masu
 
 Password sendiri diganti lewat menu akun. Perangkat lain dengan akun yang sama akan diminta masuk lagi. Login bertahan 7 hari.
 
+## Keadaan komputer
+
+Halaman Pengguna juga menampilkan CPU, memori, sisa disk, dan lama dashboard menyala. k6 berjalan di komputer yang sama, jadi bila CPU atau memorinya hampir habis, response time bisa tercatat lebih lambat dari sebenarnya. Hanya admin yang melihatnya; sebelum login aktif, hanya dari komputer dashboard.
+
 ## Lupa password
 
 Minta admin melakukan **Reset password**. Bila satu-satunya admin yang lupa, jalankan di komputer dashboard:
