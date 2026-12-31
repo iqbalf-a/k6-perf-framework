@@ -45,7 +45,7 @@ export const run = createK6Stream('run', NO_RUN, {
     run.set({ csvPath: d.csvPath });
     setTimeout(syncRuns);   // k6 bebas: antrean bergerak
   },
-  error: (error) => run.set({ error }),
+  error(error) { run.set({ error }); setTimeout(syncRuns); },
 });
 
 // ── Uji 1 iterasi ────────────────────────────────────────────────────────────
@@ -56,6 +56,7 @@ export const inspect = createK6Stream('inspect', NO_TEST, {
   start(info) {
     inspectLog.clear();
     inspect.set((s) => ({ ...NO_TEST, target: info?.target || s.target, startedAt: info?.startedAt || Date.now() }));
+    if (info) setTimeout(syncRuns);   // baris atas langsung ikut berubah, juga saat selesai
   },
   // Server mengirim baris utuh. k6 memakai --log-format=json: baris @@REQRES = satu
   // request beserta respons-nya, sisanya log biasa.
@@ -74,8 +75,8 @@ export const inspect = createK6Stream('inspect', NO_TEST, {
     }
     if (found.length) inspect.set((s) => ({ calls: [...s.calls, ...found] }));
   },
-  done(d, status) { const s = inspect.get(); if (s.target) remember(s, status); },
-  error(message) { inspectLog.append(`[error] ${message}\n`); inspect.set((s) => ({ error: s.error || message })); },
+  done(d, status) { const s = inspect.get(); if (s.target) remember(s, status); setTimeout(syncRuns); },
+  error(message) { inspectLog.append(`[error] ${message}\n`); inspect.set((s) => ({ error: s.error || message })); setTimeout(syncRuns); },
 });
 
 /* Hasil uji terakhir tiap script ('channel/bp'). Request & respons-nya hanya selama tab
