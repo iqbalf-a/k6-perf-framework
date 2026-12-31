@@ -1,5 +1,6 @@
 /* Pendamping editor kode: pewarnaan, saran otomatis, dan cari. Fungsi murni.
    Berbeda dari lexer di scriptTree.js, yang di sini harus tahan kode yang belum selesai. */
+import { FRAMEWORK } from './functions.js';
 import { ensureImport } from './scriptTree.js';
 
 const KEYWORDS = new Set('async await break case catch class const continue default delete do else export extends false finally for from function if import in instanceof let new null of return switch throw true try typeof undefined var void while'.split(' '));
@@ -50,26 +51,6 @@ export function highlight(src) {
 }
 
 // ── Saran ────────────────────────────────────────────────────────────────────
-// $0 = letak kursor sesudah disisipkan
-const FRAMEWORK = {
-  transaction:       ["transaction('$0', () => {\n    \n});", 'Kelompok request yang diukur bersama'],
-  api:               ["api({\n    url: '$0',\n    method: 'GET',\n});", 'Kirim satu request'],
-  batch:             ['batch(() => {\n    $0\n});', 'Kirim beberapa request bersamaan'],
-  think:             ['think($0);', 'Jeda, dalam detik'],
-  addAutoHeader:     ["addAutoHeader('$0', );", 'Header untuk semua request sesudahnya'],
-  deleteAutoHeader:  ["deleteAutoHeader('$0');", 'Hentikan header otomatis'],
-  loadCSV:           ["loadCSV(import.meta.resolve('./$0'))", 'Muat data CSV'],
-  runScript:         ["runScript({ name: '$0', parameter, fn: (data, session) => {\n    \n} });", 'Jalankan satu BP'],
-  basicAuth:         ['basicAuth($0)', 'Nilai header Basic dari username, password'],
-  uuid:              ['uuid()', 'UUID acak'],
-  randomInt:         ['randomInt($0)', 'Angka acak: dari, sampai'],
-  randomItem:        ['randomItem($0)', 'Satu isi acak dari daftar'],
-  randomString:      ['randomString($0)', 'Teks acak sepanjang n'],
-  today:             ['today()', 'Tanggal hari ini'],
-  daysAgo:           ['daysAgo($0)', 'Tanggal n hari lalu'],
-  daysAhead:         ['daysAhead($0)', 'Tanggal n hari lagi'],
-  IterationAbortError: ["IterationAbortError('$0')", 'Hentikan iterasi: throw new IterationAbortError(alasan)'],
-};
 const KEYS = {
   api: {
     url: ["url: '$0',", 'Diawali / = memakai BASE_URL'], method: ["method: '$0',", 'GET, POST, PUT, PATCH, DELETE'], name: ["name: '$0',", 'Nama di laporan'],
@@ -162,6 +143,22 @@ export function newLine(src, a, b) {
   if (!/[([{]\s*$/.test(line)) return { text: `\n${indent}`, caret: indent.length + 1 };
   const inner = `\n${indent}    `;
   return { text: /^\s*[)\]}]/.test(src.slice(b, b + 1)) ? `${inner}\n${indent}` : inner, caret: inner.length };
+}
+
+/* Sisipkan ekspresi menggantikan pilihan a–b → { text, caret }.
+   Di isian teks: ${ekspresi}. Di kode: ekspresinya langsung; di dalam tanda kutip, teksnya
+   ikut diganti ('' → ekspresi, 'REF-' → `REF-${ekspresi}`). */
+export function insertValue(src, a, b, expr, isCode) {
+  const done = (start, end, text) => ({ text: src.slice(0, start) + text + src.slice(end), caret: start + text.length });
+  if (!isCode) {
+    const hole = [...src.matchAll(/\$\{[^}]*\}/g)].find((m) => m.index < b && a < m.index + m[0].length && !(a <= m.index && b >= m.index + m[0].length));
+    return hole ? done(hole.index, hole.index + hole[0].length, `\${${expr}}`) : done(a, b, `\${${expr}}`);
+  }
+  const str = scan(src).find((t) => t.type === 'string' && t.start < a && b < t.end && t.text !== '`');
+  if (!str) return done(a, b, expr);
+  if (!/^['"]/.test(str.text)) return done(a, b, `\${${expr}}`);
+  const before = src.slice(str.start + 1, a), after = src.slice(b, str.end - 1), clean = (t) => t.replace(/\\(['"])/g, '$1').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
+  return done(str.start, str.end, before || after ? `\`${clean(before)}\${${expr}}${clean(after)}\`` : expr);
 }
 
 /* Semua posisi teks yang dicari, tanpa membedakan huruf besar → [awal] */

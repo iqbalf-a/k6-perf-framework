@@ -29,6 +29,7 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 - Isian ditulis ke kode saat menekan Enter atau pindah isian (Body: Ctrl+Enter). Esc mengembalikan nilai semula.
 - Nilai dinamis ditulis `${session.nama}` untuk hasil extract, atau `${data.kolom}` untuk [data CSV](./variable-sources).
 - **Body** berisi object atau JSON, tanpa `${ }`: `{ id: session.orderId, qty: 2 }`.
+- Klik **{ }** di isian URL, nilai header, atau Body untuk memilih nilainya tanpa menulis kode: tanggal, nomor unik, angka atau teks acak, UUID, hasil extract, kolom CSV, dan parameter. Contoh hasilnya langsung tampil, dan import-nya ditambahkan sendiri. Di Body, letakkan kursor di nilai yang mau diganti dulu.
 - Nama BP, data CSV, dan bagian **Sekali per VU** (`init`) diatur di baris teratas.
 
 ## Menonaktifkan Langkah
@@ -80,6 +81,12 @@ Tampilan **Kode** membuka langkah yang sedang dipilih di Tree, dan sebaliknya.
 | Enter / Tab | Pakai saran. Import dari framework ditambahkan sendiri |
 | Ctrl+F / Ctrl+H | Cari / cari dan ganti. F3 dan Shift+F3 berpindah hasil |
 | Ctrl+/ | Jadikan komentar, atau kembalikan |
+
+Klik **Fungsi** di atas kode untuk melihat semua fungsi framework beserta contohnya. **Sisipkan di kursor** menaruhnya di posisi terakhir kursor.
+
+## Semua Transaksi
+
+**Semua transaksi** di kiri bawah menampilkan transaksi dari seluruh script dalam satu tabel. Klik satu baris untuk membuka langkahnya. Transaksi yang namanya dipakai juga di script lain diberi catatan, karena angkanya akan tergabung bila keduanya dijalankan dalam satu scenario.
 
 ## Data CSV
 

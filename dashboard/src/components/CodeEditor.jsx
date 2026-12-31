@@ -1,4 +1,5 @@
 import React from 'react';
+import { FRAMEWORK } from '../lib/functions.js';
 import { commentLines, expand, findAll, highlight, importEdit, indentLines, newLine, placeOf, suggest } from '../lib/codeText.js';
 import { BTN_GHOST, BTN_ICON, cx, INPUT } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
@@ -10,6 +11,7 @@ const FONT = 'font-mono text-[13px] leading-[21px] [tab-size:4]';
 /* Kode yang bisa diedit penuh. error = pesan di atasnya. Untuk teks non-kode: plain.
    names  : { session, data, parameter } untuk saran otomatis
    reveal : { at } → kursor dipindah ke posisi itu saat berubah
+   insert : { name } → fungsi framework disisipkan di kursor saat berubah
    onCaret: (posisi) dipanggil saat kursor pindah                                      */
 export function CodeArea({ error: problem, plain, ...props }) {
   // Kode yang sedang diketik hampir selalu salah sesaat: tunggu berhenti mengetik dulu,
@@ -44,7 +46,7 @@ function put(ta, start, end, text, from, to = from) {
 }
 
 /* Teks yang diketik ada di <textarea> yang transparan; warnanya digambar persis di bawahnya. */
-function CodeEditor({ value, onChange, label, readOnly, names, reveal, onCaret }) {
+function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, onCaret }) {
   const box = React.useRef(null), ta = React.useRef(null), ruler = React.useRef(null);
   const [caret, setCaret] = React.useState(0);
   const [hint, setHint] = React.useState(null);     // { from, items, at }
@@ -65,6 +67,17 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, onCaret }
     ta.current.focus({ preventScroll: true }); ta.current.setSelectionRange(reveal.at, reveal.at); setCaret(reveal.at); show(ta.current.value, reveal.at);
   }, [reveal, show]);
 
+  React.useEffect(() => {
+    if (!insert || readOnly) return undefined;
+    // Ditunda: di dalam effect React mengembalikan isi textarea ke nilai lama.
+    const t = setTimeout(() => {
+      const el = ta.current, src = el.value, start = el.selectionStart, line = src.slice(src.lastIndexOf('\n', start - 1) + 1, start);
+      place(start, expand(FRAMEWORK[insert.name][0], /^[ \t]*/.exec(line)[0]), insert.name);
+      show(el.value, el.selectionStart);
+    });
+    return () => clearTimeout(t);
+  }, [insert]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const moved = () => {
     const at = ta.current.selectionStart;
     if (at === caret) return;
@@ -84,15 +97,20 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, onCaret }
     else if (type === 'deleteContentBackward' && hint) ask(false);
     else setHint(null);
   };
+  // Tulis teks di start (menggantikan pilihan), sekalian import-nya.
+  function place(start, { text, caret: at }, name) {
+    const el = ta.current;
+    put(el, start, el.selectionEnd, text, start + at);
+    const edit = name && importEdit(el.value, name);
+    if (edit) { const shift = edit.text.length - (edit.end - edit.start); put(el, edit.start, edit.end, edit.text, start + at + (edit.start <= start ? shift : 0)); }
+    setHint(null); setCaret(el.selectionStart);
+  }
   const accept = (item) => {
     const el = ta.current, start = hint.from, src = el.value;
     const indent = /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', start - 1) + 1))[0];
     // Sudah diikuti "(" atau ":" → cukup namanya.
-    const { text, caret: at } = /^\s*[(:]/.test(src.slice(el.selectionEnd)) ? { text: item.label, caret: item.label.length } : expand(item.insert, indent);
-    put(el, start, el.selectionEnd, text, start + at);
-    const edit = item.known && importEdit(el.value, item.label);
-    if (edit) { const shift = edit.text.length - (edit.end - edit.start); put(el, edit.start, edit.end, edit.text, start + at + (edit.start <= start ? shift : 0)); }
-    setHint(null); setCaret(el.selectionStart);
+    const what = /^\s*[(:]/.test(src.slice(el.selectionEnd)) ? { text: item.label, caret: item.label.length } : expand(item.insert, indent);
+    place(start, what, item.known && item.label);
   };
 
   // ── Cari & ganti ───────────────────────────────────────────────────────────

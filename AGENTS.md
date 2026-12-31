@@ -47,7 +47,8 @@ npm test                                          # Unit test (node --test)
   - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script; langkah nonaktif = komentar bertanda `//~` / `//|`
   - `src/lib/testResults.js` — hasil uji ↔ langkah script, per iterasi, dan nilai variabelnya
   - `src/lib/jump.js` — buka file tepat di satu baris; `src/lib/pretty.js` — XML dirapikan & HTML sebagai halaman
-  - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — editor kode buatan sendiri (warna, saran, cari & ganti). Fungsi atau field baru di framework: tambahkan juga ke daftar sarannya
+  - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — editor kode buatan sendiri (warna, saran, cari & ganti). Field baru di framework: tambahkan juga ke `KEYS` di `codeText.js`
+  - `src/lib/functions.js` — daftar fungsi framework (saran editor, panel Fungsi, dan pilihan nilai otomatis `{ }`). Fungsi baru di `framework/index.js`: tambahkan di sini
   - UI selalu menulis file biasa di `workspace/`; file yang diedit manual tidak boleh ditimpa tanpa bertanya
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni
@@ -68,6 +69,7 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (tanpa login, semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
 - `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
 - `GET /api/scripts/search?q=` — Baris yang memuat teks itu di semua script & `parameter.config.js`
+- `GET /api/scripts/transactions` — Semua transaksi dari seluruh script (`listTransactions`)
 - `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test + ringkasannya

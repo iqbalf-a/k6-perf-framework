@@ -4,8 +4,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { searchScripts, swapSleep } from '../dashboard/lib/scriptFiles.js';
+import { listTransactions, searchScripts, swapSleep } from '../dashboard/lib/scriptFiles.js';
+import { insertValue } from '../dashboard/src/lib/codeText.js';
+import { FRAMEWORK, importUsed, VALUES } from '../dashboard/src/lib/functions.js';
 import { isHtml, isXml, pageOf, prettyXml } from '../dashboard/src/lib/pretty.js';
+import { parseScript } from '../dashboard/src/lib/scriptTree.js';
+import { uniqueNumber } from '../framework/utils/random.js';
 import { summarize } from '../dashboard/src/lib/testResults.js';
 
 test('XML dirapikan dan posisinya kembali ke teks asli', () => {
@@ -55,4 +59,63 @@ test('sleep dari k6 diganti tanpa menggeser baris', () => {
     const out = swapSleep("import {\n  check,\n  sleep as jeda,\n} from 'k6';\nx");
     assert.equal(out.split('\n').length, 5);
     assert.match(out, /^import \{ check \} from 'k6'; import \{ sleep as jeda \} from '..\/..\/..\/..\/framework\/core\/pause\.js';/);
+});
+
+test('nilai disisipkan ke isian teks dan ke body', () => {
+    const at = (src, isCode) => { const a = src.indexOf('|'), b = src.lastIndexOf('|'), clean = src.replace(/\|/g, ''); return insertValue(clean, a, b === a ? a : b - 1, 'uuid()', isCode).text; };
+    assert.equal(at('/api/|', false), '/api/${uuid()}');
+    assert.equal(at('/api/${session|.id}/x', false), '/api/${uuid()}/x');
+    assert.equal(at('/api/|123|', false), '/api/${uuid()}');
+    assert.equal(at('{ ref: | }', true), '{ ref: uuid() }');
+    assert.equal(at("{ ref: '|' }", true), '{ ref: uuid() }');
+    assert.equal(at('{ "ref": "|lama|" }', true), '{ "ref": uuid() }');
+    assert.equal(at("{ ref: 'REF-|' }", true), '{ ref: `REF-${uuid()}` }');
+    assert.equal(at('{ ref: `REF-|` }', true), '{ ref: `REF-${uuid()}` }');
+});
+
+test('nilai otomatis menghasilkan kode yang sah dan contoh', () => {
+    const real = Object.keys(FRAMEWORK);
+    for (const v of VALUES) {
+        const { code, sample } = v.make(Object.fromEntries(v.fields.map(([k, , first]) => [k, first])));
+        assert.ok(String(sample).length > 0, v.id);
+        new Function(`return () => ${code}`);
+        const fn = /^(\w+)\(/.exec(code)?.[1];
+        if (fn) assert.ok(real.includes(fn), fn);
+    }
+    assert.throws(() => VALUES.find((v) => v.id === 'int').make({ min: '9', max: '1' }), /minimal 9/);
+    assert.equal(VALUES.find((v) => v.id === 'date').make({ format: 'YYYY-MM-DD', shift: '-7' }).code, "daysAgo(7, 'YYYY-MM-DD')");
+});
+
+test('semua fungsi di daftar ada di framework', () => {
+    const barrel = fs.readFileSync(new URL('../framework/index.js', import.meta.url), 'utf8');
+    for (const name of Object.keys(FRAMEWORK)) assert.match(barrel, new RegExp(`\\b${name}\\b`), name);
+});
+
+test('fungsi yang baru dipakai ikut diimpor', () => {
+    const src = "import { api } from '../../../../framework/index.js';\napi({ url: '/a' });\n";
+    assert.match(importUsed(src, src.replace("'/a'", '`/a/${uuid()}`')), /import \{ api, uuid \}/);
+    const own = `const uuid = () => 1;\n${src}`;
+    assert.equal(importUsed(own, `${own}uuid();`), `${own}uuid();`);
+});
+
+test('nomor unik tidak berulang', () => {
+    const all = Array.from({ length: 5000 }, () => uniqueNumber('R'));
+    assert.equal(new Set(all).size, all.length);
+    assert.match(all[0], /^R\d{16}$/);
+});
+
+test('semua transaksi dari seluruh script', (t) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'k6-trx-'));
+    t.after(() => fs.rmSync(root, { recursive: true }));
+    const write = (bp, code) => { fs.mkdirSync(path.join(root, 'CH', bp), { recursive: true }); fs.writeFileSync(path.join(root, 'CH', bp, `${bp}.js`), code); };
+    write('A', "export function A() {\n  runScript({ name: 'A',\n    init: () => {\n      transaction('Login', () => { api({ url: '/l' }); });\n    },\n    fn: () => {\n      transaction('Cari', () => { api({ url: '/a' }); api({ url: '/b' }); });\n    } });\n}\n");
+    write('B', 'export const x = 1;\n');
+    assert.ok(!parseScript(fs.readFileSync(path.join(root, 'CH', 'A', 'A.js'), 'utf8')).error);
+    assert.deepEqual(listTransactions(root), {
+        transactions: [
+            { name: 'Login', channel: 'CH', bp: 'A', line: 4, requests: 1, once: true },
+            { name: 'Cari', channel: 'CH', bp: 'A', line: 7, requests: 2, once: false },
+        ],
+        skipped: ['CH/B'],
+    });
 });

@@ -12,7 +12,7 @@ import { createK6Runner } from '../lib/k6Process.js';
 import { createQueue } from '../lib/queue.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
-import { isLocalRequest, listScripts, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
+import { isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -216,6 +216,7 @@ export function createRunnerRouter(root, { presence }) {
   router.get('/api/scripts/data', scriptAccess((req) => readData(SCRIPTS_DIR, req.query)));
   router.post('/api/scripts/data', express.json({ limit: '50mb' }), scriptAccess((req) => saveData(SCRIPTS_DIR, req.body || {})));
   router.get('/api/scripts/search', scriptAccess((req) => searchScripts(SCRIPTS_DIR, req.query)));
+  router.get('/api/scripts/transactions', scriptAccess(() => listTransactions(SCRIPTS_DIR)));
   router.post('/api/scripts/ping', scriptAccess(async (req) => {
     let url;
     try { url = new URL(String(req.body?.url || '')); } catch { url = null; }

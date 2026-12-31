@@ -40,7 +40,7 @@ export {
     startOfYear, endOfYear, startOfMonth, endOfMonth,
 } from './utils/dateHelper.js';
 export { jsonpath } from './utils/jsonpath.js';
-export { randomInt, randomItem, randomString, uuid } from './utils/random.js';
+export { randomInt, randomItem, randomString, uniqueNumber, uuid } from './utils/random.js';
 
 // ── Observability ─────────────────────────────────────────────────────────────
 export { pushLoki } from './observability/loki.js';

@@ -88,6 +88,7 @@ Kegagalannya terlihat di tabel **Transactions** dan **Checks** ("isi response se
 | `addAutoHeader(k, v)`, `deleteAutoHeader(k)` | Header untuk semua request berikutnya |
 | `basicAuth(user, pass)` | Nilai base64 untuk Basic Auth |
 | `uuid()` | UUID v4, mis. untuk `X-Request-Id` |
+| `uniqueNumber('REF')` | Nomor 16 digit yang tidak berulang di semua VU dan antar run. Awalan boleh kosong |
 | `randomInt(1, 10)` | Bilangan bulat acak, 10 ikut |
 | `randomItem(['a', 'b'])` | Satu isi array secara acak |
 | `randomString(8)` | Huruf kecil dan angka acak |

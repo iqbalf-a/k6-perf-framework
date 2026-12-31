@@ -8,18 +8,21 @@ import { useStore } from '../lib/store.js';
 import {
   addExtract, appendScript, csvFiles, checkEdit, CONTAINERS, dataColumns, ensureImport, findNode, insertNode, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, turnOff, turnOn, usesBaseUrl, walk,
 } from '../lib/scriptTree.js';
+import { importUsed } from '../lib/functions.js';
 import { buildScript, moduleError, quote, toIdent } from '../lib/scriptTemplate.js';
 import { extractNames, matchIteration, nameFor } from '../lib/testResults.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, cx } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { CodeArea } from '../components/CodeEditor.jsx';
 import { INVALID_TEXT, InvalidContext, useInvalid } from '../components/Field.jsx';
+import { FunctionList } from '../components/FunctionList.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ImportDialog } from '../components/ImportDialog.jsx';
 import { NodePanel } from '../components/NodePanel.jsx';
 import { reasonOf, ResponseDock } from '../components/ResponseDock.jsx';
 import { StepTable } from '../components/StepTable.jsx';
 import { PLAN, TestButton } from '../components/TestButton.jsx';
+import { NamesContext } from '../components/ValuePicker.jsx';
 import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
 
 const API = "api({\n    url: '/api/example',\n    method: 'GET',\n});";
@@ -43,6 +46,8 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   const [plan, setPlan] = React.useState(PLAN);
   const [iter, setIter] = React.useState(1);                // iterasi yang dilihat dari uji terakhir
   const [reveal, setReveal] = React.useState(null);         // posisi yang dituju saat pindah ke Kode
+  const [functions, setFunctions] = React.useState(false);  // daftar fungsi di samping kode
+  const [insert, setInsert] = React.useState(null);
   const caret = React.useRef(null);
   const [invalid, report] = useInvalid();
 
@@ -68,7 +73,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
 
   // ── Mengubah langkah ───────────────────────────────────────────────────────
   const places = React.useRef(new Map());   // kode → langkah yang terpilih saat itu, supaya Urungkan kembali ke sana
-  const apply = (next) => { if (next === code) return; doc.change(checkEdit(code, next)); places.current.set(code, node.path); };
+  const apply = (next) => { if (next === code) return; doc.change(checkEdit(code, importUsed(code, next))); places.current.set(code, node.path); };
   const undo = () => { const place = places.current.get(doc.past.at(-1)); doc.undo(); if (place) setSelected(place); };
   const act = (fn) => {
     if (!ready()) return;
@@ -175,16 +180,16 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   const relative = usesBaseUrl(code), files = csvFiles(code), csv = files.length > 0;
   const transactions = []; walk(tree.roots, (n) => { if (n.kind === 'transaction') transactions.push(n); });
 
-  // Nama untuk saran otomatis di tampilan Kode: hasil extract, kolom CSV, isi parameter.config.js.
+  // Nama untuk saran otomatis dan tombol { }: hasil extract, kolom CSV, isi parameter.config.js.
   const [known, setKnown] = React.useState({ data: [], parameter: [] });
   React.useEffect(() => {
-    if (view !== 'code' || !active) return;
+    if (!active) return;
     const q = (more) => new URLSearchParams({ channel, bp, ...more });
     Promise.all([
       getJson(`/api/scripts/config?${q()}`).then((r) => (parseConfig(r.code).object?.items || []).map((it) => it.key).filter(Boolean)).catch(() => []),
       files[0] ? getJson(`/api/scripts/data?${q({ file: files[0] })}`).then((r) => parseTable(r.text || '').columns).catch(() => []) : [],
     ]).then(([parameter, data]) => setKnown({ parameter, data }));
-  }, [view, active, channel, bp, files[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [active, channel, bp, files[0]]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = React.useMemo(() => ({
     ...known, session: [...new Set([...extractNames(tree.roots, readExtract), ...[...code.matchAll(/\bsession\.([A-Za-z_$][\w$]*)\s*=[^=]/g)].map((m) => m[1])])],
   }), [known, tree, code]);
@@ -235,7 +240,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
         {imported?.notes.map((n) => <Notice key={n} tone="warn" onClose={() => setImported({ ...imported, notes: imported.notes.filter((x) => x !== n) })}>{n}</Notice>)}
       </Messages>
 
-      <div className={cx('grid gap-px min-h-0', view === 'tree' && node && 'grid-cols-[minmax(0,1fr)_minmax(380px,36%)]')}>
+      <div className={cx('grid gap-px min-h-0', view === 'tree' && node && 'grid-cols-[minmax(0,1fr)_minmax(380px,36%)]', view === 'code' && functions && 'grid-cols-[minmax(0,1fr)_300px]')}>
         <Panel title={view === 'tree' ? 'Langkah' : 'Kode'} actions={(
           <>
             {view === 'tree' && node && !template && (
@@ -243,14 +248,16 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
                 {ADD.map(([kind, icon, text]) => <button key={kind} type="button" aria-label={`Tambah ${text}`} title={`Tambah ${text}`} className={BTN_GHOST} onClick={() => add(kind)}><Icon name={icon} size={14} />{text}</button>)}
               </div>
             )}
+            {view === 'code' && <button type="button" className={cx(BTN_GHOST, functions && '!text-accent')} aria-pressed={functions} onClick={() => setFunctions(!functions)}><Icon name="book" size={14} />Fungsi</button>}
             <Segmented label="Tampilan" value={view} options={[['tree', 'Tree'], ['code', 'Kode']]} onChange={show} />
           </>
         )}>
-          {view === 'code' && <CodeArea label="Kode script" value={code} readOnly={template} names={names} reveal={reveal} onCaret={(at) => { caret.current = at; }} onChange={(v) => doc.change(v, { step: false })} error={doc.text !== null && !doc.message && (tree.error || moduleError(code))} />}
+          {view === 'code' && <CodeArea label="Kode script" value={code} readOnly={template} names={names} reveal={reveal} insert={insert} onCaret={(at) => { caret.current = at; }} onChange={(v) => doc.change(v, { step: false })} error={doc.text !== null && !doc.message && (tree.error || moduleError(code))} />}
           {view === 'tree' && (node
             ? <StepTable roots={tree.roots} src={code} selected={node.path} onSelect={select} onMove={move} onToggle={toggle} onRemove={remove} calls={calls} matches={matches} />
             : doc.text !== null && <div className="p-3.5"><Notice>Script ini tidak bisa ditampilkan sebagai langkah. {tree.error} Buka tampilan Kode untuk mengubahnya.</Notice></div>)}
         </Panel>
+        {view === 'code' && functions && <FunctionList readOnly={template} onInsert={(name) => setInsert({ name })} onClose={() => setFunctions(false)} />}
         {view === 'tree' && node && (
           <Panel title={TITLE[node.kind]} actions={!fixed && !template && (
             <span className="flex">
@@ -265,12 +272,12 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
               <button type="button" className={BTN_ICON} aria-label="Hapus langkah" title="Hapus (Delete)" onClick={remove}><Icon name="trash" /></button>
             </span>
           )}>
-            <InvalidContext.Provider value={report}>
+            <InvalidContext.Provider value={report}><NamesContext.Provider value={template ? null : names}>
               <fieldset disabled={template} className="grid content-start gap-3 p-3.5 m-0 border-0 min-w-0">
                 <NodePanel key={`${node.path}${node.kind}`} node={node} src={code} apply={apply} onToggle={toggle} tab={apiTab} setTab={setApiTab} call={calls[matches.get(node.path)?.[0]]}
                   bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${bp}_data.csv`) }} />
               </fieldset>
-            </InvalidContext.Provider>
+            </NamesContext.Provider></InvalidContext.Provider>
           </Panel>
         )}
       </div>

@@ -81,7 +81,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
             {METHODS.map((m) => <option key={m} className="text-text">{m}</option>)}
           </select>
         </label>
-        <Field label="URL" value={readText(url?.value.source ?? "''")} placeholder="/api/orders/${session.orderId}" title="Diawali / = memakai alamat dasar channel. Nilai dinamis: ${session.nama} atau ${data.kolom}."
+        <Field values="text" label="URL" value={readText(url?.value.source ?? "''")} placeholder="/api/orders/${session.orderId}" title="Diawali / = memakai alamat dasar channel. Nilai dinamis: ${session.nama} atau ${data.kolom}."
           commit={(v) => apply(setProp(src, object, 'url', writeText(required(v))))} />
       </div>
       <Field label="Nama di laporan" value={name ? readText(name.value.source) : ''} placeholder="Kosong = path dari URL" commit={optional('name', writeText)} />
@@ -93,8 +93,8 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
       <div hidden={tab !== 'extract'}><Extracts {...{ node, src, apply, call }} /></div>
       <div hidden={tab !== 'body'}>
         {hasBody(method) || body ? (
-          <Field multiline rows={7} label="Body" value={body ? readExpression(src, body.value) : ''} placeholder={'{ id: session.orderId, qty: 2 }'}
-            hint="Object atau JSON dikirim sebagai JSON. Teks biasa ditulis di antara tanda kutip."
+          <Field values="code" multiline rows={7} label="Body" value={body ? readExpression(src, body.value) : ''} placeholder={'{ id: session.orderId, qty: 2 }'}
+            hint="Object atau JSON dikirim sebagai JSON. Letakkan kursor di nilai yang mau diganti, lalu klik { } untuk nilai otomatis."
             commit={(v) => apply(setProp(src, object, 'body', v.trim() ? writeExpression(src, (body?.value ?? object.items[0] ?? node).start, v) : null))} />
         ) : <Hint>{method} tidak mengirim body.</Hint>}
       </div>
@@ -140,7 +140,7 @@ function Headers({ node, src, apply }) {
           {it.key && !it.shorthand ? (
             <>
               <Field bare label={`Nama header ${i + 1}`} value={it.key} commit={(v) => apply(renameProp(src, it, v))} />
-              <Field bare label={`Nilai header ${i + 1}`} value={readText(it.value.source)} commit={(v) => apply(replace(src, it.value, writeText(v)))} />
+              <Field bare values="text" label={`Nilai header ${i + 1}`} value={readText(it.value.source)} commit={(v) => apply(replace(src, it.value, writeText(v)))} />
             </>
           ) : <code className="col-span-2 self-center font-mono text-[12.5px] text-muted truncate">{it.source}</code>}
           <Remove label={`Hapus header ${it.key || it.source}`} onClick={() => remove(i)} />
@@ -231,7 +231,7 @@ function HeaderPanel({ node, src, apply }) {
   return (
     <>
       <Field label="Nama header" value={readText(name.source)} commit={(v) => apply(replace(src, name, writeText(required(v))))} />
-      <Field label="Nilai" value={readText(value.source)} placeholder="Bearer ${session.token}" commit={(v) => apply(replace(src, value, writeText(v)))} />
+      <Field values="text" label="Nilai" value={readText(value.source)} placeholder="Bearer ${session.token}" commit={(v) => apply(replace(src, value, writeText(v)))} />
       <Hint>Dikirim di semua request sesudah langkah ini.</Hint>
     </>
   );

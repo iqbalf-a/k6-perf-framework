@@ -11,10 +11,15 @@ import { Empty, FormDialog, Notice, SideFilter, SideGroup, SideItem, TextInput, 
 import { BpEditor, newScript } from './BpEditor.jsx';
 import { ChannelEditor } from './ChannelEditor.jsx';
 import { DataEditor } from './DataEditor.jsx';
+import { TransactionList } from './TransactionList.jsx';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const partsOf = (t) => { const [channel, bp, file] = t.path.split('/'); return { channel, bp, file }; };
-const labelOf = (t) => { const { channel, bp, file } = partsOf(t); return file || (bp ? `${bp}.js` : channel); };
+const TRX = '~transaksi';                                 // bukan nama channel yang sah
+const labelOf = (t) => {
+  if (t.path === TRX) return 'Semua transaksi';
+  const { channel, bp, file } = partsOf(t); return file || (bp ? `${bp}.js` : channel);
+};
 const byName = (a, b) => (a.channel === '_template') - (b.channel === '_template') || a.channel.localeCompare(b.channel); // contoh bawaan paling bawah
 
 /* Semua file di workspace/scripts: script BP, data CSV, dan parameter channel.
@@ -26,9 +31,9 @@ export function ScriptModule({ active, path, go }) {
   const [creating, setCreating] = React.useState(null);    // { channel, importing, copy }
   const testing = useStore(inspect, (s) => (isBusy(s) ? s.target?.folder : null));
 
-  const [channel] = path;
+  const channel = path[0] === TRX ? undefined : path[0];
   const { tabs, current, patch, open, rename, bar } = useTabs({ module: 'script', path: path.join('/'), active, go, labelOf });
-  const items = bar((t) => { const f = partsOf(t); return { title: t.path, icon: f.file ? 'file' : f.bp ? 'code' : 'folder', live: Boolean(testing) && t.path === testing }; });
+  const items = bar((t) => { if (t.path === TRX) return { icon: 'list' }; const f = partsOf(t); return { title: t.path, icon: f.file ? 'file' : f.bp ? 'code' : 'folder', live: Boolean(testing) && t.path === testing }; });
 
   const create = (form) => {
     const at = form.get('channel').trim(), raw = form.get('bp').trim(), name = toIdent(raw, '');
@@ -78,6 +83,7 @@ export function ScriptModule({ active, path, go }) {
           })}
           {channels?.length === 0 && <p className="m-0 px-3 text-muted">Belum ada script.</p>}
         </div>
+        {count > 0 && <div className="shrink-0 border-t border-border py-1">{item(TRX, { icon: 'list', label: 'Semua transaksi' })}</div>}
       </>
     )}>
       {tabs.map((t) => {
@@ -86,7 +92,8 @@ export function ScriptModule({ active, path, go }) {
         const from = f.channel === '_template' ? '' : f.channel;
         return (
           <div key={t.id} hidden={t !== current} className="h-full">
-            {f.file ? <DataEditor {...props} bp={f.bp} file={f.file} />
+            {t.path === TRX ? <TransactionList {...props} />
+              : f.file ? <DataEditor {...props} bp={f.bp} file={f.file} />
               : f.bp ? <BpEditor {...props} bp={f.bp} fresh={t.fresh} onCopy={(code) => setCreating({ channel: from, copy: { code, bp: f.bp } })} onRename={(name) => rename(t, `${f.channel}/${name}`)} />
                 : <ChannelEditor {...props} onNew={(importing) => setCreating({ channel: f.channel, importing })} />}
           </div>

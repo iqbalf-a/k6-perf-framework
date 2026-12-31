@@ -13,7 +13,7 @@ export function whereIs(at) {
   if (!at) return '';
   const [id, ...rest] = at.split('/');
   const name = id === 'docs' ? 'Panduan' : id === 'pengguna' ? 'Pengguna' : MODULES.find((m) => m.id === id)?.label || id;
-  return rest.length && id !== 'docs' ? `${name}, ${rest.at(-1)}` : name;
+  return rest.length && id !== 'docs' ? `${name}, ${rest.at(-1).replace('~', 'semua ')}` : name;
 }
 export const initials = (name) => name.split(' ').map((w) => w[0]).filter(Boolean).slice(0, 2).join('').toUpperCase();
 export const Avatar = ({ name, className }) => (

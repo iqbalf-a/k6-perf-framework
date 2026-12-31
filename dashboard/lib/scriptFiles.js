@@ -5,7 +5,7 @@ import net from 'net';
 import path from 'path';
 import { parseTable } from '../shared/csv.js';
 import { moduleError } from '../src/lib/scriptTemplate.js';
-import { csvFiles, parseScript, walk } from '../src/lib/scriptTree.js';
+import { csvFiles, parseScript, readText, walk } from '../src/lib/scriptTree.js';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const RESERVED = /^(_template|con|prn|aux|nul|com\d|lpt\d)$/i; // template framework & nama terlarang di Windows
@@ -86,6 +86,27 @@ export function searchScripts(scriptsDir, { q }, max = 60) {
     }
   }
   return out;
+}
+
+/* Semua transaksi di semua script → { transactions: [{ name, channel, bp, line, requests, once }], skipped }.
+   once: di bagian sekali per VU. skipped: script yang tidak terbaca sebagai langkah. */
+export function listTransactions(scriptsDir) {
+  const transactions = [], skipped = [];
+  for (const { channel, bps } of listScripts(scriptsDir)) {
+    if (channel === '_template') continue;
+    for (const { bp } of bps.filter((b) => b.script)) {
+      const code = lf(read(path.join(scriptsDir, channel, bp, `${bp}.js`)) || ''), { roots, error } = parseScript(code);
+      if (error) { skipped.push(`${channel}/${bp}`); continue; }
+      const collect = (once) => (node) => {
+        if (node.kind !== 'transaction') return;
+        let requests = 0;
+        walk(node.children, (n) => { if (n.kind === 'api') requests++; });
+        transactions.push({ name: readText(node.name.source), channel, bp, line: code.slice(0, node.start).split('\n').length, requests, once });
+      };
+      for (const root of roots) for (const part of root.children) walk([part], collect(part.kind === 'init'));
+    }
+  }
+  return { transactions, skipped };
 }
 
 /* Script yang sleep()-nya memakai pengganti dari framework (jeda bisa dilewati saat diuji).

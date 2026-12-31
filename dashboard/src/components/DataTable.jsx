@@ -17,9 +17,10 @@ function downloadCsv(lines, filename) {
    columns: [{ key, label, format?(v,row), csv?(v,row), className?(v,row) }]
      kolom tanpa `format` = teks (rata kiri); kolom dengan `format` = angka (rata kanan)
    actions: tombol tambahan sebelum kotak cari; children: isi di atas tabel
+   onRow(baris): dipanggil saat baris diklik (kolom pertama jadi tombol)
    searchKey / filterKey: kolom untuk kotak cari / dropdown (opsional) */
-export function DataTable({ title, columns, rows, file, initialSort, searchKey, searchHint, filterKey, filterHint, actions, className }) {
-  const [sort, setSort] = React.useState({ key: initialSort, dir: 'desc' });
+export function DataTable({ title, columns, rows, file, initialSort, searchKey, searchHint, filterKey, filterHint, actions, className, onRow, initialDir = 'desc', empty }) {
+  const [sort, setSort] = React.useState({ key: initialSort, dir: initialDir });
   const [search, setSearch] = React.useState('');
   const [filter, setFilter] = React.useState('');
 
@@ -74,11 +75,11 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
         </thead>
         <tbody>
           {shown.map((r, i) => (
-            <tr key={i} className="hover:bg-surface-2">
-              {columns.map((c) => <td key={c.key} title={c.format ? undefined : r[c.key]} className={cx(!c.format && 'l max-w-[360px] truncate', c.className?.(r[c.key], r))}>{c.format ? c.format(r[c.key], r) : r[c.key]}</td>)}
+            <tr key={i} className={cx('hover:bg-surface-2', onRow && 'cursor-pointer')} onClick={onRow && (() => onRow(r))}>
+              {columns.map((c, n) => <td key={c.key} title={c.format ? undefined : r[c.key]} className={cx(!c.format && 'l max-w-[360px] truncate', c.className?.(r[c.key], r))}>{c.format ? c.format(r[c.key], r) : onRow && n === 0 ? <button type="button" className="border-0 bg-transparent p-0 text-head font-medium">{r[c.key]}</button> : r[c.key]}</td>)}
             </tr>
           ))}
-          {shown.length === 0 && <tr><td colSpan={columns.length} className="l text-muted">Tidak ada baris yang cocok.</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={columns.length} className="l text-muted">{(!rows.length && empty) || 'Tidak ada baris yang cocok.'}</td></tr>}
         </tbody>
       </table>
     </Panel>
