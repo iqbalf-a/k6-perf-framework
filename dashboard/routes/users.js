@@ -19,7 +19,8 @@ const viewerMay = (method, path) => VIEWER.some(([m, re]) => m === (method === '
 
 const tokenOf = (req) => /(?:^|;\s*)k6studio=([\w-]+)/.exec(req.get('cookie') || '')?.[1];
 
-export function createUsersRouter({ users, presence }) {
+/* onDenied(id): orang ini tidak lagi boleh menjalankan test. */
+export function createUsersRouter({ users, presence, onDenied = () => {} }) {
   const router = Router();
   const streams = new Set();   // { res, id }: siaran langsung yang harus putus bila aksesnya dicabut
   const revoke = (id) => { presence.leave(id); for (const s of streams) if (s.id === id) s.res.end(); };
@@ -74,7 +75,7 @@ export function createUsersRouter({ users, presence }) {
   router.post('/api/users/:id', route((req) => {
     const { name, role, active } = req.body || {};
     const user = users.update(req.params.id, { name, role, active });
-    if (!user.active || user.role === 'pemantau') revoke(user.id);
+    if (!user.active || user.role === 'pemantau') { revoke(user.id); onDenied(user.id); }
     return { user };
   }));
   router.post('/api/users/:id/reset', route(async (req) => {
@@ -84,6 +85,6 @@ export function createUsersRouter({ users, presence }) {
     revoke(req.params.id);
     return { password };
   }));
-  router.delete('/api/users/:id', route((req) => { users.remove(req.params.id); revoke(req.params.id); }));
+  router.delete('/api/users/:id', route((req) => { users.remove(req.params.id); revoke(req.params.id); onDenied(req.params.id); }));
   return router;
 }

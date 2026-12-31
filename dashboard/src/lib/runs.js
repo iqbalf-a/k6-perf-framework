@@ -11,12 +11,15 @@ import { uid } from './ui.js';
 // k6: ada di folder bin? (null = belum diketahui) · path: file yang sedang dibuka, untuk baris status
 // rev: berubah tiap ada file atau hasil yang berubah, oleh siapa pun · online: orang yang membuka dashboard
 // jobs: { run, inspect } milik siapa pun → { testid, running, stopping, by, name }
-export const system = createStore({ k6: null, path: '', rev: null, online: [], jobs: {} });
+// queue: test yang menunggu giliran · nextIn: ms sampai yang pertama mulai, di masa jeda antar test
+export const system = createStore({ k6: null, path: '', rev: null, online: [], jobs: {}, queue: [], nextIn: null });
 
 const mine = (by) => !by || by.id === session.get().user?.id;
 /* Penguji hanya menghentikan miliknya; aturan yang sama ditegakkan server. */
 export const mayStop = (by) => { const role = session.get().user?.role; return role === 'admin' || (role === 'penguji' && mine(by)); };
 export const stopAny = () => postJson('/api/run/stop').then(syncRuns, syncRuns);
+/* Masuk antrean, atau langsung mulai bila k6 ternyata sudah bebas. */
+export const enqueue = (body) => postJson('/api/run', { ...body, queue: true }).then(syncRuns);
 /* Kenapa test belum bisa dimulai, mis. "Budi sedang menjalankan scenario_x", atau ''. */
 export const useBlocker = () => useStore(system, ({ jobs }) => {
   const kind = ['run', 'inspect'].find((k) => jobs[k]?.running);
@@ -40,6 +43,7 @@ export const run = createK6Stream('run', NO_RUN, {
   done(d, status) {
     runLog.append(status === 'stopped' ? '\n[dihentikan] test berhenti atas permintaan\n' : `\n[selesai] exit code ${d.code}\n`);
     run.set({ csvPath: d.csvPath });
+    setTimeout(syncRuns);   // k6 bebas: antrean bergerak
   },
   error: (error) => run.set({ error }),
 });
@@ -97,10 +101,10 @@ export function lastTest(folder) {
 const TAB = uid();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const syncRuns = () => getJson(`/api/run/status?tab=${TAB}&at=${window.location.pathname.slice(1)}`).then((all) => {
-  const { user, k6, rev, online, ...jobs } = all, now = system.get();
+  const { user, k6, rev, online, queue, nextIn, ...jobs } = all, now = system.get();
   syncUser(user);
-  if (now.k6 !== k6 || now.rev !== rev || !same(now.online, online) || !same(now.jobs, jobs)) {
-    system.set({ k6, rev, online: same(now.online, online) ? now.online : online, jobs: same(now.jobs, jobs) ? now.jobs : jobs });
+  if (now.k6 !== k6 || now.rev !== rev || !same(now.online, online) || !same(now.jobs, jobs) || !same(now.queue, queue) || now.nextIn !== nextIn) {
+    system.set({ k6, rev, nextIn, queue: same(now.queue, queue) ? now.queue : queue, online: same(now.online, online) ? now.online : online, jobs: same(now.jobs, jobs) ? now.jobs : jobs });
   }
   run.sync(all);
   if (mine(all.inspect?.by)) inspect.sync(all);   // isi request orang lain tidak ikut diunduh

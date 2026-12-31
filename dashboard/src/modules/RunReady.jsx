@@ -75,11 +75,14 @@ function buildChecks({ check, detail, plan, mode }) {
 const MARK = { true: ['check', 'text-good', 'Siap'], false: ['x', 'text-bad', 'Belum siap'], null: ['warn', 'text-warn', 'Perlu dilihat'] };
 
 /* Sebelum mulai: pilih mode, lihat bebannya, dan cek yang akan membuat test gagal. */
-export function RunReady({ tabs, active, go, name, detail, loaded, busy, results, options, setOptions, onStart }) {
+export function RunReady({ tabs, active, go, name, detail, loaded, busy, results, options, setOptions, onStart, onQueue }) {
   const [check, setCheck] = React.useState(null);
   const error = useStore(run, (s) => (s.info ? '' : s.error));
   const starting = useStore(run, (s) => s.status !== 'idle' && !s.info) && busy;
-  const rev = useStore(system, (s) => s.rev), blocker = useBlocker();
+  const rev = useStore(system, (s) => s.rev), blocker = useBlocker(), waiting = useStore(system, (s) => s.queue.filter((j) => !j.error).length);
+  const [queued, setQueued] = React.useState(null);   // { tone, text }
+  const toQueue = () => onQueue().then(() => setQueued({ tone: 'good', text: `${name} masuk antrean dan mulai sendiri saat gilirannya. Posisinya ada di Antrean, di kiri.` }), (e) => setQueued({ tone: 'bad', text: e.message }));
+  React.useEffect(() => { setQueued(null); }, [name]);
   const set = (key, value) => setOptions((o) => ({ ...o, [key]: value }));
   const { mode } = options, testhit = mode === 'testhit', spike = mode === 'spike';
 
@@ -106,10 +109,12 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
       <>
         {blocker && !starting && <span className="max-w-[320px] truncate text-muted" title={blocker}>{blocker}</span>}
         <button type="button" className={BTN_OUTLINE} onClick={() => go(`scenario/${name}`)}><Icon name="load" />Ubah scenario</button>
-        <button type="button" className={BTN} onClick={onStart} disabled={busy || Boolean(blocker) || check?.k6 === false} title={blocker && !starting ? `${blocker}. Tunggu sampai selesai.` : undefined}><Icon name="play" size={14} />{starting ? 'Memulai…' : `Jalankan ${mode}`}</button>
+        {!starting && (blocker || waiting > 0)
+          ? <button type="button" className={BTN} onClick={toQueue} disabled={check?.k6 === false} title="Mulai sendiri setelah test yang lebih dulu selesai"><Icon name="clock" size={14} />Antrekan {mode}</button>
+          : <button type="button" className={BTN} onClick={onStart} disabled={busy || check?.k6 === false}><Icon name="play" size={14} />{starting ? 'Memulai…' : `Jalankan ${mode}`}</button>}
       </>
     )}>
-      <Messages>{error && <Notice>{error}</Notice>}</Messages>
+      <Messages>{error && <Notice>{error}</Notice>}{queued && <Notice tone={queued.tone} onClose={() => setQueued(null)}>{queued.text}</Notice>}</Messages>
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(300px,30%)] gap-px min-h-0">
         <div className="grid grid-rows-[auto_minmax(190px,1fr)_auto] gap-px min-h-0 overflow-auto scroll-thin">
           <Panel title="Mode test">

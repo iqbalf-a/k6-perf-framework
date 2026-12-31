@@ -16,9 +16,13 @@ const BAR = 'flex items-center h-9 border-0 rounded bg-transparent text-bar-text
 /* Test yang sedang berjalan milik siapa pun, terlihat dari modul mana pun. */
 function RunCapsule({ go, me }) {
   const { status, info, progress } = useStore(run);
-  const { inspect: test } = useStore(system, (s) => s.jobs);
+  const { jobs: { inspect: test }, queue } = useStore(system);
+  const waiting = queue.filter((j) => !j.error);
   const busy = isBusy({ status }), testing = Boolean(test?.running);
   const elapsed = useElapsed(info, busy);
+  if (!busy && !testing && waiting.length > 0) {
+    return <Link to={`run/${waiting[0].scenario}`} go={go} className={cx(BAR, 'gap-[9px] px-2.5 no-underline')}><span className="w-2 h-2 rounded-full border-2 border-live box-border" /><span className="max-w-[180px] truncate">{waiting[0].scenario}</span>mulai sebentar lagi</Link>;
+  }
   if (!busy && !testing) {
     return <span className="flex items-center gap-[9px] h-9 px-2.5 text-bar-dim"><span className="w-2 h-2 rounded-full border-2 border-bar-dim box-border" />Tidak ada test berjalan</span>;
   }
@@ -31,8 +35,9 @@ function RunCapsule({ go, me }) {
       <Link to={busy ? `run/${info?.scenario || ''}` : `script/${test.name}`} go={go} className="relative flex items-center gap-[9px] h-full px-3 text-bar-text no-underline hover:bg-bar-hover -outline-offset-2">
         <span className="w-2 h-2 rounded-full bg-live" />
         <span className="max-w-[180px] truncate">{busy ? info?.scenario || 'Memulai…' : `Uji ${test.name.split('/')[1]}`}</span>
-        {owner && <span className="max-w-[110px] truncate text-bar-dim">{owner}</span>}
+        {owner && <span className="max-w-[84px] truncate text-bar-dim">{owner}</span>}
         {busy && info && <span className="tabular-nums text-bar-dim">{fmtClock(elapsed)}{total ? ` / ${fmtClock(total)}` : ''}</span>}
+        {waiting.length > 0 && <span className="text-[12.5px] text-bar-dim tabular-nums" title={`${waiting.length} test menunggu di antrean`}>+{waiting.length}</span>}
         {share !== null && <span className="absolute left-0 bottom-0 h-[3px] bg-live" style={{ width: `${share}%` }} />}
       </Link>
       {(busy ? Boolean(info) : true) && mayStop(by) && <button type="button" onClick={busy ? run.stop : stopAny} disabled={stopping} className="flex items-center gap-1.5 h-full px-3 border-0 bg-stop text-white font-semibold hover:brightness-110 disabled:opacity-70 -outline-offset-2">

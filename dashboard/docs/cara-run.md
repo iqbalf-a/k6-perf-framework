@@ -11,6 +11,16 @@ Buka modul **Run**, pilih scenario, lalu:
 
 Perintah CMD yang setara tampil di bagian bawah layar. Isinya dijelaskan di bawah ini.
 
+### Antrean
+
+Server menjalankan satu test pada satu waktu. Bila ada test yang sedang berjalan, tombolnya berubah menjadi **Antrekan**. Test yang diantrekan mulai sendiri 10 detik setelah test sebelumnya selesai atau dihentikan, dengan mode dan pilihan yang kamu tentukan saat mengantre.
+
+- Daftar **Antrean** di kiri modul Run menampilkan urutan, pemilik, dan perkiraan jam mulainya. Perkiraan hanya ada bila lama semua test di depannya diketahui (testhit tidak).
+- Klik **x** untuk membatalkan. Bila login aktif, hanya pemiliknya atau admin yang bisa.
+- Isi scenario dan script dibaca saat test mulai, jadi perubahan yang disimpan selama menunggu ikut terpakai.
+- Test yang tidak bisa dimulai, misalnya karena scenario-nya sudah dihapus, dilewati. Alasannya tetap tampil di daftar.
+- Antrean paling banyak 20 test, dan hilang bila dashboard dimulai ulang.
+
 ## Lewat Terminal
 
 Semua perintah dijalankan dari **CMD** (Command Prompt) di folder repo.

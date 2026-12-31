@@ -1,11 +1,12 @@
 import React from 'react';
 import { isBusy } from '../lib/k6Stream.js';
-import { run } from '../lib/runs.js';
+import { enqueue, run } from '../lib/runs.js';
 import { isViewer, useMe } from '../lib/session.js';
 import { useStore } from '../lib/store.js';
 import { BTN } from '../lib/ui.js';
 import { useResults, useScenarios, useTabs } from '../lib/useTabs.js';
 import { ResultItems, ScenarioItems, useRunning } from '../components/Lists.jsx';
+import { Queue } from '../components/Queue.jsx';
 import { Empty, Link, Main, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { newScenario } from './ScenarioModule.jsx';
@@ -31,7 +32,8 @@ export function RunModule({ active, path, go }) {
   // Run dimulai atau selesai: daftar hasil berubah.
   React.useEffect(() => { if (active) results.reload(); }, [status, info?.testid]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => { setSetAside(null); run.start('/api/run', { ...options, scenario: current.path, iterations: options.mode === 'testhit' ? options.iterations : undefined, vus: options.mode === 'spike' ? options.vus : undefined }); };
+  const request = () => ({ ...options, scenario: current.path, iterations: options.mode === 'testhit' ? options.iterations : undefined, vus: options.mode === 'spike' ? options.vus : undefined });
+  const start = () => { setSetAside(null); run.start('/api/run', request()); };
   const newOne = () => { newScenario.set({ at: Date.now() }); go('scenario'); };
   const shown = (list || []).filter((s) => s.name.toLowerCase().includes(filter.trim().toLowerCase()));
 
@@ -44,6 +46,7 @@ export function RunModule({ active, path, go }) {
           {error && <Notice className="mx-2">{error}</Notice>}
           <ScenarioItems list={shown} module="run" current={current?.path} go={go} />
         </div>
+        <Queue go={go} />
         <div className="mt-2.5"><SideGroup title="Run terakhir" /></div>
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {results.list?.length === 0 && <p className="m-0 px-3 text-muted">Belum ada hasil. Simpan hasil ke CSV saat menjalankan test.</p>}
@@ -60,7 +63,7 @@ export function RunModule({ active, path, go }) {
             </Empty>
           </Main>
         ) : <RunReady tabs={items} active={active} go={go} name={current.path} detail={list?.find((s) => s.name === current.path)} loaded={Boolean(list)} busy={busy}
-          results={results.list || []} options={options} setOptions={setOptions} onStart={start} onReload={reload} />)}
+          results={results.list || []} options={options} setOptions={setOptions} onStart={start} onQueue={() => enqueue(request())} onReload={reload} />)}
       {!current && list?.length === 0 && (
         <Empty title="Belum ada scenario" actions={!viewer && <button type="button" className={BTN} onClick={newOne}><Icon name="plus" />Scenario baru</button>}>
           Test dijalankan dari sebuah scenario: daftar script, jumlah VU, dan lamanya.

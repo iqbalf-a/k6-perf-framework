@@ -40,9 +40,8 @@ app.use((req, res, next) => (req.path === '/api/scripts/data' ? next() : json(re
 // Di luar dashboard/, supaya Vite (mode dev) tidak ikut menyajikannya.
 const users = createUsers(path.join(ROOT, '.studio', 'users.json'));
 const presence = createPresence();
-app.use(createUsersRouter({ users, presence }));
-
 const runner = createRunnerRouter(ROOT, { presence });
+app.use(createUsersRouter({ users, presence, onDenied: runner.dropQueue }));
 
 // Satu aplikasi React disajikan LANGSUNG di root "/" (tanpa redirect, tanpa /app).
 // Route API didaftarkan lebih dulu; static build + fallback SPA ditambahkan

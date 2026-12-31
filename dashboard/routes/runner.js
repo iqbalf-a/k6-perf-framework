@@ -9,6 +9,7 @@ import http from 'http';
 import https from 'https';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
+import { createQueue } from '../lib/queue.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
 import { isLocalRequest, listScripts, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript } from '../lib/scriptFiles.js';
@@ -78,6 +79,7 @@ export function createRunnerRouter(root, { presence }) {
   let rev = Date.now(); // naik tiap ada file atau hasil yang berubah: halaman orang lain ikut memuat ulang
   const isResult = (file) => path.resolve(path.dirname(file)) === path.resolve(RESULTS_DIR);
   const byOf = ({ id, name }) => (id ? { id, name } : null);
+  const mayTouch = (user, owner) => user.role === 'admin' || !owner || owner.id === user.id;
 
   // Alasan run tidak bisa dimulai sekarang ([status, pesan]), atau null.
   const notReady = () => {
@@ -225,62 +227,86 @@ export function createRunnerRouter(root, { presence }) {
   router.get('/api/results', (req, res) => res.json({ results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })) }));
 
   // ── Jalankan scenario. Log & statistiknya diikuti lewat /api/run/live ─────────
-  router.post('/api/run', async (req, res) => {
-    const q        = req.body || {};
-    const on       = (k) => q[k] === true;
-    const scenario = cleanScenarioName(q.scenario);
-    const mode     = MODES.includes(String(q.mode)) ? String(q.mode) : 'testhit';
+  function toJob(q, user) {
+    const mode = MODES.includes(String(q.mode)) ? String(q.mode) : 'testhit';
+    const flags = Object.fromEntries(['csv', 'webdash', 'debug', 'prometheus'].map((k) => [k, q[k] === true]));
     // VUS opsional: bila tidak dikirim, scenario yang menentukan.
-    const vus        = toInt(q.vus);
-    const iterations = Math.max(1, toInt(q.iterations, 1));
-
+    return { scenario: cleanScenarioName(q.scenario), mode, vus: toInt(q.vus), iterations: Math.max(1, toInt(q.iterations, 1)), tags: String(q.tags || '').slice(0, 500), flags, by: byOf(user) };
+  }
+  const readPlan = ({ scenario, mode, vus, iterations }) => {
     const scenPath = path.join(SCEN_DIR, `${scenario}.js`);
     if (!scenario || !scenPath.startsWith(SCEN_DIR + path.sep) || !fs.existsSync(scenPath)) {
-      return res.status(404).json({ error: `Scenario "${scenario}" tidak ditemukan.` });
+      throw Object.assign(new Error(`Scenario "${scenario}" tidak ditemukan.`), { status: 404 });
     }
+    const detail = readScenario(scenario);
+    return { scenPath, detail, plan: loadPlan(detail, mode, { vus, iterations }) };
+  };
+
+  // Melempar Error bila tidak bisa dimulai. → testid
+  function launch(job) {
+    const { scenario, mode, vus, iterations, tags, flags, by } = job;
+    const { scenPath, detail, plan } = readPlan(job);
     const problem = notReady();
-    if (problem) return res.status(problem[0]).json({ error: problem[1] });
+    if (problem) throw Object.assign(new Error(problem[1]), { status: problem[0] });
 
     const testid = `${scenario}_${mode}_${stampWib()}`;
     const args = [
       'run',
       '-e', `MODE=${mode}`, ...(vus > 0 ? ['-e', `VUS=${vus}`] : []), '-e', `ITERATIONS=${iterations}`,
       '--tag', `testid=${testid}`,
-      ...parseTags(q.tags),
+      ...parseTags(tags),
     ];
     let csv = null;
-    if (on('csv')) {
+    if (flags.csv) {
       fs.mkdirSync(RESULTS_DIR, { recursive: true });
       csv = `${testid}.csv`;
       args.push('--out', `csv=${path.join(RESULTS_DIR, csv)}`);
     }
-    if (on('webdash')) args.push('--out', 'web-dashboard');
-    if (on('debug'))   args.push('--http-debug=full');
+    if (flags.webdash) args.push('--out', 'web-dashboard');
+    if (flags.debug)   args.push('--http-debug=full');
 
     // Default Prometheus dari prometheus.env; env server yang sudah di-set menang.
     const env = {};
-    if (on('prometheus')) {
+    if (flags.prometheus) {
       args.push('--out', 'experimental-prometheus-rw');
       for (const [k, v] of Object.entries(loadPrometheusEnv(root))) if (!process.env[k]) env[k] = v;
     }
     args.push(scenPath);
 
-    const detail = readScenario(scenario);
     const names = [...new Set(checkBps(SCRIPTS_DIR, detail.bps).flatMap((b) => b.transactions))]
       .filter((n) => n && !/[{},"\\]/.test(n)).slice(0, 100); // tanda ini tidak bisa dipakai di threshold k6
     const previous = previousRun(RESULTS_DIR, scenario, mode);
-    const by = byOf(req.user);
+    const csvPath = csv && path.join(RESULTS_DIR, csv);
     writing = csv;
     rev++;
-    await runner.start({
+    runner.start({
       kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`, transactions: names,
-      info: { scenario, mode, by, debug: on('debug'), webdash: on('webdash'), csvPath: csv && path.join(RESULTS_DIR, csv), plan: loadPlan(detail, mode, { vus, iterations }), previous },
-      doneInfo: { csv, csvPath: csv && path.join(RESULTS_DIR, csv) },
-      onExit: () => { writing = null; rev++; },
+      info: { scenario, mode, by, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous },
+      doneInfo: { csv, csvPath },
+      onExit: () => { writing = null; rev++; queue.finished('run'); },
       onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by })); },
     });
-    res.json({ testid });
-  });
+    return testid;
+  }
+  const queue = createQueue({ start: launch, busy: () => runner.busy });
+  const answer = (res, fn) => { try { res.json(fn()); } catch (err) { res.status(err.status || 500).json({ error: err.message }); } };
+
+  // queue: true → bila k6 sedang dipakai, masuk antrean ({ queued }) alih-alih ditolak.
+  router.post('/api/run', (req, res) => answer(res, () => {
+    const job = toJob(req.body || {}, req.user);
+    if (!runner.busy && !queue.pending) return { testid: launch(job) };
+    if (req.body?.queue !== true) throw Object.assign(new Error(notReady()?.[1] || 'Masih ada test di antrean. Masukkan test ini ke antrean.'), { status: 409 });
+    const { plan } = readPlan(job);
+    return { queued: queue.add({ ...job, minutes: plan.minutes || null }) };
+  }));
+  // Seperti Stop: miliknya sendiri, atau admin.
+  router.delete('/api/run/queue/:id', (req, res) => answer(res, () => {
+    const job = queue.find(req.params.id);
+    if (!job) throw Object.assign(new Error('Test ini sudah tidak ada di antrean.'), { status: 404 });
+    if (!mayTouch(req.user, job.by)) throw Object.assign(new Error(`Hanya ${job.by.name} atau admin yang bisa membatalkannya.`), { status: 403 });
+    queue.remove((j) => j === job);
+    return { ok: true };
+  }));
 
   // ── Uji 1 iterasi — jalankan 1 BP (1 VU, 1 iterasi).
   //    Framework emit baris @@REQRES (lihat framework/http/inspect.js) yang
@@ -309,7 +335,7 @@ export function createRunnerRouter(root, { presence }) {
       // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
       // baris; parsing di client deterministik.
       args: ['run', '-e', 'MODE=testhit', '-e', 'ITERATIONS=1', '-e', 'INSPECT=1', '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
-      onExit: () => { try { fs.unlinkSync(tmpPath); } catch {} },
+      onExit: () => { try { fs.unlinkSync(tmpPath); } catch {} queue.finished('inspect'); },
     });
     res.json({ testid });
   });
@@ -321,7 +347,7 @@ export function createRunnerRouter(root, { presence }) {
   router.get('/api/run/status', (req, res) => {
     if (!req.user.open) presence.seen(req.query.tab, req.user, req.query.at);
     const { inspect, ...run } = runner.status();
-    res.json({ ...run, ...(!isViewer(req) && inspect && { inspect }), k6: hasK6(K6_BIN), rev, ...(req.user.open ? { online: [] } : { user: req.user, online: presence.list() }) });
+    res.json({ ...run, ...(!isViewer(req) && inspect && { inspect }), k6: hasK6(K6_BIN), rev, queue: queue.list(), nextIn: queue.nextIn(), ...(req.user.open ? { online: [] } : { user: req.user, online: presence.list() }) });
   });
   router.get('/api/run/live', (req, res) => {
     const inspect = req.query.kind === 'inspect';
@@ -334,7 +360,7 @@ export function createRunnerRouter(root, { presence }) {
   // Penguji hanya menghentikan miliknya; admin bisa semua.
   router.post('/api/run/stop', (req, res) => {
     const owner = runner.info?.by;
-    if (req.user.role !== 'admin' && owner && owner.id !== req.user.id) return res.status(403).json({ error: `Test ini dijalankan ${owner.name}. Hanya pemiliknya atau admin yang bisa menghentikannya.` });
+    if (!mayTouch(req.user, owner)) return res.status(403).json({ error: `Test ini dijalankan ${owner.name}. Hanya pemiliknya atau admin yang bisa menghentikannya.` });
     const testid = runner.stop();
     res.json(testid ? { stopped: true, testid } : { stopped: false });
   });
@@ -345,5 +371,6 @@ export function createRunnerRouter(root, { presence }) {
     try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data)); } catch { /* hanya pelengkap daftar hasil */ }
   };
   router.isResult = isResult;
+  router.dropQueue = (userId) => queue.remove((j) => j.by?.id === userId);   // orangnya tidak lagi boleh menjalankan test
   return router;
 }

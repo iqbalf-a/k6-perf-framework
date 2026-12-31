@@ -67,9 +67,10 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test + ringkasannya
-- `POST /api/run` — Jalankan scenario
+- `POST /api/run` — Jalankan scenario. `queue: true` = masuk antrean bila k6 sedang dipakai (`lib/queue.js`, hanya di memori)
+- `DELETE /api/run/queue/:id` — Batalkan dari antrean (pemiliknya atau admin)
 - `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
-- `GET /api/run/status` — Run terakhir, pemiliknya, siapa yang online, dan `rev` (naik tiap ada file yang disimpan). Ditanya tiap tab tiap 4 detik
+- `GET /api/run/status` — Run terakhir, pemiliknya, antrean, siapa yang online, dan `rev` (naik tiap ada file yang disimpan). Ditanya tiap tab tiap 4 detik
 - `POST /api/run/stop` — Stop proses k6 (pemilik run atau admin)
 - `POST /api/inspect` — Jalankan 1 iterasi, request/response-nya lewat `/api/run/live?kind=inspect`
 - `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test

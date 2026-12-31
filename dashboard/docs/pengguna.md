@@ -23,7 +23,7 @@ Klik foto inisialmu di kanan atas, lalu **Atur pengguna** dan **Tambah pengguna*
 | Melihat test yang berjalan dan hasilnya | Ya | Ya | Ya |
 | Membuat script, data CSV, dan scenario | Ya | Ya | Tidak |
 | Menjalankan test dan uji 1 iterasi | Ya | Ya | Tidak |
-| Menghentikan test | Milik siapa pun | Miliknya sendiri | Tidak |
+| Menghentikan test, membatalkan antrean | Milik siapa pun | Miliknya sendiri | Tidak |
 | Mengatur pengguna | Ya | Tidak | Tidak |
 
 Log dari test yang dijalankan dengan **Debug request** tidak ditampilkan ke Pemantau, karena bisa berisi password dan token.
@@ -35,7 +35,7 @@ Script dijalankan k6 di komputer dashboard dan bisa membaca file di sana. Beri p
 ## Bekerja bersamaan
 
 - **Test yang berjalan** tampil di baris atas semua orang, lengkap dengan nama yang menjalankan. Klik untuk mengikuti angkanya.
-- **Satu test pada satu waktu.** Bila ada yang sedang berjalan, tombol Jalankan menunggu dan menyebut siapa yang memakainya. Dua test bersamaan di satu komputer akan saling mengganggu angkanya.
+- **Satu test pada satu waktu.** Dua test bersamaan di satu komputer akan saling mengganggu angkanya. Bila ada yang sedang berjalan, testmu masuk [antrean](./cara-run) dan mulai sendiri saat gilirannya.
 - **Orang yang online** dan layar yang sedang dibuka terlihat di menu akun.
 - **Membuka file yang sama.** Baris bawah menampilkan siapa yang juga membukanya. Perubahan yang sudah disimpan orang lain langsung muncul; bila kamu sendiri sedang mengedit, ada konfirmasi sebelum versi orang itu ditimpa.
 - **Hasil test** mencatat siapa yang menjalankannya.
