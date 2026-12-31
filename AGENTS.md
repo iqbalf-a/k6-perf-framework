@@ -44,6 +44,7 @@ npm test                                          # Unit test (node --test)
   - `src/lib/runs.js` — status run & uji script yang sedang berjalan, dipakai semua modul
   - `src/lib/useFileDoc.js` — buka, ubah, urungkan, dan simpan satu file `workspace/`
   - `src/lib/compare.js` — aturan penilaian saat membandingkan dua hasil
+  - `src/lib/report.js` — laporan HTML satu file dari modul Analisa (grafik SVG, tanpa file luar)
   - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script; langkah nonaktif = komentar bertanda `//~` / `//|`
   - `src/lib/testResults.js` — hasil uji ↔ langkah script, per iterasi, dan nilai variabelnya
   - `src/lib/jump.js` — buka file tepat di satu baris; `src/lib/pretty.js` — XML dirapikan & HTML sebagai halaman

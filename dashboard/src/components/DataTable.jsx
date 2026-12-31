@@ -1,17 +1,12 @@
 import React from 'react';
-import { BTN_GHOST, INPUT, SELECT, cx } from '../lib/ui.js';
+import { BTN_GHOST, INPUT, SELECT, cx, download } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 import { Panel } from './common.jsx';
 
 const quote = (v) => (typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : v ?? '');
 
-function downloadCsv(lines, filename) {
-  // BOM supaya Excel membaca UTF-8 dengan benar.
-  const url = URL.createObjectURL(new Blob(['\uFEFF', lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }));
-  const a = Object.assign(document.createElement('a'), { href: url, download: filename });
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
+// BOM supaya Excel membaca UTF-8 dengan benar.
+const downloadCsv = (lines, filename) => download(['\uFEFF', lines.join('\r\n')], 'text/csv', filename);
 
 /* Tabel dengan sort, pencarian, dan ekspor CSV.
    columns: [{ key, label, format?(v,row), csv?(v,row), className?(v,row) }]

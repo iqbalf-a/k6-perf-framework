@@ -51,6 +51,7 @@ Semua CSV di `results/` tampil di kiri. Untuk file lain, klik **+**:
 | Checks | Lolos dan gagal tiap check |
 
 - **Seluruh durasi** — batasi ke rentang waktu tertentu, dihitung dari awal test (`90`, `1:30`, atau `0:01:30`). Semua angka, termasuk percentile, dihitung ulang dari data mentah. Berguna untuk membuang ramp-up. Jarak antar titik grafik juga diatur di sini.
+- **Laporan** — unduh satu file HTML berisi angka, grafik, dan tabel yang sedang dilihat, termasuk rentang waktu dan hasil acuannya. Bisa dibuka tanpa dashboard, dikirim, atau dicetak ke PDF dari browser.
 - **Export CSV** — tersedia di tiap tabel.
 
 ::: tip

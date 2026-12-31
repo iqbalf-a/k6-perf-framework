@@ -10,6 +10,7 @@ import { FRAMEWORK, importUsed, VALUES } from '../dashboard/src/lib/functions.js
 import { isHtml, isXml, pageOf, prettyXml } from '../dashboard/src/lib/pretty.js';
 import { parseScript } from '../dashboard/src/lib/scriptTree.js';
 import { uniqueNumber } from '../framework/utils/random.js';
+import { niceScale, reportHtml } from '../dashboard/src/lib/report.js';
 import { summarize } from '../dashboard/src/lib/testResults.js';
 
 test('XML dirapikan dan posisinya kembali ke teks asli', () => {
@@ -118,4 +119,19 @@ test('semua transaksi dari seluruh script', (t) => {
         ],
         skipped: ['CH/B'],
     });
+});
+
+test('laporan HTML berdiri sendiri dan nilainya aman', () => {
+    const html = reportHtml({
+        title: 'uji </title><script>x', lines: ['a & b'], kpis: [{ label: 'p95', value: '10 ms', sub: '' }],
+        charts: [{ title: 'RT', times: [1000, 2000, 3000], origin: 1000, series: [{ label: '</script>', data: [1, null, 3], color: 'var(--s1)' }, { label: 'b', data: [null, 5, null], color: 'red' }] }],
+        tables: [{ title: 'T', columns: [{ key: 'n', label: 'Nama' }, { key: 'v', label: 'Nilai', format: (v) => `${v}!`, className: () => 'text-bad' }], rows: [{ n: '<b>', v: 2 }] }, { title: 'Kosong', columns: [], rows: [] }],
+    });
+    assert.equal(html.match(/<script/g).length, 2);                    // data grafik + penampil nilai
+    assert.ok(!/(src|href)=/.test(html), 'tidak memuat apa pun dari luar');
+    assert.match(html, /<td class="l">&lt;b&gt;<\/td><td class=" bad">2!<\/td>/);
+    assert.ok(!html.includes('Kosong'));
+    assert.match(html, /<path d="M58 [\d.]+L628 [\d.]+"/);
+    assert.match(html, /<circle cx="343"/);
+    assert.deepEqual([niceScale(0), niceScale(7), niceScale(1240)], [{ top: 1, step: 1 }, { top: 8, step: 2 }, { top: 1500, step: 500 }]);
 });

@@ -3,8 +3,9 @@ import { autoGranularity, buildChartView } from '../lib/chartData.js';
 import { alignViews, caveats, change, compareRows, MIN_DIFF_MS, MIN_SAMPLE, rankOf, secondsOf, STATUS, summaryRows, toneOf } from '../lib/compare.js';
 import { fmt2, fmtDay, fmtDuration, fmtMs, fmtN, fmtOffset, fmtPct, parseOffset } from '../lib/format.js';
 import { analyzeRange, lengthOf, openPath } from '../lib/results.js';
+import { reportHtml } from '../lib/report.js';
 import { system } from '../lib/runs.js';
-import { BTN_ICON, BTN_OUTLINE, cx, SELECT, seriesColor } from '../lib/ui.js';
+import { BTN_ICON, BTN_OUTLINE, cx, download, SELECT, seriesColor } from '../lib/ui.js';
 import { ChartPanel } from '../components/Chart.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -115,6 +116,28 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
   const chart = (title, key, props) => <ChartPanel key={key} title={title} times={charts.times} origin={charts.origin} clock={!a} series={charts[key]} {...props} />;
   const compared = React.useMemo(() => (a ? { tx: compareRows(a.txTable, b.txTable, ['transaction'], metric, limit), api: compareRows(a.apiTable, b.apiTable, ['transaction', 'api'], metric, limit) } : null), [a, b, metric, limit]);
 
+  // Satu file HTML dengan angka yang sedang tampil: rentang waktu dan acuannya ikut.
+  const saveReport = () => {
+    const by = (rows, key) => [...rows].sort((x, y) => (y[key] ?? 0) - (x[key] ?? 0)), sc = b.statCards;
+    const plot = (title, key, props) => ({ title, times: charts.times, origin: charts.origin, series: charts[key], ...props }), rt = { digits: 0, unit: ' ms' };
+    const html = reportHtml({
+      title: sc.testid || name,
+      lines: [
+        [item?.scenario && `Scenario ${item.scenario}`, item?.mode, item?.summary?.by && `dijalankan ${item.summary.by.name}`].filter(Boolean).join(', '),
+        `Mulai ${new Date(origin).toLocaleString('id-ID', { dateStyle: 'long', timeStyle: 'short' })}, durasi ${fmtDuration(lengthOf(base))}${range.start != null || range.end != null ? `. Yang dihitung: ${fmtOffset(range.start ?? 0)} sampai ${range.end == null ? 'selesai' : fmtOffset(range.end)}` : ''}`,
+        a && `Dibandingkan dengan hasil ${ref.label}. Perubahan di bawah ${limit}% dianggap setara.`,
+      ].filter(Boolean),
+      notes: [...(item?.running ? ['Test masih berjalan saat laporan ini dibuat, jadi angkanya belum final.'] : []), ...(a ? caveats(a, b) : [])],
+      kpis: kpis(a, b, limit),
+      charts: [plot('Response time transaksi, rata-rata', 'trxRt', rt), plot('Response time API, rata-rata', 'apiRt', rt), ...(a ? [plot('Transaksi per detik', 'tps'), plot('Request sukses per detik', 'rps')] : [plot('Throughput per detik', 'rate'), plot('Transaksi per detik, tiap transaksi', 'tps')]), plot('Request gagal per detik', 'errors'), plot('VU aktif', 'vus', { digits: 0 })],
+      tables: [
+        ...(a ? [{ title: 'Transaksi dibanding acuan', columns: compareColumns('tx', metric), rows: by(compared.tx.map(withText), 'rank') }] : []),
+        { title: 'Transaksi', columns: COLS.tx, rows: by(b.txTable, 'p95') }, { title: 'API', columns: COLS.api, rows: by(b.apiTable, 'p95') }, { title: 'Checks', columns: COLS.checks, rows: by(b.checksTable, 'fail') },
+      ],
+    });
+    download([html], 'text/html', `${name}-laporan.html`);
+  };
+
   const others = list.filter((r) => r.name !== item?.name && !r.running);
   const filtered = range.start != null || range.end != null;
   const actions = (
@@ -127,6 +150,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
         </select>
       </label>
       <button type="button" className={cx(BTN_OUTLINE, filtered && '!border-accent')} onClick={() => setPicking(true)} disabled={!base || Boolean(loading)}><Icon name="clock" />{filtered ? `${fmtOffset(range.start ?? 0)} sampai ${range.end == null ? 'selesai' : fmtOffset(range.end)}` : 'Seluruh durasi'}<Icon name="down" size={14} /></button>
+      <button type="button" className={BTN_OUTLINE} title="Unduh laporan HTML satu file, dengan rentang waktu dan acuan yang sedang dipilih" onClick={saveReport} disabled={!b || Boolean(loading)}><Icon name="downArrow" />Laporan</button>
       {item && <button type="button" className={BTN_ICON} aria-label="Baca ulang CSV" title="Baca ulang CSV" onClick={load} disabled={Boolean(loading)}><Icon name="reload" /></button>}
     </>
   );
@@ -230,14 +254,12 @@ function kpis(a, b, limit) {
 
 const TONE = { slower: 'text-bad font-semibold', error: 'text-bad font-semibold', faster: 'text-good font-semibold', few: 'text-warn' };
 
-/* Tabel perbandingan beserta aturan penilaiannya. */
-function Compared({ table, pickTable, compared, metric, setMetric, limit, setLimit, label }) {
-  const rows = React.useMemo(() => compared[table].map((r) => ({ ...r, statusText: STATUS[r.status], rank: rankOf(r) })), [compared, table]);
-  const n = (s) => compared.tx.filter((r) => r.status === s).length;
+const withText = (r) => ({ ...r, statusText: STATUS[r.status], rank: rankOf(r) });
+function compareColumns(table, metric) {
   const pct = (key, text2, cls) => ({ key, label: text2, format: (v) => (v == null ? '-' : fmtPct(v)), csv: (v) => (v == null ? '' : fmt2(v)), className: cls });
   const first = table === 'tx' ? [text('transaction', 'Transaksi', NAME)] : [text('api', 'API', NAME), text('transaction', 'Transaksi', 'text-muted')];
-  const name = metric === 'avg' ? 'Rata-rata' : metric;
-  const columns = [
+  const name = metricName(metric);
+  return [
     ...first,
     { key: 'statusText', label: 'Hasil', className: (v, r) => TONE[r.status] || 'text-muted' },
     { ...ms('a', `${name} acuan`), className: () => 'text-muted' }, ms('b', name),
@@ -246,6 +268,14 @@ function Compared({ table, pickTable, compared, metric, setMetric, limit, setLim
     pct('errA', 'Gagal acuan', () => 'text-muted'), pct('errB', 'Gagal', (v, r) => (r.status === 'error' ? TONE.error : '')),
     count('sampleA', 'Jumlah acuan', () => 'text-muted'), count('sampleB', 'Jumlah'),
   ];
+}
+const metricName = (metric) => (metric === 'avg' ? 'Rata-rata' : metric);
+
+/* Tabel perbandingan beserta aturan penilaiannya. */
+function Compared({ table, pickTable, compared, metric, setMetric, limit, setLimit, label }) {
+  const rows = React.useMemo(() => compared[table].map(withText), [compared, table]);
+  const n = (s) => compared.tx.filter((r) => r.status === s).length;
+  const name = metricName(metric), columns = compareColumns(table, metric);
   return (
     <DataTable key={table} title={table === 'tx' ? 'Transaksi' : 'API'} columns={columns} rows={rows} file={`perbandingan-${table === 'tx' ? 'transaksi' : 'api'}.csv`} initialSort="rank"
       searchKey={table === 'tx' ? 'transaction' : 'api'} searchHint="Cari" filterKey="statusText" filterHint="Semua hasil"
