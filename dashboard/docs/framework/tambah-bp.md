@@ -7,7 +7,7 @@ Salin template ke folder project:
 ```
 workspace/scripts/NamaProject/BPxxx_NamaBP/
 ├── BPxxx_NamaBP.js    ← salin dari workspace/scripts/_template/BPxxx_NamaBP/
-└── BPxxx_data.csv
+└── BPxxx_data.csv     ← opsional, hapus bila BP tidak butuh data CSV
 ```
 
 ## 2. Isi Script BP
@@ -15,14 +15,12 @@ workspace/scripts/NamaProject/BPxxx_NamaBP/
 ```js
 import { sleep } from 'k6';
 import {
-    runScript, loadCSV, transaction, api,
+    runScript, transaction, api,
 } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
 
-const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));
-
 export function BPxxx_NamaBP() {
-    runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
+    runScript({ name: 'BPxxx', parameter, fn: (data, session) => {
         let tx = '';
 
         tx = 'BPxxx_01_NamaTransaksi';
@@ -31,7 +29,7 @@ export function BPxxx_NamaBP() {
                 name       : '01_01_nama-endpoint',
                 url        : `${parameter.BASE_URL}/path/to/endpoint`,
                 method     : 'POST',
-                body       : JSON.stringify({ key: data.someField }),
+                body       : JSON.stringify({ key: 'value' }),
                 transaction: tx,
             });
         });
@@ -39,6 +37,29 @@ export function BPxxx_NamaBP() {
     }});
 }
 ```
+
+### Butuh data berbeda per VU?
+
+Tambahkan `loadCSV` dan `dataset`, lalu baca kolomnya lewat `data`:
+
+```js
+import { runScript, loadCSV, transaction, api } from '../../../../framework/index.js';
+
+const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));
+
+export function BPxxx_NamaBP() {
+    runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
+        // data.userName, data.password, ... = kolom di header CSV
+    }});
+}
+```
+
+| Kondisi | Perilaku |
+|---------|----------|
+| `dataset` tidak ditulis | BP jalan tanpa CSV. Jumlah VU tidak dibatasi jumlah baris |
+| `dataset` tidak ditulis, tapi script membaca `data.xxx` | Test dihentikan dengan pesan yang menyebut kolomnya |
+| File CSV kosong / hanya header | Test tidak dimulai |
+| Baris CSV kurang dari VU (`loadtest`/`stress`) | Test dihentikan |
 
 ## 3. Daftarkan di Scenario
 
@@ -63,5 +84,5 @@ VU 6–8  → BP002  (user index 0–2 → baris CSV 1–3)
 ```
 
 ::: tip
-Setiap VU selalu mendapat baris CSV yang sama di setiap iterasi (index deterministik). Data tidak berubah antar iterasi kecuali di-extract dari response.
+Berlaku untuk BP yang memakai CSV. Setiap VU selalu mendapat baris CSV yang sama di setiap iterasi (index deterministik). Data tidak berubah antar iterasi kecuali di-extract dari response.
 :::

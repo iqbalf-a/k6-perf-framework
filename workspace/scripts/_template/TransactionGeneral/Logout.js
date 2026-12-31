@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // TEMPLATE: Transaksi Logout
 // Salin dan sesuaikan dengan mekanisme logout aplikasi target.
-// Contoh pemanggilan: Logout('BP001_99_Logout', data)
+// Contoh pemanggilan: Logout('BP001_99_Logout')
 // ─────────────────────────────────────────────────────────────────────────────
 import { transaction, api } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
 
-export function Logout(tx, data) {
+export function Logout(tx) {
     const prefix = tx.match(/^BP(\d+_\d+)/)?.[1] ?? tx;
     transaction(tx, () => {
         api({

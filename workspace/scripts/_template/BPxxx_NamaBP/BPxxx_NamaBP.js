@@ -6,28 +6,33 @@ import { sleep } from 'k6';
 //   addAutoHeader, deleteAutoHeader, clearAutoHeaders, batch, basicAuth,
 //   IterationAbortError, year, today, daysAgo, getSession, pushLoki, ...
 import {
-    runScript, loadCSV, transaction, api,
+    runScript, transaction, api,
 } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
 // parameter.CHANNEL opsional — uncomment CHANNEL di parameter.config.js dan pass parameter ke runScript
 // jika tidak di-set, tag group Grafana default: '::default'
 // import { Login, Logout } from '../TransactionGeneral/index.js';
 
-const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));
+// ── Data CSV (OPSIONAL) — hanya bila flow butuh data berbeda per VU ───────────
+// Butuh CSV : uncomment 2 baris di bawah + `dataset` di runScript().
+// Tidak     : biarkan, dan hapus BPxxx_data.csv dari folder BP ini.
+// import { loadCSV } from '../../../../framework/index.js';
+// const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));
 
 export function BPxxx_NamaBP() {
-    runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
-        // data    — row CSV sesuai VU (data.userName, data.password, dll)
+    runScript({ /* dataset, */ name: 'BPxxx', parameter, fn: (data, session) => {
+        // data    — baris CSV sesuai VU (data.userName, dll); hanya bila dataset dipakai
         // session — nilai hasil extract tersimpan di sini (session.token, dll); opsional
         let tx = '';
 
         // ── Header global — berlaku untuk SEMUA request setelah baris ini ────────
+        // (contoh dengan data.xxx di file ini butuh dataset)
         // addAutoHeader('Authorization', `Basic ${basicAuth(data.userName, data.password)}`);
         // addAutoHeader('X-Company-Id', data.companyId);
 
         // ── Transaksi umum (uncomment jika dipakai) ───────────────────────────────
         // tx = 'BPxxx_01_Login';
-        // Login(tx, data);
+        // Login(tx, data);   // butuh dataset
         // sleep(1);
 
         // ── Single API (JSON body) ────────────────────────────────────────────────
@@ -39,7 +44,7 @@ export function BPxxx_NamaBP() {
         //         method     : 'POST',
         //         body       : JSON.stringify({ key: 'value' }),
         //         transaction: tx,
-        //         headers    : { 'X-Username': data.userName },
+        //         headers    : { 'X-Channel': 'web' },
         //         expectedStatus: [200, 201],   // opsional; default hanya 200 = sukses
         //     });
         // });
@@ -133,7 +138,7 @@ export function BPxxx_NamaBP() {
         // sleep(1);
 
         // tx = 'BPxxx_99_Logout';
-        // Logout(tx, data);
+        // Logout(tx);
 
         sleep(5);
     }});

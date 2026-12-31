@@ -59,7 +59,7 @@ k6-perf-framework/
 │       │   │   └── Logout.js
 │       │   └── BPxxx_NamaBP/
 │       │       ├── BPxxx_NamaBP.js
-│       │       └── BPxxx_data.csv
+│       │       └── BPxxx_data.csv    # opsional
 │       └── _exampleChannel/
 │           ├── parameter.config.js
 │           └── PizzaOrder/

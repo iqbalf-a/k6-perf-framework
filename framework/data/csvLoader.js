@@ -7,7 +7,7 @@ export function loadCSV(filePath) {
     if (!cache[filePath]) {
         cache[filePath] = new SharedArray(filePath, function () {
             const parsed = parseCSV(open(filePath));
-            if (!parsed.length) console.warn(`[CSV] File kosong atau invalid: ${filePath}`);
+            if (!parsed.length) throw new Error(`[CSV] Tidak ada baris data di ${filePath} — isi header + minimal 1 baris, atau hapus loadCSV() bila BP tidak butuh CSV.`);
             return parsed;
         });
     }

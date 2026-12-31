@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // TEMPLATE: Transaksi Login
 // Salin dan sesuaikan dengan mekanisme auth aplikasi target.
-// Contoh pemanggilan: Login('BP001_01_Login', data)
+// Contoh pemanggilan: Login('BP001_01_Login', data)  — data dari CSV, jadi BP-nya butuh dataset
 // → api name: '001_01_01_/auth/login'
 // ─────────────────────────────────────────────────────────────────────────────
 import { transaction, api } from '../../../../framework/index.js';

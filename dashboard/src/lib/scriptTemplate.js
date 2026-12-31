@@ -25,7 +25,14 @@ function renderApi(item, baseUrl) {
   return `                api({\n${lines.map((l) => `                    ${l}`).join('\n')}\n                });`;
 }
 
-export function buildScript({ channel, bpName, baseUrl, steps }) {
+// Ada isian yang membaca kolom CSV (data.xxx)? Path adalah template literal, jadi
+// hanya bagian ${…} yang dihitung: '/files/data.json' bukan pemakaian CSV.
+export const usesCsvData = (steps) => steps.some((s) => s.apis.some((a) => {
+  const inPath = (a.path.match(/\$\{[^}]*\}/g) || []).join(' ');
+  return /(?<![\w.$])data(\.|\[)/.test([inPath, a.headers, hasBody(a.method) ? a.body : ''].join('\n'));
+}));
+
+export function buildScript({ channel, bpName, baseUrl, useCsv = false, steps }) {
   const bp = toIdent(bpName);
   const body = steps.map((step) => `            tx = ${quote(step.transaction || bp)};
             transaction(tx, () => {
@@ -34,18 +41,15 @@ ${step.apis.map((a) => renderApi(a, baseUrl)).join('\n\n') || '                /
             sleep(1);`).join('\n\n') || '            // klik Add Step untuk menambahkan transaksi';
 
   return `// File: workspace/scripts/${channel || 'NamaProject'}/${bp}/${bp}.js
-// Data: ${bp}_data.csv di folder yang sama (header + minimal 1 baris data)
-import { sleep } from 'k6';
+${useCsv ? `// Data: ${bp}_data.csv di folder yang sama (header + minimal 1 baris data)\n` : ''}import { sleep } from 'k6';
 import {
-    runScript, loadCSV, transaction, api,
+    runScript, ${useCsv ? 'loadCSV, ' : ''}transaction, api,
 } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
-
-const dataset = loadCSV(import.meta.resolve('./${bp}_data.csv'));
-
+${useCsv ? `\nconst dataset = loadCSV(import.meta.resolve('./${bp}_data.csv'));\n` : ''}
 export function ${bp}() {
     runScript({
-        dataset, name: '${bp}', parameter, fn: (data, session) => {
+        ${useCsv ? 'dataset, ' : ''}name: '${bp}', parameter, fn: (data, session) => {
             let tx = '';
 
 ${body}

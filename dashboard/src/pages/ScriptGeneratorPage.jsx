@@ -1,8 +1,8 @@
 import React from 'react';
-import { buildScript, hasBody, toIdent } from '../lib/scriptTemplate.js';
-import { BTN, BTN_ACCENT, BTN_REMOVE, cx, INPUT, LABEL, PANEL, SELECT, TEXTAREA, uid } from '../lib/ui.js';
+import { buildScript, hasBody, toIdent, usesCsvData } from '../lib/scriptTemplate.js';
+import { BTN, BTN_ACCENT, BTN_REMOVE, CHECKBOX, cx, INPUT, LABEL, PANEL, SELECT, TEXTAREA, uid } from '../lib/ui.js';
 import { CodePreview } from '../components/CodePreview.jsx';
-import { PageHeader } from '../components/common.jsx';
+import { Notice, PageHeader } from '../components/common.jsx';
 
 const pad = (n, w) => String(n).padStart(w, '0');
 const newApi = (step, no) => ({
@@ -10,7 +10,7 @@ const newApi = (step, no) => ({
 });
 
 export function ScriptGeneratorPage() {
-  const [form, setForm] = React.useState({ channel: '_exampleChannel', bpName: 'BP001_LoginInquiry', baseUrl: 'parameter.BASE_URL' });
+  const [form, setForm] = React.useState({ channel: '_exampleChannel', bpName: 'BP001_LoginInquiry', baseUrl: 'parameter.BASE_URL', useCsv: false });
   const [steps, setSteps] = React.useState([]);
 
   const editStep = (id, fn) => setSteps((cur) => cur.map((s) => (s.id === id ? fn(s) : s)));
@@ -34,6 +34,13 @@ export function ScriptGeneratorPage() {
           {top('Channel', 'channel')}
           {top('Nama Business Process', 'bpName')}
           {top('Base URL (parameter atau https://…)', 'baseUrl')}
+          <label className={CHECKBOX}>
+            <input type="checkbox" className="m-0 accent-accent" checked={form.useCsv} onChange={(e) => setForm((f) => ({ ...f, useCsv: e.target.checked }))} />
+            Pakai data CSV (nilai berbeda per VU, dibaca lewat data.namaKolom)
+          </label>
+          {!form.useCsv && usesCsvData(steps) && (
+            <Notice>Ada isian yang membaca data.xxx, tapi data CSV tidak dipakai. Centang "Pakai data CSV", atau ganti nilainya.</Notice>
+          )}
           {steps.map((step, i) => (
             <fieldset key={step.id} className="grid gap-3 border border-border rounded-lg bg-surface-2 p-3.5 m-0 min-w-0">
               <div className="flex items-center justify-between">
@@ -59,7 +66,7 @@ export function ScriptGeneratorPage() {
                   {field('Headers (opsional)', a.headers, (v) => editApi(step.id, a.id, { headers: v }), { placeholder: "{ 'Content-Type': 'application/json' }" })}
                   {hasBody(a.method) && (
                     <label className={LABEL}>Body (ekspresi JS)
-                      <textarea className={TEXTAREA} value={a.body} placeholder="JSON.stringify({ id: data.id })" onChange={(e) => editApi(step.id, a.id, { body: e.target.value })} />
+                      <textarea className={TEXTAREA} value={a.body} placeholder={form.useCsv ? 'JSON.stringify({ id: data.id })' : 'JSON.stringify({ id: 1 })'} onChange={(e) => editApi(step.id, a.id, { body: e.target.value })} />
                     </label>
                   )}
                 </div>
