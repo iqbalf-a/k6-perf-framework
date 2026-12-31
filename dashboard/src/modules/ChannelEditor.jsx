@@ -6,11 +6,13 @@ import { parseConfig, readText, removeItem, replace, setProp, writeExpression, w
 import { moduleError, quote } from '../lib/scriptTemplate.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
+import { CodeArea } from '../components/CodeEditor.jsx';
 import { Field, INVALID_TEXT, InvalidContext, useInvalid } from '../components/Field.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { CodeArea, Dock, Empty, FormDialog, Link, Main, Messages, Notice, Panel, Segmented, TextInput } from '../components/common.jsx';
+import { readTimeout, writeTimeout } from '../components/NodePanel.jsx';
+import { Dock, Empty, FormDialog, Link, Main, Messages, Notice, Panel, Segmented, TextInput } from '../components/common.jsx';
 
-const MAIN = ['BASE_URL', 'CHANNEL'];
+const MAIN = ['BASE_URL', 'CHANNEL', 'TIMEOUT'];
 const isText = (source) => /^['"`]/.test(source);
 export function testLabel(folder) {
   const t = lastTest(folder);
@@ -38,6 +40,7 @@ export function ChannelEditor({ tabs, active, channel, go, onDirty, onSaved, onN
   const { object, error } = React.useMemo(() => parseConfig(code), [code]);
   const items = object?.items || [];
   const base = items.find((it) => it.key === 'BASE_URL');
+  const timeout = items.find((it) => it.key === 'TIMEOUT');
   const others = items.filter((it) => !MAIN.includes(it.key));
 
   const apply = (next) => { if (moduleError(next) || parseConfig(next).error) throw new Error('Isian ini membuat file tidak valid.'); doc.change(next); };
@@ -112,6 +115,8 @@ export function ChannelEditor({ tabs, active, channel, go, onDirty, onSaved, onN
                       side={<button type="button" className={cx(BTN_OUTLINE, '!h-[34px]')} disabled={!url || ping === 'loading'} onClick={(e) => { e.preventDefault(); test(); }}>{ping === 'loading' ? 'Menghubungi…' : 'Tes koneksi'}</button>} />
                     {ping?.text && <Notice tone={ping.tone}>{ping.text}</Notice>}
                     <Field label="Nama channel (CHANNEL)" value={items.some((it) => it.key === 'CHANNEL') ? readText(items.find((it) => it.key === 'CHANNEL').value.source) : ''} hint="Jadi label kelompok di Grafana dan laporan." commit={set('CHANNEL')} />
+                    <Field label="Batas tunggu tiap request (TIMEOUT), detik" value={timeout?.value ? readTimeout(timeout.value.source) : ''} placeholder="60" hint="Lewat dari ini request dihentikan dan dihitung gagal. Bisa diganti per request."
+                      commit={(v) => apply(setProp(code, object, 'TIMEOUT', v.trim() ? writeTimeout(v) : null))} />
                   </fieldset>
                 </Panel>
                 <Panel title="Parameter lain" actions={!template && <button type="button" className={BTN_GHOST} onClick={() => setAdding(true)}><Icon name="plus" size={14} />Parameter</button>}>

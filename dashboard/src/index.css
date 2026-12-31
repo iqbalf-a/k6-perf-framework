@@ -163,3 +163,12 @@
   .docs-toc a.act { @apply text-accent font-semibold; border-left-color: var(--accent); }
   .docs-toc li.lvl3 a { @apply pl-6 text-[12.5px]; }
 }
+
+/* Warna kode di editor. Di luar @layer: nama kelasnya disusun di lib/codeText.js, jadi
+   Tailwind mengira tidak dipakai dan membuangnya. */
+.c-comment { color: var(--muted); }
+.c-string { color: rgb(var(--good)); }
+.c-number { color: rgb(var(--purple)); }
+.c-keyword { color: var(--accent); }
+.c-known { color: rgb(var(--cyan)); }
+.c-object { color: rgb(var(--warn)); }

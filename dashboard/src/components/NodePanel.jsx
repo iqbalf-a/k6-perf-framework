@@ -3,6 +3,7 @@ import {
   addExtract, addHeaderRow, addInit, dataColumns, ensureImport, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
   replace, setCsv, setProp, statusText, writeExpect, writeExpression, writeExtract, writeStatus, writeText,
 } from '../lib/scriptTree.js';
+import { toTimeout } from '../../../framework/utils/timeout.js';
 import { hasBody, quote } from '../lib/scriptTemplate.js';
 import { nameFor, tryExtract } from '../lib/testResults.js';
 import { BTN_ICON, BTN_OUTLINE, CHECKBOX, cx, LABEL, LINK, METHOD_COLOR, SELECT } from '../lib/ui.js';
@@ -12,7 +13,7 @@ import { countOf, methodOf } from './StepTable.jsx';
 import { Notice, Tabs } from './common.jsx';
 
 const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'];
-const KNOWN = new Set(['name', 'url', 'method', 'headers', 'body', 'expectedStatus', 'expectBody', 'extract']);
+const KNOWN = new Set(['name', 'url', 'method', 'headers', 'body', 'expectedStatus', 'expectBody', 'extract', 'timeout']);
 const item = (node, key) => node.object.items.find((it) => it.key === key);
 const Hint = ({ children }) => <p className="m-0 text-[12.5px] text-muted">{children}</p>;
 
@@ -30,6 +31,13 @@ export function NodePanel(props) {
         <Hint>{countOf(node, 'api')} request di dalamnya. Waktu respons transaksi = jumlah semua request ini.</Hint>
       </>
     );
+    case 'off':         return (
+      <>
+        <Hint>Langkah ini dilewati saat script dijalankan. Kodenya tetap tersimpan di file sebagai komentar.</Hint>
+        <button type="button" className={cx(BTN_OUTLINE, 'w-max')} onClick={props.onToggle}><Icon name="power" size={14} />Aktifkan lagi</button>
+        <pre className="m-0 p-2.5 rounded border border-border-soft bg-surface-2 font-mono text-[12.5px] leading-[1.6] text-muted whitespace-pre-wrap break-words">{node.inner.text.replace(new RegExp(`\\n${indentOf(src, node.start)}`, 'g'), '\n')}</pre>
+      </>
+    );
     case 'delay':       return <DelayPanel {...props} />;
     case 'header':      return <HeaderPanel {...props} />;
     case 'code':        return (
@@ -45,6 +53,14 @@ export function NodePanel(props) {
 
 const required = (v) => { if (!v.trim()) throw new Error('Tidak boleh kosong.'); return v.trim(); };
 const indentOf = (src, at) => /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', at - 1) + 1))[0];
+/* Batas tunggu: angka dalam detik, durasi k6 ('500ms'), atau nama variabel. */
+export function writeTimeout(text) {
+  const v = text.trim();
+  if (/^[A-Za-z_$][\w$]*(\.[\w$]+)+$/.test(v)) return v;
+  try { toTimeout(v); } catch { throw new Error('Isi angka lebih dari 0, dalam detik.'); }
+  return Number.isFinite(Number(v)) ? String(Number(v)) : quote(v);
+}
+export const readTimeout = (source) => (/^['"]/.test(source) ? readText(source) : source);
 const Remove = ({ label, onClick }) => <button type="button" aria-label={label} title={label} onClick={onClick} className={cx(BTN_ICON, 'mt-[3px] hover:!text-bad')}><Icon name="trash" size={14} /></button>;
 const Add = ({ onClick, children }) => <button type="button" className={cx(BTN_OUTLINE, 'w-max')} onClick={onClick}><Icon name="plus" size={14} />{children}</button>;
 
@@ -52,7 +68,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
   const { object } = node;
   const optional = (key, write) => (v) => apply(setProp(src, object, key, v.trim() ? write(v.trim()) : null));
   const method = methodOf(node);
-  const name = item(node, 'name'), url = item(node, 'url'), body = item(node, 'body'), expect = item(node, 'expectBody'), status = item(node, 'expectedStatus');
+  const name = item(node, 'name'), url = item(node, 'url'), body = item(node, 'body'), expect = item(node, 'expectBody'), status = item(node, 'expectedStatus'), timeout = item(node, 'timeout');
   const extracts = item(node, 'extract')?.array?.items.length ?? (item(node, 'extract') ? 1 : 0), headers = item(node, 'headers')?.object?.items.length ?? (item(node, 'headers') ? 1 : 0);
   const others = object.items.filter((it) => !KNOWN.has(it.key));
   const badge = (text, n) => (n ? `${text} ${n}` : text);
@@ -89,6 +105,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
             commit={(v) => apply(setProp(src, object, 'expectedStatus', v.trim() ? writeStatus(v) : null))} />
           <Field label="Respons harus memuat" value={expect ? readExpect(expect.value.source) : ''} placeholder={'"status":"00"'}
             hint="Teks, /pola regex/, atau function: (json) => json.status === '00'" commit={optional('expectBody', writeExpect)} />
+          <Field label="Batas tunggu (detik)" value={timeout ? readTimeout(timeout.value.source) : ''} placeholder="60" hint="Lewat dari ini request dihentikan dan dihitung gagal. Kosong = ikut pengaturan channel." commit={optional('timeout', writeTimeout)} />
           {others.map((it) => (
             <div key={it.start} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 items-end">
               {it.value && !it.shorthand
@@ -134,8 +151,8 @@ function Headers({ node, src, apply }) {
   );
 }
 
-const EXTRACT_TYPES = [['jsonpath', 'JSON'], ['header', 'Header'], ['regex', 'Regex']];
-const RULE_HINT = { jsonpath: '$.data.id', header: 'X-Session-Id', regex: 'name="csrf" value="(.*?)"' };
+const EXTRACT_TYPES = [['jsonpath', 'JSON'], ['header', 'Header'], ['regex', 'Regex'], ['boundary', 'Batas']];
+const RULE_HINT = { jsonpath: '$.data.id', header: 'X-Session-Id', regex: 'name="csrf" value="(.*?)"', boundary: 'name="csrf" value="' };
 const showValue = (v) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s.length > 80 ? `${s.slice(0, 80)}…` : s; };
 
 function Extracts({ node, src, apply, call }) {
@@ -160,10 +177,15 @@ function Extracts({ node, src, apply, call }) {
             {row ? (
               <>
                 <Field bare label={`Nama variabel ${i + 1}`} value={row.name} commit={(v) => edit({ name: v.trim() })} />
-                <select aria-label={`Sumber extract ${i + 1}`} className={cx(SELECT, '!px-1.5')} value={row.type} onChange={(e) => edit({ type: e.target.value, rule: RULE_HINT[e.target.value] })}>
+                <select aria-label={`Sumber extract ${i + 1}`} className={cx(SELECT, '!px-1.5')} value={row.type} title={row.type === 'boundary' ? 'Teks di antara dua batas, seperti LB dan RB' : undefined} onChange={(e) => edit({ type: e.target.value, rule: RULE_HINT[e.target.value], right: '"' })}>
                   {EXTRACT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </select>
-                <Field bare label={`Aturan extract ${i + 1}`} value={row.rule} placeholder={RULE_HINT[row.type]} commit={(v) => edit({ rule: v.trim() })} />
+                {row.type === 'boundary' ? (
+                  <div className="grid gap-1.5 min-w-0">
+                    <Field label="Sesudah teks" title="Teks tepat sebelum nilainya (LB). Spasi ikut dihitung." value={row.rule} commit={(v) => edit({ rule: v })} />
+                    <Field label="Sampai teks" title="Teks tepat sesudah nilainya (RB). Spasi ikut dihitung." value={row.right} commit={(v) => edit({ right: v })} />
+                  </div>
+                ) : <Field bare label={`Aturan extract ${i + 1}`} value={row.rule} placeholder={RULE_HINT[row.type]} commit={(v) => edit({ rule: v.trim() })} />}
               </>
             ) : <div className="col-span-3"><Field bare label={`Extract ${i + 1} (kode)`} value={items[i].source} commit={(v) => apply(replace(src, items[i], writeExpression(src, items[i].start, v)))} /></div>}
             <Remove label={`Hapus extract ${row?.name || i + 1}`} onClick={() => remove(i)} />
@@ -180,7 +202,7 @@ function Extracts({ node, src, apply, call }) {
       })}
       <Hint>{rows.some(Boolean)
         ? <>Pakai di request berikutnya: <code className="font-mono text-head">{`\${session.${rows.find(Boolean).name}}`}</code></>
-        : 'Simpan nilai dari respons untuk request berikutnya, misalnya token atau id. Setelah uji 1 iterasi, cukup klik nilainya di panel bawah.'}</Hint>
+        : 'Simpan nilai dari respons untuk request berikutnya, misalnya token atau id. Setelah diuji, cukup klik nilainya di panel bawah.'}</Hint>
       <Add onClick={add}>Tambah extract</Add>
     </div>
   );

@@ -238,17 +238,3 @@ export const UnitInput = ({ label, unit, className, height = 34, ...props }) => 
   );
   return className?.includes('bare') ? input : <label className={cx(LABEL, className)}>{label}{input}</label>;
 };
-
-// Lebar tetap untuk teks kode yang bisa diedit penuh.
-export function CodeArea({ value, onChange, label, error, readOnly }) {
-  return (
-    <div className="grid grid-rows-[auto_minmax(0,1fr)] h-full min-h-0 bg-surface">
-      <Messages>{error && <Notice>{error}</Notice>}</Messages>
-      <textarea aria-label={label} spellCheck={false} wrap="off" value={value} readOnly={readOnly} onChange={(e) => onChange(e.target.value)}
-        onKeyDown={(e) => { // Tab = indentasi; execCommand menjaga Ctrl+Z browser. Shift+Tab tetap untuk pindah fokus.
-          if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); document.execCommand('insertText', false, '    '); }
-        }}
-        className="row-start-2 w-full h-full resize-none border-0 bg-surface text-head font-mono text-[13px] leading-[1.6] py-3 px-4 scroll-thin [tab-size:4] focus:outline-none" />
-    </div>
-  );
-}

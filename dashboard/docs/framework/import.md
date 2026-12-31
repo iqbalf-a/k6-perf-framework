@@ -36,11 +36,12 @@ Klik kanan request di tab Network → **Copy → Copy as cURL (cmd)** atau **(ba
 1. Klik **Simpan**. Untuk channel baru, `parameter.config.js` dibuat otomatis dengan `BASE_URL` dari rekaman.
 2. Ganti nilai rahasia yang disebut di peringatan, mis. password, dengan [data CSV](./variable-sources).
 3. Tambahkan `expectBody` pada API yang membalas 200 walau gagal, lihat [Referensi Scripting](./referensi).
-4. Klik **Uji 1 iterasi** sebelum load test.
+4. Klik **Uji** sebelum load test.
 
 ## Yang Perlu Dikerjakan Manual
 
-- Nilai dari HTML (mis. input tersembunyi) atau dari cookie (mis. `XSRF-TOKEN`).
+- Nilai dari HTML (mis. input tersembunyi): uji scriptnya, lalu pilih nilainya di response untuk membuat extract.
+- Nilai dari cookie (mis. `XSRF-TOKEN`).
 - Nilai yang dihitung di browser: signature, enkripsi, timestamp.
 - Isi file yang diunggah: ganti dengan `http.file()`.
 - Server yang memeriksa header `Origin` atau `Referer`: tambahkan lagi header-nya.

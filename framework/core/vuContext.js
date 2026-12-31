@@ -6,6 +6,9 @@ let _bpList = null;
 // testhit/spike: tiap VU menjalankan SEMUA BP, jadi range VU per-BP tidak berlaku.
 const SEQUENTIAL = ['testhit', 'spike'].includes(__ENV.MODE || 'testhit');
 
+// Uji dari dashboard boleh memilih baris data (1 = baris pertama).
+const TEST_ROW = __ENV.INSPECT === '1' ? parseInt(__ENV.DATA_ROW) || 0 : 0;
+
 export function setBpList(list) {
     _bpList = list;
 }
@@ -14,6 +17,8 @@ export function setBpList(list) {
 //   testhit/spike  : urut per VU, berputar bila VU > jumlah baris
 //   loadtest/stress: 1 baris unik per VU di dalam BP-nya; abort bila data kurang
 export function getVuUserIndex(dataLength) {
+    if (TEST_ROW > dataLength) exec.test.abort(`Baris data ${TEST_ROW} tidak ada: file CSV hanya berisi ${dataLength} baris.`);
+    if (TEST_ROW) return TEST_ROW - 1;
     if (_bpList === null || SEQUENTIAL) return (__VU - 1) % dataLength;
 
     let offset = 0;

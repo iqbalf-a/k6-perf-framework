@@ -13,6 +13,7 @@ const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 
 
 function describe(node, src) {
   switch (node.kind) {
+    case 'off':         return node.inner.node ? describe(node.inner.node, node.inner.src) : short(node.inner.text);
     case 'bp':          return prop(node, 'name') ? readText(prop(node, 'name')) : 'Business Process';
     case 'init':        return 'Sekali per VU';
     case 'fn':          return 'Tiap iterasi';
@@ -49,9 +50,9 @@ export function visibleRows(roots, closed) {
   return rows;
 }
 
-/* Langkah test. Keyboard: panah, Home/End; Alt+↑/↓ menggeser; Delete menghapus.
+/* Langkah test. Keyboard: panah, Home/End; Alt+↑/↓ menggeser; Ctrl+/ menonaktifkan; Delete menghapus.
    calls & matches: hasil uji terakhir (lihat testResults.js). */
-export function StepTable({ roots, src, selected, onSelect, onMove, onRemove, calls, matches }) {
+export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, onRemove, calls, matches }) {
   const [closed, setClosed] = React.useState(() => new Set());
   const ref = React.useRef(null);
   const toggle = (path, close) => setClosed((s) => { const next = new Set(s); if (close ?? !s.has(path)) next.add(path); else next.delete(path); return next; });
@@ -74,6 +75,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onRemove, ca
       ArrowRight: () => { if (row.open === false) toggle(row.node.path, false); else if (row.open) focus(rows[at + 1]); },
       ArrowLeft: () => { if (row.open) toggle(row.node.path, true); else focus(rows.slice(0, at).findLast((r) => r.level < row.level)); },
       Home: () => focus(rows[0]), End: () => focus(rows.at(-1)), Delete: onRemove,
+      '/': (e.ctrlKey || e.metaKey) && onToggle,
     }[e.key];
     if (act) { e.preventDefault(); act(); }
   };
@@ -83,7 +85,8 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onRemove, ca
       <thead><tr><th scope="col" className="l">Transaksi dan request</th><th scope="col" className="l w-[20%]">Menyimpan</th><th scope="col" className="w-[13%]">Uji terakhir</th><th scope="col" className="w-[12%]">Status</th></tr></thead>
       <tbody>
         {rows.map(({ node, level, open }) => {
-          const on = node.path === selected, method = node.kind === 'api' && methodOf(node);
+          const off = node.kind === 'off', real = off ? node.inner.node || { kind: 'code' } : node;
+          const on = node.path === selected, method = real.kind === 'api' && methodOf(real);
           const group = node.kind === 'transaction' || node.kind === 'init' || node.kind === 'fn';
           const hits = (matches.get(node.path) || []).map((i) => calls[i]);
           const bad = hits.find((c) => !c.ok), shown = bad || hits[0];
@@ -94,16 +97,16 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onRemove, ca
                 <span className="flex items-center gap-2 min-h-[19px]">
                   {open !== undefined
                     ? <span aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(node.path); }} className={cx('flex text-muted', !open && '-rotate-90')}><Icon name="down" size={14} /></span>
-                    : ICON[node.kind] && <span className="flex text-muted"><Icon name={ICON[node.kind]} size={14} /></span>}
-                  {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', METHOD_COLOR[method] || 'text-muted')}>{method}</span>}
-                  <span className={cx('truncate', (method || node.kind === 'code') && 'font-mono text-[13px]')}>{describe(node, src)}</span>
+                    : (off ? 'power' : ICON[node.kind]) && <span className="flex text-muted"><Icon name={off ? 'power' : ICON[node.kind]} size={14} /></span>}
+                  {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
+                  <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', off && 'text-muted line-through')}>{describe(node, src)}</span>
                   {node.kind === 'bp' && <span className="text-muted">nama, data CSV</span>}
                 </span>
               </th>
-              <td className="l text-muted">{method && saves(node)}</td>
+              <td className="l text-muted">{method && !off && saves(node)}</td>
               <td>{shown && <>{hits.length > 1 && <span className="text-muted">{hits.length}× </span>}{fmtMs(shown.duration)}</>}</td>
               <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'isi salah' : shown.status || 'gagal'}</span>
-                : node.kind === 'transaction' ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td>
+                : off ? <span className="text-muted">Nonaktif</span> : node.kind === 'transaction' ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td>
             </tr>
           );
         })}

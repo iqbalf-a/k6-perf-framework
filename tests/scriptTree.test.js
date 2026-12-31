@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
     addExtract, addHeaderRow, appendScript, checkEdit, dataColumns, readExpect, writeExpect, addInit, ensureImport, findNode, insertNode, moveNode, nodeText, parseScript, readExpression, readExtract, readText,
-    removeItem, removeNode, renameBp, replace, setCsv, setProp, statusText, walk, writeExpression, writeExtract, writeStatus, writeText,
+    removeItem, removeNode, renameBp, replace, setCsv, setProp, statusText, turnOff, turnOn, walk, writeExpression, writeExtract, writeStatus, writeText,
 } from '../dashboard/src/lib/scriptTree.js';
 import { buildScript, moduleError } from '../dashboard/src/lib/scriptTemplate.js';
 
@@ -162,4 +162,75 @@ test('tree: hasil import ditambahkan, kolom data, cek validitas', () => {
     assert.deepEqual(dataColumns(`${out}\n// data.komentar\nconst u = '/files/data.json';`), ['id', 'no hp']);
     assert.throws(() => checkEdit(src, `${src}\nconst a = ;`), /tidak valid/);
     for (const [text, source] of [['"status":"00"', '\'"status":"00"\''], ['/a/i', '/a/i'], ['(j) => j.ok', '(j) => j.ok']]) assert.deepEqual([writeExpect(text), readExpect(source)], [source, text]);
+});
+
+// ── Langkah nonaktif ─────────────────────────────────────────────────────────
+const OFF_SRC = `export function BP() {
+    runScript({ name: 'BP', fn: (data, session) => {
+        // login dulu
+        transaction('T1', () => {
+            api({
+                url: '/a',
+                body: \`<x>
+isi
+  </x>\`,
+            }); // catatan
+
+            think(1);
+        });
+        tx = 'T2';
+        transaction(tx, () => { api({ url: '/b' }); });
+        think(2);
+    } });
+}
+`;
+
+test('langkah nonaktif: bolak-balik persis sama, termasuk isi template', () => {
+    for (const eol of ['\n', '\r\n']) {
+        const src = OFF_SRC.replace(/\n/g, eol);
+        const tree = parseScript(src);
+        for (const path of ['0.fn.0', '0.fn.0.0', '0.fn.0.1', '0.fn.1', '0.fn.2']) {
+            const off = turnOff(src, findNode(tree, path));
+            const node = findNode(parseScript(off), path);
+            assert.equal(node.kind, 'off', path);
+            assert.equal(parseScript(off).error, null);
+            assert.equal(moduleError(off), null);
+            assert.equal(turnOn(off, node), src, path);
+        }
+    }
+});
+
+test('langkah nonaktif: jumlah saudara tetap, isinya terbaca, dan bisa digeser', () => {
+    const tree = parseScript(OFF_SRC);
+    const off = turnOff(OFF_SRC, findNode(tree, '0.fn.0'));
+    const after = parseScript(off);
+    assert.deepEqual(after.roots[0].children[0].children.map((n) => n.kind), ['off', 'transaction', 'delay']);
+    const { inner } = findNode(after, '0.fn.0');
+    assert.equal(readText(inner.node.name.source), 'T1');
+    // dua langkah nonaktif berurutan tidak menyatu
+    const both = turnOff(off, findNode(after, '0.fn.1'));
+    assert.deepEqual(parseScript(both).roots[0].children[0].children.map((n) => n.kind), ['off', 'off', 'delay']);
+    // digeser lalu diaktifkan lagi: isi template tidak berubah
+    const moved = moveNode(off, after, '0.fn.0', 1);
+    const node = findNode(parseScript(moved.code), moved.path);
+    assert.equal(node.kind, 'off');
+    assert.match(turnOn(moved.code, node), /<x>\nisi\n {2}<\/x>/);
+});
+
+test('langkah nonaktif: potongan di baris yang sama tidak ikut hilang', () => {
+    const src = "runScript({ name: 'A', fn: () => { think(1); think(2); } });\n";
+    const off = turnOff(src, findNode(parseScript(src), '0.fn.0'));
+    assert.deepEqual(parseScript(off).roots[0].children[0].children.map((n) => n.kind), ['off', 'delay']);
+    assert.equal(moduleError(off), null);
+    const last = turnOff(src, findNode(parseScript(src), '0.fn.1'));
+    assert.deepEqual(parseScript(last).roots[0].children[0].children.map((n) => n.kind), ['delay', 'off']);
+    assert.equal(moduleError(last), null);
+});
+
+test('extract boundary: baca dan tulis', () => {
+    const row = { name: 'csrf', type: 'boundary', rule: 'name="csrf" value="', right: '"', all: false, notFound: '' };
+    const src = `runScript({ fn: () => { api({ url: '/a', extract: [${writeExtract(row)}] }); } });`;
+    const api = findNode(parseScript(src), '0.fn.0');
+    assert.deepEqual(readExtract(api.object.items[1].array.items[0]), row);
+    assert.throws(() => writeExtract({ ...row, right: '' }), /kosong/);
 });

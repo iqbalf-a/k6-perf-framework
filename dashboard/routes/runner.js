@@ -18,7 +18,7 @@ import {
 } from '../shared/scenario.js';
 
 const MODES = ['testhit', 'loadtest', 'stress', 'spike'];
-const INSPECT_PREFIX = '_inspect'; // scenario temporer uji 1 iterasi — tidak ditampilkan
+const INSPECT_PREFIX = '_inspect'; // scenario temporer uji script — tidak ditampilkan
 
 const cleanTag = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9._:-]/g, '');
 
@@ -308,11 +308,12 @@ export function createRunnerRouter(root, { presence }) {
     return { ok: true };
   }));
 
-  // ── Uji 1 iterasi — jalankan 1 BP (1 VU, 1 iterasi).
+  // ── Uji script — jalankan 1 BP dengan 1 VU: 1 sampai 20 iterasi, dari baris data pilihan.
   //    Framework emit baris @@REQRES (lihat framework/http/inspect.js) yang
   //    di-parse dashboard menjadi daftar request/response per API. ───────────
   router.post('/api/inspect', async (req, res) => {
     const { fn, importPath } = req.body || {};
+    const iterations = Math.min(20, Math.max(1, toInt(req.body?.iterations, 1))), row = Math.max(1, toInt(req.body?.row, 1));
     // Validasi terhadap katalog — cegah import file sembarangan.
     const entry = buildBpCatalog().find((c) => c.fn === fn && c.importPath === importPath);
     if (!entry) return res.status(404).json({ error: 'Script BP tidak ditemukan di katalog.' });
@@ -330,11 +331,11 @@ export function createRunnerRouter(root, { presence }) {
     const testid = `inspect_${cleanBpName(entry.bp)}_${stampWib()}`;
     await runner.start({
       kind: 'inspect', live: false, testid,
-      info: { by: byOf(req.user), target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath } },
+      info: { by: byOf(req.user), target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath, iterations, row } },
       cmd: `k6 run (inspect) ${entry.channel}/${entry.bp} · ${entry.fn}`,
       // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
       // baris; parsing di client deterministik.
-      args: ['run', '-e', 'MODE=testhit', '-e', 'ITERATIONS=1', '-e', 'INSPECT=1', '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
+      args: ['run', '-e', 'MODE=testhit', '-e', `ITERATIONS=${iterations}`, '-e', 'INSPECT=1', '-e', `DATA_ROW=${row}`, '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
       onExit: () => { try { fs.unlinkSync(tmpPath); } catch {} queue.finished('inspect'); },
     });
     res.json({ testid });

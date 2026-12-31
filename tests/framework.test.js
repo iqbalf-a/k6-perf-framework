@@ -7,6 +7,9 @@ import { jsonpath } from '../framework/utils/jsonpath.js';
 import { redactBody, redactKeys } from '../framework/utils/redact.js';
 import { watchColumns } from '../framework/utils/watchColumns.js';
 import { bodyMatches } from '../framework/utils/expectBody.js';
+import { between } from '../framework/utils/boundary.js';
+import { trackChanges } from '../framework/utils/changes.js';
+import { timeoutParam, toTimeout } from '../framework/utils/timeout.js';
 import { randomInt, randomString, uuid } from '../framework/utils/random.js';
 import { endOfMonth } from '../framework/utils/dateHelper.js';
 
@@ -96,4 +99,35 @@ test('data acak: rentang dan format', () => {
     assert.deepEqual([...seen].sort(), [1, 2, 3]);
     assert.match(uuid(), /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
     assert.match(randomString(12), /^[a-z0-9]{12}$/);
+});
+
+test('between: teks di antara dua batas', () => {
+    assert.deepEqual(between('a=1;b=2;a=3;', 'a=', ';'), ['1', '3']);
+    assert.deepEqual(between('"x","y"', '"', '"'), ['x', 'y']);
+    assert.deepEqual(between('kode: 77', 'kode: '), ['77']);
+    assert.deepEqual(between('abc', '', ''), ['abc']);
+    assert.deepEqual(between('a=1', 'a=', ';'), []);
+    assert.deepEqual(between(null, 'a', 'b'), []);
+});
+
+test('toTimeout: angka dalam detik, teks durasi k6 apa adanya', () => {
+    assert.equal(toTimeout(30), '30s');
+    assert.equal(toTimeout('1.5'), '1.5s');
+    assert.equal(toTimeout('500ms'), '500ms');
+    assert.equal(toTimeout(undefined), undefined);
+    assert.equal(toTimeout(''), undefined);
+    assert.throws(() => toTimeout('lama'), /tidak valid/);
+    assert.throws(() => toTimeout(0), /tidak valid/);
+    // k6 menolak { timeout: undefined }: field-nya tidak boleh ada sama sekali
+    assert.deepEqual(timeoutParam(undefined, undefined), {});
+    assert.deepEqual(timeoutParam(undefined, '20s'), { timeout: '20s' });
+    assert.deepEqual(timeoutParam(5, '20s'), { timeout: '5s' });
+});
+
+test('trackChanges: hanya yang baru, berubah, atau hilang', () => {
+    const last = new Map();
+    assert.deepEqual(trackChanges(last, { channel: 'c', a: 1, b: [1] }), { vars: { a: 1, b: [1] }, gone: [] });
+    assert.deepEqual(trackChanges(last, { a: 1, b: [1, 2] }), { vars: { b: [1, 2] }, gone: [] });
+    assert.deepEqual(trackChanges(last, { a: 1 }), { vars: {}, gone: ['b'] });
+    assert.equal(trackChanges(last, { a: 'x'.repeat(9000) }).vars.a.length, 2001);
 });

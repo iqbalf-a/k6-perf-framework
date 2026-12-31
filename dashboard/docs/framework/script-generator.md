@@ -16,7 +16,7 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 | Langkah | Kode | Isian |
 |------|------|-------|
 | **Transaksi** | `transaction()` | Nama, dan tabel method, URL, serta status semua API di dalamnya |
-| **API** | `api()` | Method, URL, status, headers, body, extract, isi response yang diharapkan |
+| **API** | `api()` | Method, URL, status, headers, body, extract, isi response yang diharapkan, batas tunggu |
 | **Jeda** | `think()` / `sleep()` | Tetap atau acak, dalam detik |
 | **Header** | `addAutoHeader()` | Dikirim di semua API sesudahnya |
 | **Paralel** | `batch()` | API di dalamnya dikirim bersamaan |
@@ -31,14 +31,39 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 - **Body** berisi object atau JSON, tanpa `${ }`: `{ id: session.orderId, qty: 2 }`.
 - Nama BP, data CSV, dan bagian **Sekali per VU** (`init`) diatur di baris teratas.
 
-## Uji 1 Iterasi
+## Menonaktifkan Langkah
 
-**Uji 1 iterasi** menyimpan perubahan, lalu menjalankan script itu sekali dengan satu VU. Sesudahnya:
+Tombol **Nonaktifkan** di kanan atas isian (atau Ctrl+/) membuat satu langkah dilewati tanpa menghapusnya. Mengklik tombol yang sama mengaktifkannya lagi, persis seperti semula. Di file, langkah itu menjadi komentar bertanda `//~` dan `//|`, jadi bisa juga diaktifkan dengan menghapus tandanya:
+
+```js
+//~ transaction('BP001_03_Cetak', () => {
+//|     api({ url: '/api/cetak' });
+//| });
+```
+
+Langkah sesudahnya yang memakai hasil extract dari langkah nonaktif akan mendapat nilai kosong.
+
+## Uji Script
+
+Tombol **Uji** menyimpan perubahan, lalu menjalankan script itu dengan satu VU. Panah di sebelahnya mengatur jumlah iterasi (1 sampai 20) dan baris data CSV yang dipakai. Sesudahnya:
 
 - Status dan lamanya tampil di tiap langkah, dan isi request serta response ada di panel bawah.
-- Klik sebuah nilai di response JSON atau header untuk menjadikannya **extract**. Path dan nama variabelnya terisi sendiri.
+- Bila lebih dari satu iterasi, pilih iterasi yang dilihat di kanan atas panel bawah. Bagian **Sekali per VU** hanya dijalankan di iterasi pertama, kecuali gagal.
+- Tab **Variabel** menampilkan isi `session` sesudah request yang dipilih, siapa yang mengisinya, dan isi baris CSV-nya.
+- Klik sebuah nilai di response JSON atau header untuk menjadikannya **extract**. Untuk response HTML atau teks, pilih nilainya dengan mouse lalu klik **Buat extract dari pilihan**.
 - Tiap extract menampilkan nilai yang didapat saat uji, atau pemberitahuan bila tidak ditemukan.
 - Tab **Masalah** berisi error dan peringatan dari k6.
+
+## Menulis Kode
+
+Tampilan **Kode** membuka langkah yang sedang dipilih di Tree, dan sebaliknya.
+
+| Tombol | Fungsi |
+|--------|--------|
+| Ctrl+Spasi | Tampilkan saran. Juga muncul sendiri saat mengetik, termasuk isi `session.`, `data.`, dan `parameter.` |
+| Enter / Tab | Pakai saran. Import dari framework ditambahkan sendiri |
+| Ctrl+F / Ctrl+H | Cari / cari dan ganti. F3 dan Shift+F3 berpindah hasil |
+| Ctrl+/ | Jadikan komentar, atau kembalikan |
 
 ## Data CSV
 
@@ -46,7 +71,7 @@ Klik file CSV di kiri, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik
 
 ## Channel
 
-Klik nama channel untuk mengisi `parameter.config.js`: alamat dasar (`BASE_URL`), label `CHANNEL`, dan nilai lain yang dipakai bersama lewat `parameter.NAMA`. **Tes koneksi** mencoba alamat itu dari komputer yang menjalankan dashboard.
+Klik nama channel untuk mengisi `parameter.config.js`: alamat dasar (`BASE_URL`), label `CHANNEL`, batas tunggu request (`TIMEOUT`), dan nilai lain yang dipakai bersama lewat `parameter.NAMA`. **Tes koneksi** mencoba alamat itu dari komputer yang menjalankan dashboard.
 
 ## Keyboard di Tree
 
@@ -54,6 +79,7 @@ Klik nama channel untuk mengisi `parameter.config.js`: alamat dasar (`BASE_URL`)
 |--------|--------|
 | ↑ ↓ ← → | Pindah, buka, dan tutup cabang |
 | Alt+↑ / Alt+↓ | Geser langkah, termasuk keluar masuk transaksi |
+| Ctrl+/ | Nonaktifkan atau aktifkan langkah |
 | Delete | Hapus langkah |
 | Ctrl+S | Simpan |
 

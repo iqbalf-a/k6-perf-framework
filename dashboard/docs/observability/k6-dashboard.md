@@ -18,7 +18,7 @@ Server berjalan di `http://localhost:3000`. Bisa diakses dari jaringan lokal via
 
 | Modul | Isi |
 |-------|-----|
-| **Script** | Script BP sebagai tree atau kode, [uji 1 iterasi](../framework/script-generator), data CSV, dan parameter channel |
+| **Script** | Script BP sebagai tree atau kode, [uji script](../framework/script-generator), data CSV, dan parameter channel |
 | **Scenario** | Daftar BP, pembagian VU, dan bentuk beban, sebagai form atau kode |
 | **Run** | Pilih mode, cek kesiapan, jalankan, dan pantau |
 | **Analisa** | Buka hasil CSV, saring waktunya, dan [bandingkan dengan hasil lain](../cara-run) |

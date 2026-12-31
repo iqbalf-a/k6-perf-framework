@@ -1,5 +1,6 @@
 import { getSession } from '../core/session.js';
 import { jsonpath }   from '../utils/jsonpath.js';
+import { between }    from '../utils/boundary.js';
 
 const NON_AUTH_TOKEN = /csrf|xsrf|refresh|next|page|cursor|continuation/;
 
@@ -111,6 +112,19 @@ export function extractRegex(res, pattern, name, all = false, notFound = 'warnin
     return matches;
 }
 
+// Nilai di antara teks `left` dan `right` (setara LB/RB di web_reg_save_param).
+export function extractBoundary(res, left, right, name, all = false, notFound = 'warning') {
+    const matches = left || right ? between(res.body, left, right) : [];
+    if (matches.length === 0) {
+        handleNotFound(name, `${left ?? ''} … ${right ?? ''}`, notFound);
+        return null;
+    }
+    if (all) saveAllToSession(name, matches);
+    const value = all ? matches : matches[0];
+    saveToSession(name, value);
+    return value;
+}
+
 // Jalankan semua extract milik satu response. Body JSON di-parse SEKALI walau ada
 // banyak extract jsonpath — response besar × banyak extract terasa di CPU load generator.
 export function runExtract(res, extracts) {
@@ -134,7 +148,8 @@ export function runExtract(res, extracts) {
                 break;
             case 'header': extractHeader(res, e.header, e.name, e.notFound); break;
             case 'regex':  extractRegex(res, e.pattern, e.name, e.all, e.notFound); break;
-            default: console.warn(`[extract] type "${e.type}" tidak dikenal untuk "${e.name}" — pakai jsonpath, header, atau regex.`);
+            case 'boundary': extractBoundary(res, e.left, e.right, e.name, e.all, e.notFound); break;
+            default: console.warn(`[extract] type "${e.type}" tidak dikenal untuk "${e.name}" — pakai jsonpath, header, regex, atau boundary.`);
         }
     });
 }

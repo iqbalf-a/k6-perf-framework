@@ -25,6 +25,18 @@ api({
 | `jsonpath` | `path` | JSONPath: `$.data.token` |
 | `header` | `header` | Nama response header |
 | `regex` | `pattern` | Regex — capture group pertama |
+| `boundary` | `left`, `right` | Teks di antara dua batas, seperti LB dan RB di `web_reg_save_param` |
+
+### Boundary
+
+Untuk response HTML atau teks. Batas dicocokkan apa adanya, termasuk spasi dan huruf besar:
+
+```js
+// <input type="hidden" name="_csrf" value="a1b2c3">
+{ name: 'csrf', type: 'boundary', left: 'name="_csrf" value="', right: '"' }
+```
+
+Tanpa `all: true`, yang diambil adalah yang pertama ditemukan.
 
 ### JSONPath Syntax
 
@@ -92,7 +104,7 @@ transaction('BPxxx_03_LoadAssets', () => {
 });
 ```
 
-- `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `excludeHeaders`, `debug`.
+- `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `timeout`, `excludeHeaders`, `debug`.
 - Nama transaksi mengikuti `transaction()` yang membungkusnya. Bentuk lama `batch(tx, fn)` tetap bisa dipakai.
 - `check`, `extract`, dan `api_duration` diproses per item setelah semua response kembali.
 - Bila ada request yang gagal, transaksinya ikut gagal — lihat [Menangani Transaksi Gagal](./transaction-fail).

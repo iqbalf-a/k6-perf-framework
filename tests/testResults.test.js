@@ -1,4 +1,4 @@
-// Unit test hasil uji 1 iterasi → langkah script, extract, dan simpan kode scenario. Jalankan: npm test
+// Unit test hasil uji script → langkah script, extract, dan simpan kode scenario. Jalankan: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -8,7 +8,7 @@ import { readConfig, saveScenarioCode } from '../dashboard/lib/scriptFiles.js';
 import { generateScenarioSource } from '../dashboard/shared/scenario.js';
 import { moduleError } from '../dashboard/src/lib/scriptTemplate.js';
 import { parseScript, walk } from '../dashboard/src/lib/scriptTree.js';
-import { matchCalls, nameFor, pathOf, tryExtract } from '../dashboard/src/lib/testResults.js';
+import { boundaryAt, matchCalls, matchIteration, nameFor, pathOf, tryExtract, variablesAt, wordBefore } from '../dashboard/src/lib/testResults.js';
 
 const temp = (t) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'k6-uji-')); t.after(() => fs.rmSync(dir, { recursive: true })); return dir; };
 
@@ -76,4 +76,44 @@ test('channel: daftar BP berisi jumlah langkah dan data CSV-nya', () => {
     assert.equal(bps[0].bp, 'PizzaOrder');
     assert.equal(bps[0].transactions, 5);
     assert.equal(bps[0].requests, 6);
+});
+
+test('boundaryAt: batas terpendek yang tepat menunjuk teks yang dipilih', () => {
+    const html = '<input name="a" value="satu">\n<input name="csrf" value="dua">';
+    const at = html.indexOf('dua');
+    const rule = boundaryAt(html, at, at + 3);
+    assert.equal(tryExtract(rule, { resBody: { body: html } }), 'dua');
+    assert.equal(rule.right, '"');
+    assert.equal(boundaryAt(html, 0, 3), null);
+    assert.equal(boundaryAt('kosong x x x', 7, 8) === null || tryExtract(boundaryAt('kosong x x x', 7, 8), { resBody: { body: 'kosong x x x' } }) === 'x', true);
+    assert.deepEqual(tryExtract({ type: 'boundary', rule: 'value="', right: '"', all: true }, { resBody: { body: html } }), ['satu', 'dua']);
+});
+
+test('variablesAt: isi session sesudah tiap request', () => {
+    const calls = [
+        { vars: { token: 'a', x: 1 }, saved: ['token'], gone: [] },
+        { vars: { id_1: 5, id_count: 1 }, saved: ['id'], gone: ['x'] },
+        { vars: { token: 'b' }, saved: [], gone: [] },
+    ];
+    assert.deepEqual(variablesAt(calls, 0).map((v) => [v.name, v.value, v.from, v.extracted, v.changed]), [['token', 'a', 0, true, true], ['x', 1, 0, false, true]]);
+    assert.deepEqual(variablesAt(calls, 2).map((v) => [v.name, v.value, v.from, v.extracted, v.changed]), [['id_1', 5, 1, true, false], ['id_count', 1, 1, true, false], ['token', 'b', 2, false, true]]);
+    assert.deepEqual(variablesAt([{ }], 0), []);
+});
+
+test('matchIteration: hanya request iterasi itu, bagian sekali per VU tetap ikut', () => {
+    const { roots } = parseScript("runScript({ init: () => { api({ url: '/login' }); }, fn: () => { api({ url: '/a' }); } });");
+    const calls = [{ init: true, iter: 1, url: 'http://x/login' }, { iter: 1, url: 'http://x/a' }, { iter: 2, url: 'http://x/a' }].map((c) => ({ method: 'GET', ...c }));
+    assert.deepEqual([...matchIteration(roots, calls, 2).values()], [[0], [2]]);
+    assert.deepEqual([...matchIteration(roots, calls, 1).values()], [[0], [1]]);
+    // login gagal diulang tiap iterasi: masing-masing menampilkan percobaannya sendiri
+    const again = [1, 2].map((iter) => ({ ...calls[0], iter, ok: false }));
+    assert.deepEqual([...matchIteration(roots, again, 1).values()], [[0]]);
+    assert.deepEqual([...matchIteration(roots, again, 2).values()], [[1]]);
+});
+
+test('wordBefore: nama variabel dari sekitar teks yang dipilih', () => {
+    const html = '<input type="hidden" name="_csrf" value="abc">', js = 'var nonce = "xyz";';
+    assert.equal(wordBefore(html, html.indexOf('abc')), '_csrf');
+    assert.equal(wordBefore(js, js.indexOf('xyz')), 'nonce');
+    assert.equal(wordBefore('=1', 1), 'nilai');
 });

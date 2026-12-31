@@ -6,8 +6,9 @@ import { fmtN } from '../lib/format.js';
 import { dataColumns } from '../lib/scriptTree.js';
 import { BTN, BTN_GHOST, BTN_OUTLINE, CHECKBOX, cx, LINK, TEXTAREA } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
+import { CodeArea } from '../components/CodeEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { CodeArea, Empty, FormDialog, Link, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
+import { Empty, FormDialog, Link, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
 
 const ROW = 30, SPARE = 12;
 const SECRET = /pass|pwd|pin$|^pin|secret|token|sandi|otp/i;
@@ -137,7 +138,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
         {doc.message && <Notice tone={doc.message.tone} onClose={() => doc.setMessage(null)}>{doc.message.text}</Notice>}
         {template && <Notice tone="good">Contoh bawaan framework, hanya untuk dibaca.</Notice>}
       </Messages>
-      {view === 'text' ? <CodeArea label="Teks CSV" value={text ?? ''} readOnly={template} onChange={(v) => doc.change(v, { step: false })} /> : (
+      {view === 'text' ? <CodeArea plain label="Teks CSV" value={text ?? ''} readOnly={template} onChange={(v) => doc.change(v, { step: false })} /> : (
         <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-px min-h-0">
           <Panel title={`${fmtN(rows.length)} baris`} bodyClass="overflow-hidden" actions={!template && (
             <span className="flex">

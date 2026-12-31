@@ -22,7 +22,7 @@ Klik foto inisialmu di kanan atas, lalu **Atur pengguna** dan **Tambah pengguna*
 |---|---|---|---|
 | Melihat test yang berjalan dan hasilnya | Ya | Ya | Ya |
 | Membuat script, data CSV, dan scenario | Ya | Ya | Tidak |
-| Menjalankan test dan uji 1 iterasi | Ya | Ya | Tidak |
+| Menjalankan test dan uji script | Ya | Ya | Tidak |
 | Menghentikan test, membatalkan antrean | Milik siapa pun | Miliknya sendiri | Tidak |
 | Mengatur pengguna | Ya | Tidak | Tidak |
 

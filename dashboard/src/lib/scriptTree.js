@@ -10,7 +10,14 @@
      batch        batch(() => { … })
      block        if / for / while (…) { … }
      api          api({ … })          delay  sleep(…) / think(…)
-     header       addAutoHeader(k, v) code   selain itu                              */
+     header       addAutoHeader(k, v) code   selain itu
+     off          langkah nonaktif: ditulis sebagai komentar bertanda, jadi tidak ikut
+                  dijalankan. inner = { node, src } langkah aslinya (null bila tak terbaca)
+
+   Bentuk langkah nonaktif:   //~ api({          ← baris pertama
+                              //|     url: '/x',
+                              //| });
+   Baris yang indentasinya lebih kecil (isi template literal) ditulis //|| di kolom 0. */
 import { moduleError, parses, quote } from './scriptTemplate.js';
 
 export const CONTAINERS = new Set(['init', 'fn', 'transaction', 'batch', 'block']);
@@ -130,6 +137,8 @@ function parser(src, T) {
     }
     return obj;
   }
+  // Langkah nonaktif selalu mulai di barisnya sendiri.
+  const isOff = (i) => T[i].v.startsWith('//~') && ownLine(src, T[i].s);
   const isObject = (r) => is(r.a, '{') && T[r.a].m === r.b;
   const isArray  = (r) => is(r.a, '[') && T[r.a].m === r.b;
 
@@ -203,20 +212,31 @@ function parser(src, T) {
     let i = brace + 1, prevEnd = T[brace].e, lastComment = T[brace].e;
     while (i < close) {
       let from = null;
-      for (; i < close && T[i].t === 'comment'; i++) {
+      for (; i < close && T[i].t === 'comment' && !isOff(i); i++) {
         if (from === null && children.length && !src.slice(prevEnd, T[i].s).includes('\n')) prevEnd = children.at(-1).end = T[i].e; // komentar di baris yang sama
         else from ??= T[i].s;
         lastComment = T[i].e;
       }
       if (i >= close) break;
+      if (T[i].t === 'comment') {
+        let z = i;
+        while (T[z + 1]?.t === 'comment' && T[z + 1].v.startsWith('//|')) z++;
+        const node = { kind: 'off', path: `${path}.${children.length}`, prevEnd, from: from ?? T[i].s, start: T[i].s, end: T[z].e };
+        const text = turnedOn(src, node), wrapped = `runScript({ fn: () => {\n${text}\n} });`;
+        node.inner = { node: parseScript(wrapped).roots[0]?.children[0].children[0] ?? null, src: wrapped, text };
+        children.push(node);
+        lastComment = prevEnd = node.end;
+        i = z + 1;
+        continue;
+      }
       const z = endOfStatement(i, close);
       if (!is(i, ';')) {
         const node = { ...classify(i, z), prevEnd, from: from ?? T[i].s, start: T[i].s, end: T[z].e };
         // tx = 'nama'; transaction(tx, …) → satu item: namanya bisa diubah & keduanya bergeser bersama.
         const assign = children.at(-1)?.assign;
         if (node.kind === 'transaction' && assign && assign.id === node.name.source) {
-          const { prevEnd: before, from: start } = children.pop();
-          Object.assign(node, { name: assign.value, prevEnd: before, from: start });
+          const { prevEnd: before, from: start, start: first } = children.pop();
+          Object.assign(node, { name: assign.value, prevEnd: before, from: start, first });
         }
         node.path = `${path}.${children.length}`;
         if (node.brace !== undefined) Object.assign(node, body(node.brace, node.path));
@@ -394,7 +414,7 @@ function reindent(text, by) {
   let inside;
   try { inside = lex(text).tokens.filter((t) => t.t === 'tpl'); } catch { return text; }
   return text.replace(/\n([ \t]*)(?=\S)/g, (all, ws, at) => {
-    if (inside.some((t) => t.s < at && at < t.e)) return all;
+    if (inside.some((t) => t.s < at && at < t.e) || text.startsWith('//||', at + 1)) return all;
     return `\n${by > 0 ? ' '.repeat(by) + ws : ws.slice(Math.min(-by, ws.length))}`;
   });
 }
@@ -433,8 +453,9 @@ export function renameProp(src, item, name) {
   return replace(src, item.keyRange, keySource(name.trim()));
 }
 
-export const EXTRACT_FIELD = { jsonpath: 'path', header: 'header', regex: 'pattern' };
-/* Satu baris extract → { name, type, rule, all, notFound }, atau null bila bukan bentuk sederhana. */
+export const EXTRACT_FIELD = { jsonpath: 'path', header: 'header', regex: 'pattern', boundary: 'left' };
+/* Satu baris extract → { name, type, rule, right, all, notFound }, atau null bila bukan bentuk
+   sederhana. boundary: rule = teks sebelum nilainya, right = teks sesudahnya. */
 export function readExtract(element) {
   const out = { name: '', type: '', rule: '', all: false, notFound: '' };
   if (!element.object || element.object.commented) return null;
@@ -442,18 +463,19 @@ export function readExtract(element) {
     const t = it.value && !it.shorthand ? single(it.value.source) : null;
     if (it.key === 'all' && /^(true|false)$/.test(it.value.source)) out.all = it.value.source === 'true';
     else if (it.key === 'pattern' && t === 're') out.rule = it.value.source;
-    else if (t === 'str' && ['name', 'type', 'notFound'].includes(it.key)) out[it.key] = literal(it.value.source);
+    else if (t === 'str' && ['name', 'type', 'notFound', 'right'].includes(it.key)) out[it.key] = literal(it.value.source);
     else if (t === 'str' && Object.values(EXTRACT_FIELD).includes(it.key)) out.rule = literal(it.value.source);
     else return null;
   }
+  if (out.type === 'boundary') out.right ??= '';
   return EXTRACT_FIELD[out.type] ? out : null;
 }
-export function writeExtract({ name, type, rule, all, notFound }) {
+export function writeExtract({ name, type, rule, right, all, notFound }) {
   if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error('Nama hanya boleh huruf, angka, dan _ (dipakai sebagai session.nama).');
-  if (!rule) throw new Error('Tidak boleh kosong.');
+  if (!rule || (type === 'boundary' && !right)) throw new Error('Tidak boleh kosong.');
   const regex = type === 'regex' && /^\/.+\/[a-z]*$/.test(rule);
   if (regex && parses(`return ${rule};`)) throw new Error('Regex tidak valid.');
-  return `{ name: ${quote(name)}, type: '${type}', ${EXTRACT_FIELD[type]}: ${regex ? rule : quote(rule)}${all ? ', all: true' : ''}${notFound ? `, notFound: ${quote(notFound)}` : ''} }`;
+  return `{ name: ${quote(name)}, type: '${type}', ${EXTRACT_FIELD[type]}: ${regex ? rule : quote(rule)}${type === 'boundary' ? `, right: ${quote(right)}` : ''}${all ? ', all: true' : ''}${notFound ? `, notFound: ${quote(notFound)}` : ''} }`;
 }
 export const addExtract = (src, object, row) => {
   const it = object.items.find((x) => x.key === 'extract');
@@ -483,6 +505,22 @@ export function insertNode(src, box, index, text) {
   const tail = src.slice(box.contentEnd, box.close);
   return `${src.slice(0, box.contentEnd)}\n${indent}${code}${tail.includes('\n') ? tail : `\n${indent.slice(4)}`}${src.slice(box.close)}`;
 }
+
+/* Nonaktifkan langkah (jadi komentar bertanda) atau aktifkan lagi, persis seperti semula. */
+export function turnOff(src, node) {
+  const start = node.first ?? node.start, indent = indentAt(src, start);
+  const text = src.slice(start, node.end).split('\n').map((line, i) => {
+    if (i === 0) return `//~ ${line}`;
+    return line.startsWith(indent) && line.trim() ? `${indent}//| ${line.slice(indent.length)}` : `//||${line}`;
+  }).join('\n');
+  // Sisa baris (bila ada) harus pindah, supaya tidak ikut menjadi komentar.
+  const rest = /^[ \t]*(?=\S)/.exec(src.slice(node.end)), lead = ownLine(src, start) ? '' : '\n';
+  return `${src.slice(0, start)}${lead}${text}${rest ? '\n' : ''}${src.slice(node.end)}`;
+}
+const turnedOn = (src, node) => src.slice(node.start, node.end).split('\n')
+  .map((line, i) => (i === 0 ? line.replace(/^\/\/~ ?/, '') : line.startsWith('//||') ? line.slice(4) : line.replace(/^([ \t]*)\/\/\| ?/, '$1'))).join('\n');
+export const turnOn = (src, node) => replace(src, node, turnedOn(src, node));
+
 export const removeNode = (src, node) => src.slice(0, node.prevEnd) + src.slice(node.end);
 export const nodeText = (src, node) => reindent(src.slice(node.from, node.end), -indentAt(src, node.start).length);
 

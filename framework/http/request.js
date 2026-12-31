@@ -14,6 +14,7 @@ import { lokiActive, pushLoki } from '../observability/loki.js';
 import { bodyMatches } from '../utils/expectBody.js';
 import { redactBody, redactKeys } from '../utils/redact.js';
 import { stablePath } from '../utils/stablePath.js';
+import { timeoutParam } from '../utils/timeout.js';
 import { runExtract } from './extract.js';
 import { inspectActive, emitInspect, clipBody } from './inspect.js';
 import { runState, trxState } from './_trxState.js';
@@ -60,6 +61,7 @@ export function prepareRequest(request, defaultTransaction) {
         extract = [],
         debug = false,
         expectBody,
+        timeout,               // detik; mengalahkan parameter.TIMEOUT
     } = request;
     const url = fullUrl(request.url);
 
@@ -91,7 +93,7 @@ export function prepareRequest(request, defaultTransaction) {
         debug  : debug || DEBUG_ALL,
         body   : method === 'OPTIONS' ? null : encodeBody(body, finalHeaders),
         headers: finalHeaders,
-        params : { headers: finalHeaders, tags, responseCallback: responseCallbackFor(expected) },
+        params : { headers: finalHeaders, tags, responseCallback: responseCallbackFor(expected), ...timeoutParam(timeout, runState.timeout) },
     };
 }
 
@@ -136,7 +138,7 @@ export function handleResponse(p, res, { batch = false } = {}) {
             p.extract.forEach(e => console.log(box(`[DEBUG EXTRACT] ${p.name}`, [
                 `Extract name  : ${e.name}`,
                 `Extract type  : ${e.type}`,
-                `Extract path  : ${e.path || e.pattern || e.header || '-'}`,
+                `Extract path  : ${e.path || e.pattern || e.header || (e.left !== undefined ? `${e.left} … ${e.right}` : '-')}`,
                 `Extract value : ${JSON.stringify(session[e.name])}`,
             ])));
         }
@@ -147,7 +149,8 @@ export function handleResponse(p, res, { batch = false } = {}) {
             tx: p.transaction, api: p.name, method: p.method, url: p.url, ...(batch && { batch }),
             reqHeaders: p.headers, reqBody: clipBody(p.body),
             status: res.status, ok: isSuccess, bodyOk, duration: Math.round(duration),
-            resHeaders: res.headers, resBody: clipBody(res.body),
+            resHeaders: res.headers, resBody: clipBody(res.body), ...(res.error && { error: res.error }),
+            init: Boolean(runState.visited), saved: p.extract.map(e => e.name),
         });
     }
 

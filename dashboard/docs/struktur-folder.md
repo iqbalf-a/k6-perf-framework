@@ -26,9 +26,9 @@ k6-perf-framework/
 │   │   ├── batch.js              # Paralel request — batch(() => { api(); api(); })
 │   │   ├── _batchState.js        # Queue per-VU untuk batch (internal)
 │   │   ├── _trxState.js          # Transaksi yang sedang berjalan (internal)
-│   │   ├── inspect.js            # Data untuk Uji 1 iterasi di dashboard
+│   │   ├── inspect.js            # Data untuk tombol Uji di dashboard
 │   │   ├── headers.js            # Auto-header per VU
-│   │   ├── extract.js            # Ekstrak nilai dari response (jsonpath/header/regex)
+│   │   ├── extract.js            # Ekstrak nilai dari response (jsonpath/header/regex/boundary)
 │   │   └── transaction.js        # Grouping + TPS metrics (pass/fail) + IterationAbortError
 │   │
 │   ├── auth/basicAuth.js         # basicAuth(username, password) → base64
@@ -41,6 +41,9 @@ k6-perf-framework/
 │   │   ├── redact.js             # Samarkan password/token di log
 │   │   ├── random.js             # uuid(), randomInt(), randomItem(), randomString()
 │   │   ├── expectBody.js         # Cocokkan isi response
+│   │   ├── boundary.js           # Teks di antara dua batas (LB/RB)
+│   │   ├── timeout.js            # Batas tunggu request
+│   │   ├── changes.js            # Perubahan session antar request, untuk tombol Uji
 │   │   ├── stablePath.js         # /orders/100234 → /orders/{id} untuk tag & nama check
 │   │   ├── watchColumns.js       # Deteksi kolom CSV yang tidak ada
 │   │   └── jsonpath.js           # helper jsonpath

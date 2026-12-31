@@ -41,8 +41,8 @@ function buildChecks({ check, detail, plan, mode }) {
   const untested = tested.find((t) => t.label[1] === 'text-muted'), failed = tested.find((t) => t.label[1].includes('text-bad'));
   if (tested.length) {
     const t = failed || untested;
-    out.push(t ? { ok: null, title: failed ? 'Uji 1 iterasi terakhir gagal' : 'Belum diuji 1 iterasi', text: failed ? `${t.b.name}: ${t.label[0]}` : `${t.b.name}. Uji dulu supaya kesalahan script ketahuan sebelum beban naik.`, to: script(t.b), link: 'Uji' }
-      : { ok: true, title: 'Uji 1 iterasi berhasil', text: tested.length === 1 ? `${tested[0].b.name}, ${tested[0].label[0].split(', ')[1]}` : `${tested.length} BP` });
+    out.push(t ? { ok: null, title: failed ? 'Uji script terakhir gagal' : 'Script belum diuji', text: failed ? `${t.b.name}: ${t.label[0]}` : `${t.b.name}. Uji dulu supaya kesalahan script ketahuan sebelum beban naik.`, to: script(t.b), link: 'Uji' }
+      : { ok: true, title: 'Uji script berhasil', text: tested.length === 1 ? `${tested[0].b.name}, ${tested[0].label[0].split(', ')[1]}` : `${tested.length} BP` });
   }
 
   const withCsv = bps.map((b, i) => ({ ...b, vus: plan.bps[i]?.vus || 0 })).filter((b) => b.csv);

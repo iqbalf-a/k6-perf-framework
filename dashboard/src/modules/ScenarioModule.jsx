@@ -8,10 +8,11 @@ import { createStore, useStore } from '../lib/store.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx, INPUT } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { useScenarios, useTabs } from '../lib/useTabs.js';
+import { CodeArea } from '../components/CodeEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ScenarioItems, useRunning } from '../components/Lists.jsx';
 import { LoadChart, LoadSummary } from '../components/LoadChart.jsx';
-import { CodeArea, CopyButton, Dock, Empty, FormDialog, Link, Main, Messages, Modal, Notice, Panel, Segmented, SideFilter, SideGroup, TextInput, UnitInput, Workspace } from '../components/common.jsx';
+import { CopyButton, Dock, Empty, FormDialog, Link, Main, Messages, Modal, Notice, Panel, Segmented, SideFilter, SideGroup, TextInput, UnitInput, Workspace } from '../components/common.jsx';
 
 // Modul lain meminta scenario baru dengan newScenario.set({ at: Date.now() }).
 export const newScenario = createStore({ at: 0 });

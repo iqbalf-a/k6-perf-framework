@@ -5,6 +5,9 @@ import { IterationAbortError } from '../http/transaction.js';
 import { runState } from '../http/_trxState.js';
 import { clearAutoHeaders, restoreHeaders, snapshotHeaders } from '../http/headers.js';
 import { pushLoki } from '../observability/loki.js';
+import { toTimeout } from '../utils/timeout.js';
+import { inspectActive, emitIteration } from '../http/inspect.js';
+import { getVuUserIndex } from './vuContext.js';
 
 // Entry point standar untuk setiap fungsi BP — setara "Action" di LoadRunner VuGen.
 // Menangani: ambil data VU, set session.channel, try/catch IterationAbortError,
@@ -16,6 +19,7 @@ import { pushLoki } from '../observability/loki.js';
 //   name      — nama BP untuk pesan error (biasanya nama fungsi BP)
 //   parameter — [opsional] object dari parameter.config.js; parameter.CHANNEL dipakai
 //               sebagai label group Grafana (tag: ::CHANNEL); default: 'default'
+//               parameter.TIMEOUT (detik) = batas tunggu tiap request; default: 60
 //               parameter.BASE_URL dipakai untuk url relatif: api({ url: '/api/login' })
 //   init      — [opsional] init(data, session): dijalankan SEKALI per VU, sebelum iterasi
 //               pertama (setara vuser_init), biasanya login. Session, auto-header, dan
@@ -36,7 +40,9 @@ export function runScript(options) {
     session.channel = parameter?.CHANNEL;   // jika tidak di-set → transaction() pakai 'default'
 
     runState.baseUrl = parameter?.BASE_URL || '';
+    runState.timeout = toTimeout(parameter?.TIMEOUT);
     runState.unauthorized = false;
+    if (inspectActive) emitIteration({ ...data }, options.dataset ? getVuUserIndex(options.dataset.length) + 1 : null);
 
     try {
         if (init) startFromInit(name, session, () => init(data, session));

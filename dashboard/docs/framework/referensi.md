@@ -35,7 +35,7 @@ export function BP001_Transfer() {
 | `name` | ya | Nama BP, muncul di pesan error |
 | `fn(data, session)` | ya | Flow bisnis, dijalankan tiap iterasi |
 | `init(data, session)` | | Dijalankan sekali per VU sebelum iterasi pertama, setara `vuser_init` |
-| `parameter` | | Object dari `parameter.config.js`. `BASE_URL` dan `CHANNEL` dibaca dari sini |
+| `parameter` | | Object dari `parameter.config.js`. `BASE_URL`, `CHANNEL`, dan `TIMEOUT` (batas tunggu tiap request, dalam detik) dibaca dari sini |
 | `dataset` | | Hasil `loadCSV()`. Jangan ditulis bila BP tidak butuh CSV |
 
 ### Login sekali dengan init
@@ -60,6 +60,7 @@ Tanpa `init`, isi session tetap ada antar iterasi seperti sebelumnya.
 | `headers` | | Tambahan untuk request ini saja |
 | `excludeHeaders` | | Array nama auto-header yang tidak dikirim di request ini |
 | `expectedStatus` | `200` | Angka atau array |
+| `timeout` | | Batas tunggu dalam detik, mis. `10`. Lewat dari itu request dihentikan dan dicatat gagal. Default: `parameter.TIMEOUT`, atau 60 |
 | `expectBody` | | Isi response yang diharapkan, lihat di bawah |
 | `extract` | | Lihat [Extract & Batch](./extract-batch) |
 | `transaction` | transaksi yang berjalan | Tidak perlu diisi bila `api()` ada di dalam `transaction()` |

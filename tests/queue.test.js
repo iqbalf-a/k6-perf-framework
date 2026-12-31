@@ -27,7 +27,7 @@ test('antrean: berurutan, dengan jeda di antara dua test', (t) => {
     assert.equal(s.started.length, 2);
 });
 
-test('antrean: uji 1 iterasi di masa jeda menunda, bukan menghilangkan', (t) => {
+test('antrean: uji script di masa jeda menunda, bukan menghilangkan', (t) => {
     const s = setup(t);
     s.queue.add({ scenario: 'a' });
     s.finish(); t.mock.timers.tick(5_000);

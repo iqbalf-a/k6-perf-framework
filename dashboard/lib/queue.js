@@ -20,7 +20,7 @@ export function createQueue({ start, busy, gap = GAP_MS }) {
   }
   function advance() {
     timer = null;
-    if (busy()) return;   // uji 1 iterasi menyela di masa jeda: dilanjutkan oleh finished()
+    if (busy()) return;   // uji script menyela di masa jeda: dilanjutkan oleh finished()
     nextAt = null;
     for (const job of waiting()) {
       try { start(job); } catch (err) { job.error = err.message; continue; }   // tetap terlihat, yang berikutnya jalan
@@ -41,7 +41,7 @@ export function createQueue({ start, busy, gap = GAP_MS }) {
     },
     find: (id) => jobs.find((j) => j.id === id),
     remove(match) { jobs = jobs.filter((j) => !match(j)); if (!waiting().length) arm(0); },
-    /* k6 baru selesai. Setelah test ada jeda; setelah uji 1 iterasi tidak perlu. */
+    /* k6 baru selesai. Setelah test ada jeda; setelah uji script tidak perlu. */
     finished(kind) { arm(kind === 'run' ? gap : Math.max(0, (nextAt || 0) - Date.now())); },
   };
 }

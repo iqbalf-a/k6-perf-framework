@@ -1,10 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Inspect mode — dipakai "Uji 1 iterasi" di dashboard.
+// Inspect mode — dipakai tombol Uji di dashboard.
 // Saat k6 dijalankan dengan -e INSPECT=1, api()/batch() menulis satu baris JSON
-// per request via console.log dengan prefix @@REQRES. Dashboard mem-parse baris
+// per request via console.log dengan prefix @@REQRES, dan satu baris @@ITER di awal
+// tiap iterasi. Dashboard mem-parse baris
 // ini dari stream log untuk menampilkan detail request/response per API.
 // Di run normal (tanpa INSPECT) modul ini tidak melakukan apa-apa.
 // ─────────────────────────────────────────────────────────────────────────────
+
+import { getSession } from '../core/session.js';
+import { trackChanges } from '../utils/changes.js';
 
 export const inspectActive = __ENV.INSPECT === '1';
 
@@ -18,10 +22,22 @@ export function clipBody(raw) {
         : { body: str, truncated: false, size: str.length };
 }
 
+// Awal satu iterasi: data CSV yang dipakai dan nomor barisnya (null = tanpa CSV).
+export function emitIteration(data, row) {
+    write('@@ITER ', { iter: __ITER + 1, row, data });
+}
+
+const last = new Map();   // isi session saat baris terakhir ditulis
+
+// vars / gone = perubahan session sejak request sebelumnya, termasuk hasil extract request ini.
 export function emitInspect(entry) {
+    write('@@REQRES ', { iter: __ITER + 1, ...entry, ...trackChanges(last, getSession()) });
+}
+
+function write(prefix, entry) {
     if (!inspectActive) return;
     try {
-        console.log('@@REQRES ' + JSON.stringify(entry));
+        console.log(prefix + JSON.stringify(entry));
     } catch {
         // entry tidak bisa di-serialize — jangan ganggu jalannya test
     }

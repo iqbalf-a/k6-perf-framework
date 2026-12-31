@@ -1,4 +1,4 @@
-/* Dua hal yang bisa dijalankan k6: test (modul Run) dan uji 1 iterasi (modul Script).
+/* Dua hal yang bisa dijalankan k6: test (modul Run) dan uji script (modul Script).
    Server hanya menjalankan satu pada satu waktu. */
 import { addPoint } from '../../lib/liveStats.js';
 import { getJson, postJson } from './api.js';
@@ -48,9 +48,10 @@ export const run = createK6Stream('run', NO_RUN, {
   error(error) { run.set({ error }); setTimeout(syncRuns); },
 });
 
-// ── Uji 1 iterasi ────────────────────────────────────────────────────────────
-const NO_TEST = { target: null, calls: [], error: '', startedAt: 0 };
-const PREFIX = '@@REQRES ';
+// ── Uji script ───────────────────────────────────────────────────────────────
+// calls: request yang terkirim · iters: awal tiap iterasi { iter, row, data }
+const NO_TEST = { target: null, calls: [], iters: [], error: '', startedAt: 0 };
+const PREFIX = { calls: '@@REQRES ', iters: '@@ITER ' };
 export const inspectLog = createLog();
 export const inspect = createK6Stream('inspect', NO_TEST, {
   start(info) {
@@ -59,21 +60,22 @@ export const inspect = createK6Stream('inspect', NO_TEST, {
     if (info) setTimeout(syncRuns);   // baris atas langsung ikut berubah, juga saat selesai
   },
   // Server mengirim baris utuh. k6 memakai --log-format=json: baris @@REQRES = satu
-  // request beserta respons-nya, sisanya log biasa.
+  // request beserta respons-nya, @@ITER = awal satu iterasi, sisanya log biasa.
   log(text) {
-    const found = [];
+    const found = { calls: [], iters: [] };
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       let entry = null;
       try { entry = JSON.parse(line); } catch { /* bukan JSON: tampilkan apa adanya */ }
       if (typeof entry?.msg !== 'string') { inspectLog.append(`${line}\n`); continue; }
-      if (entry.msg.startsWith(PREFIX)) {
-        try { found.push(JSON.parse(entry.msg.slice(PREFIX.length))); continue; } catch { /* jatuh ke log */ }
+      const kind = Object.keys(PREFIX).find((k) => entry.msg.startsWith(PREFIX[k]));
+      if (kind) {
+        try { found[kind].push(JSON.parse(entry.msg.slice(PREFIX[kind].length))); continue; } catch { /* jatuh ke log */ }
       }
       if (entry.level === 'error') inspect.set((s) => ({ error: s.error || entry.msg.split('\n')[0] })); // error pertama = penyebab
       inspectLog.append(`${entry.level ? `[${entry.level}] ` : ''}${entry.msg}\n`);
     }
-    if (found.length) inspect.set((s) => ({ calls: [...s.calls, ...found] }));
+    if (found.calls.length || found.iters.length) inspect.set((s) => ({ calls: [...s.calls, ...found.calls], iters: [...s.iters, ...found.iters] }));
   },
   done(d, status) { const s = inspect.get(); if (s.target) remember(s, status); setTimeout(syncRuns); },
   error(message) { inspectLog.append(`[error] ${message}\n`); inspect.set((s) => ({ error: s.error || message })); setTimeout(syncRuns); },

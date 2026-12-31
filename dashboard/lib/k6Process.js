@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Menjalankan proses k6. Satu run pada satu waktu (dipakai bersama oleh modul Run
-// dan Uji 1 iterasi). Run adalah milik SERVER, bukan milik tab browser: menutup
+// dan Uji script). Run adalah milik SERVER, bukan milik tab browser: menutup
 // atau me-refresh tab tidak menghentikan test, dan tab mana pun bisa menyambung
 // lewat attach() lalu menerima ulang riwayatnya.
 //
@@ -53,7 +53,7 @@ export function createK6Runner({ bin, cwd }) {
   }
 
   /* kind: 'run' | 'inspect'. live=true: log disaring + statistik (modul Run);
-     live=false: log diteruskan utuh (uji 1 iterasi mem-parse isinya).
+     live=false: log diteruskan utuh (uji script mem-parse isinya).
      transactions: nama transaksi yang angkanya ditampilkan sendiri-sendiri.
      onFinal({ code, stopped, points, tx }): dipanggil saat run selesai dengan angka akhir. */
   async function start({ kind, live, args, env, testid, cmd, info = {}, doneInfo = {}, transactions = [], onExit = () => {}, onFinal = () => {} }) {
