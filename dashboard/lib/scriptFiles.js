@@ -68,6 +68,40 @@ function store(scriptsDir, file, content, { previous, overwrite }) {
 
 export const baseUrlOf = (config) => /^\s*BASE_URL\s*:\s*(['"`])(.*?)\1/m.exec(config || '')?.[2] ?? null;
 
+/* Teks yang dicari di semua script & parameter.config.js (tanpa membedakan huruf besar).
+   → { total, hits: [{ channel, bp, line, text }] }. bp null = parameter.config.js */
+export function searchScripts(scriptsDir, { q }, max = 60) {
+  const query = String(q || '').trim().toLowerCase();
+  const out = { total: 0, hits: [] };
+  if (query.length < 2) return out;
+  const channels = listScripts(scriptsDir).sort((a, b) => (a.channel === '_template') - (b.channel === '_template'));
+  for (const { channel, config, bps } of channels) {
+    const files = [...(config ? [[null, 'parameter.config.js']] : []), ...bps.filter((b) => b.script).map(({ bp }) => [bp, `${bp}/${bp}.js`])];
+    for (const [bp, file] of files) {
+      (read(path.join(scriptsDir, channel, file)) || '').split(/\r?\n/).forEach((text, i) => {
+        if (!text.toLowerCase().includes(query)) return;
+        out.total++;
+        if (out.hits.length < max) out.hits.push({ channel, bp, line: i + 1, text: text.trim().slice(0, 300) });
+      });
+    }
+  }
+  return out;
+}
+
+/* Script yang sleep()-nya memakai pengganti dari framework (jeda bisa dilewati saat diuji).
+   Nomor baris tidak berubah. null = tidak memakai sleep dari 'k6'. */
+export function swapSleep(code) {
+  let found = false;
+  const out = code.replace(/^import\s*\{([^}]*)\}\s*from\s*(['"])k6\2;?/gm, (all, list) => {
+    const names = list.split(',').map((s) => s.trim()).filter(Boolean), own = names.filter((n) => /^sleep\b/.test(n));
+    if (!own.length) return all;
+    found = true;
+    const rest = names.filter((n) => !own.includes(n));
+    return `${rest.length ? `import { ${rest.join(', ')} } from 'k6'; ` : ''}import { ${own.join(', ')} } from '../../../../framework/core/pause.js';${'\n'.repeat(all.split('\n').length - 1)}`;
+  });
+  return found ? out : null;
+}
+
 export function readScript(scriptsDir, { channel, bp }) {
   checkNames(channel, bp);
   const code = read(path.join(scriptsDir, channel, bp, `${bp}.js`));

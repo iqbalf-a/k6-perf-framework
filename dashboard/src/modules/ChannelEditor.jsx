@@ -1,6 +1,7 @@
 import React from 'react';
 import { getJson, postJson } from '../lib/api.js';
 import { fmtN } from '../lib/format.js';
+import { useJump } from '../lib/jump.js';
 import { lastTest } from '../lib/runs.js';
 import { parseConfig, readText, removeItem, replace, setProp, writeExpression, writeText } from '../lib/scriptTree.js';
 import { moduleError, quote } from '../lib/scriptTemplate.js';
@@ -36,6 +37,8 @@ export function ChannelEditor({ tabs, active, channel, go, onDirty, onSaved, onN
     store: (code, how) => postJson('/api/scripts/config', { channel, code, ...how }),
   });
   useSaveKey(active && !template, doc.save);
+  const [reveal, setReveal] = React.useState(null);
+  useJump(channel, active, doc.text, (at) => { setView('code'); setReveal({ at }); });
   const code = doc.text ?? '';
   const { object, error } = React.useMemo(() => parseConfig(code), [code]);
   const items = object?.items || [];
@@ -78,7 +81,7 @@ export function ChannelEditor({ tabs, active, channel, go, onDirty, onSaved, onN
         {doc.message && <Notice tone={doc.message.tone} onClose={() => doc.setMessage(null)}>{doc.message.text}</Notice>}
         {template && <Notice tone="good">Contoh bawaan framework, hanya untuk dibaca.</Notice>}
       </Messages>
-      {view === 'code' && <CodeArea label="Kode parameter.config.js" value={code} readOnly={template} onChange={(v) => doc.change(v, { step: false })} error={doc.text !== null && !doc.message && (error || moduleError(code))} />}
+      {view === 'code' && <CodeArea label="Kode parameter.config.js" value={code} readOnly={template} reveal={reveal} onChange={(v) => doc.change(v, { step: false })} error={doc.text !== null && !doc.message && (error || moduleError(code))} />}
       {view === 'form' && (
         <>
           <Panel title="BP di channel ini" bodyClass="overflow-auto scroll-thin max-h-[32vh]" actions={!template && (

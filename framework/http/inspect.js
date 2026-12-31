@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // Inspect mode — dipakai tombol Uji di dashboard.
 // Saat k6 dijalankan dengan -e INSPECT=1, api()/batch() menulis satu baris JSON
-// per request via console.log dengan prefix @@REQRES, dan satu baris @@ITER di awal
-// tiap iterasi. Dashboard mem-parse baris
-// ini dari stream log untuk menampilkan detail request/response per API.
+// per request via console.log dengan prefix @@REQRES, satu baris @@ITER di awal
+// tiap iterasi, dan satu baris @@TRX tiap transaksi selesai. Dashboard mem-parse
+// baris ini dari stream log untuk menampilkan detail request/response per API.
 // Di run normal (tanpa INSPECT) modul ini tidak melakukan apa-apa.
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -25,6 +25,11 @@ export function clipBody(raw) {
 // Awal satu iterasi: data CSV yang dipakai dan nomor barisnya (null = tanpa CSV).
 export function emitIteration(data, row) {
     write('@@ITER ', { iter: __ITER + 1, row, data });
+}
+
+// Satu transaksi selesai: { name, ok, duration, init }
+export function emitTransaction(entry) {
+    write('@@TRX ', { iter: __ITER + 1, ...entry });
 }
 
 const last = new Map();   // isi session saat baris terakhir ditulis

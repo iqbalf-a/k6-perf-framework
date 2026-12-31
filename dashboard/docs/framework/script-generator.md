@@ -45,14 +45,30 @@ Langkah sesudahnya yang memakai hasil extract dari langkah nonaktif akan mendapa
 
 ## Uji Script
 
-Tombol **Uji** menyimpan perubahan, lalu menjalankan script itu dengan satu VU. Panah di sebelahnya mengatur jumlah iterasi (1 sampai 20) dan baris data CSV yang dipakai. Sesudahnya:
+Tombol **Uji** menyimpan perubahan, lalu menjalankan script itu dengan satu VU. Panah di sebelahnya membuka pengaturan uji:
+
+| Pengaturan | Fungsi |
+|------------|--------|
+| **Jumlah iterasi** | 1 sampai 20 |
+| **Baris data** | Baris CSV yang dipakai semua iterasi |
+| **Jeda antar iterasi** | Dalam detik, sebelum iterasi berikutnya dimulai |
+| **Lewati jeda** | `think()` dan `sleep()` tidak ditunggu, supaya uji cepat selesai |
+| **Lanjut walau gagal** | Request yang gagal tetap dicatat, tetapi langkah sesudahnya tetap dijalankan |
+
+Pengaturan ini hanya berlaku untuk uji, tidak untuk test di scenario. Sesudah uji:
 
 - Status dan lamanya tampil di tiap langkah, dan isi request serta response ada di panel bawah.
 - Bila lebih dari satu iterasi, pilih iterasi yang dilihat di kanan atas panel bawah. Bagian **Sekali per VU** hanya dijalankan di iterasi pertama, kecuali gagal.
 - Tab **Variabel** menampilkan isi `session` sesudah request yang dipilih, siapa yang mengisinya, dan isi baris CSV-nya.
 - Klik sebuah nilai di response JSON atau header untuk menjadikannya **extract**. Untuk response HTML atau teks, pilih nilainya dengan mouse lalu klik **Buat extract dari pilihan**.
 - Tiap extract menampilkan nilai yang didapat saat uji, atau pemberitahuan bila tidak ditemukan.
+- Response XML dirapikan. Response HTML bisa dilihat sebagai **Halaman**; JavaScript di dalamnya tidak dijalankan.
+- Tab **Transaksi** merangkum semua iterasi: jumlah lolos dan gagal, serta waktu tercepat, rata-rata, dan terlama.
 - Tab **Masalah** berisi error dan peringatan dari k6.
+
+## Mencari di Semua Script
+
+Tekan **Ctrl+K** lalu ketik URL, nama variabel, atau potongan kode. Baris yang memuatnya di semua script dan `parameter.config.js` ikut tampil, dan membukanya langsung menuju baris itu.
 
 ## Menulis Kode
 

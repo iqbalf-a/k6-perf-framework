@@ -2,7 +2,11 @@ import { group } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { trx_duration } from '../core/metrics.js';
 import { getSession } from '../core/session.js';
-import { trxState } from './_trxState.js';
+import { runState, trxState } from './_trxState.js';
+import { emitTransaction, inspectActive } from './inspect.js';
+
+// Uji dari dashboard: API gagal tetap dicatat, tapi langkah sesudahnya tetap dijalankan.
+const KEEP_GOING = inspectActive && __ENV.KEEP_GOING === '1';
 
 const trx_count      = new Counter('trx_count');
 const trx_count_pass = new Counter('trx_count_pass');
@@ -24,7 +28,11 @@ export function transaction(name, fn) {
     const start   = Date.now();
 
     trxState.name   = name;
-    trxState.onFail = () => { throw new TransactionAbortError(name); };
+    let failed = false;
+    trxState.onFail = () => {
+        if (!KEEP_GOING) throw new TransactionAbortError(name);
+        failed = true;
+    };
 
     let error = null;
     try {
@@ -40,8 +48,9 @@ export function transaction(name, fn) {
 
     trx_duration.add(duration, tags);
     trx_count.add(1, tags);
+    if (inspectActive) emitTransaction({ name, ok: !error && !failed, duration, init: Boolean(runState.visited) });
 
-    if (!error) {
+    if (!error && !failed) {
         trx_count_pass.add(1, tags);
         trx_duration_pass.add(duration, tags);
         return;
@@ -49,5 +58,6 @@ export function transaction(name, fn) {
 
     trx_count_fail.add(1, tags);
     trx_duration_fail.add(duration, tags);
+    if (!error) return;
     throw (error instanceof TransactionAbortError) ? Object.assign(new IterationAbortError(name), { logged: true }) : error;
 }

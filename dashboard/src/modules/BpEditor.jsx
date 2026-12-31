@@ -1,11 +1,12 @@
 import React from 'react';
 import { parseTable } from '../../shared/csv.js';
 import { getJson, postJson } from '../lib/api.js';
+import { useJump } from '../lib/jump.js';
 import { isBusy } from '../lib/k6Stream.js';
 import { inspect, inspectLog, run, tests, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import {
-  addExtract, appendScript, csvFiles, checkEdit, CONTAINERS, dataColumns, ensureImport, findNode, insertNode, moveNode, nodeText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, turnOff, turnOn, usesBaseUrl, walk,
+  addExtract, appendScript, csvFiles, checkEdit, CONTAINERS, dataColumns, ensureImport, findNode, insertNode, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, turnOff, turnOn, usesBaseUrl, walk,
 } from '../lib/scriptTree.js';
 import { buildScript, moduleError, quote, toIdent } from '../lib/scriptTemplate.js';
 import { extractNames, matchIteration, nameFor } from '../lib/testResults.js';
@@ -18,14 +19,14 @@ import { ImportDialog } from '../components/ImportDialog.jsx';
 import { NodePanel } from '../components/NodePanel.jsx';
 import { reasonOf, ResponseDock } from '../components/ResponseDock.jsx';
 import { StepTable } from '../components/StepTable.jsx';
-import { TestButton } from '../components/TestButton.jsx';
+import { PLAN, TestButton } from '../components/TestButton.jsx';
 import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
 
 const API = "api({\n    url: '/api/example',\n    method: 'GET',\n});";
 export const newScript = (channel, bp) => buildScript({ channel, bpName: bp, steps: [{ transaction: `${bp}_01`, think: '1', autoHeaders: '', apis: [{ name: '', method: 'GET', path: '/api/example', headers: '', body: '', expectedStatus: '', extract: '' }] }] });
 const ADD = [['transaction', 'plus', 'Transaksi'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Jeda'], ['header', 'gear', 'Header'], ['batch', 'swap', 'Paralel'], ['code', 'code', 'Kode']];
 const TITLE = { bp: 'Pengaturan BP', init: 'Sekali per VU', fn: 'Tiap iterasi', transaction: 'Transaksi', batch: 'Request bersamaan', block: 'Blok', api: 'Request', delay: 'Jeda', header: 'Header otomatis', code: 'Kode', off: 'Langkah nonaktif' };
-const NO_TEST = { calls: [], iters: [], error: '' };
+const NO_TEST = { calls: [], iters: [], trx: [], error: '' };
 
 /* Satu script BP: daftar langkah + isian, atau kodenya. Keduanya mengubah file yang sama.
    fresh = { code, importing } untuk script yang belum pernah disimpan. */
@@ -39,7 +40,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   const [apiTab, setApiTab] = React.useState('extract');
   const [dockTab, setDockTab] = React.useState('response');
   const [callAt, setCallAt] = React.useState(null);         // request yang dilihat, bila dipilih lewat daftar
-  const [plan, setPlan] = React.useState({ iterations: 1, row: 1 });
+  const [plan, setPlan] = React.useState(PLAN);
   const [iter, setIter] = React.useState(1);                // iterasi yang dilihat dari uji terakhir
   const [reveal, setReveal] = React.useState(null);         // posisi yang dituju saat pindah ke Kode
   const caret = React.useRef(null);
@@ -151,6 +152,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
     if (path && !select(path)) return;
     setIter(n); setCallAt(i); setDockTab(tab);
   };
+  const openTransaction = (name) => { const n = transactions.find((t) => readText(t.name.source) === name); if (n) { if (view === 'code') setReveal({ at: n.start }); select(n.path); } };
   const at = callAt ?? (node && matches.get(node.path)?.[0]) ?? null;
   const call = calls[at] || null;
   const owner = at === null ? null : pathFor(at);
@@ -186,13 +188,18 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   const names = React.useMemo(() => ({
     ...known, session: [...new Set([...extractNames(tree.roots, readExtract), ...[...code.matchAll(/\bsession\.([A-Za-z_$][\w$]*)\s*=[^=]/g)].map((m) => m[1])])],
   }), [known, tree, code]);
+  const nodeAt = (pos) => { let found = null; walk(tree.roots, (n) => { if (n.start <= pos && pos <= n.end) found = n; }); return found; };
+  // Dari pencarian: langkahnya di Tree, atau barisnya di Kode bila bukan bagian dari langkah.
+  useJump(folder, active, doc.text, (pos) => {
+    const found = nodeAt(pos);
+    if (view === 'tree' && found && found.kind !== 'bp' && ready()) { setSelected(found.kind === 'fn' ? parentPath(found.path) : found.path); setCallAt(null); } else { setView('code'); setReveal({ at: pos }); }
+  });
   // Tree ↔ Kode: tetap di langkah yang sama.
   const show = (to) => {
     if (!ready()) return;
     if (to === 'code' && node) setReveal({ at: node.first ?? node.start });
     if (to === 'tree' && caret.current !== null) {
-      let found = null;
-      walk(tree.roots, (n) => { if (n.start <= caret.current && caret.current <= n.end) found = n; });
+      const found = nodeAt(caret.current);
       if (found) { setSelected(found.path); setCallAt(null); }
     }
     caret.current = null;
@@ -268,7 +275,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
         )}
       </div>
 
-      <ResponseDock {...{ calls, iters, iter, call, at, onPick, picked, problems, status }} log={inspectLog} busy={testing} tab={dockTab} setTab={setDockTab}
+      <ResponseDock trx={test.trx || []} onTransaction={openTransaction} {...{ calls, iters, iter, call, at, onPick, picked, problems, status }} log={inspectLog} busy={testing} tab={dockTab} setTab={setDockTab}
         setIter={(n) => { setIter(n); setCallAt(null); }} onSelect={openCall} />
       {importing && <ImportDialog onClose={() => setImporting(false)} onImport={onImport} bpName={bp} offset={doc.isNew && code === newScript(channel, bp) ? 0 : transactions.length}
         base={imported?.base} taken={extractNames(tree.roots, readExtract)} />}

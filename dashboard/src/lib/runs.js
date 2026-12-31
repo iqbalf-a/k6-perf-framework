@@ -50,8 +50,9 @@ export const run = createK6Stream('run', NO_RUN, {
 
 // ── Uji script ───────────────────────────────────────────────────────────────
 // calls: request yang terkirim · iters: awal tiap iterasi { iter, row, data }
-const NO_TEST = { target: null, calls: [], iters: [], error: '', startedAt: 0 };
-const PREFIX = { calls: '@@REQRES ', iters: '@@ITER ' };
+// trx: transaksi yang selesai { iter, name, ok, duration, init }
+const NO_TEST = { target: null, calls: [], iters: [], trx: [], error: '', startedAt: 0 };
+const PREFIX = { calls: '@@REQRES ', iters: '@@ITER ', trx: '@@TRX ' };
 export const inspectLog = createLog();
 export const inspect = createK6Stream('inspect', NO_TEST, {
   start(info) {
@@ -62,7 +63,7 @@ export const inspect = createK6Stream('inspect', NO_TEST, {
   // Server mengirim baris utuh. k6 memakai --log-format=json: baris @@REQRES = satu
   // request beserta respons-nya, @@ITER = awal satu iterasi, sisanya log biasa.
   log(text) {
-    const found = { calls: [], iters: [] };
+    const found = { calls: [], iters: [], trx: [] };
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       let entry = null;
@@ -75,7 +76,7 @@ export const inspect = createK6Stream('inspect', NO_TEST, {
       if (entry.level === 'error') inspect.set((s) => ({ error: s.error || entry.msg.split('\n')[0] })); // error pertama = penyebab
       inspectLog.append(`${entry.level ? `[${entry.level}] ` : ''}${entry.msg}\n`);
     }
-    if (found.calls.length || found.iters.length) inspect.set((s) => ({ calls: [...s.calls, ...found.calls], iters: [...s.iters, ...found.iters] }));
+    if (Object.values(found).some((l) => l.length)) inspect.set((s) => Object.fromEntries(Object.entries(found).map(([k, l]) => [k, l.length ? [...s[k], ...l] : s[k]])));
   },
   done(d, status) { const s = inspect.get(); if (s.target) remember(s, status); setTimeout(syncRuns); },
   error(message) { inspectLog.append(`[error] ${message}\n`); inspect.set((s) => ({ error: s.error || message })); setTimeout(syncRuns); },

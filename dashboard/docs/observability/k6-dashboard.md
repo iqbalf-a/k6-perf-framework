@@ -25,7 +25,7 @@ Server berjalan di `http://localhost:3000`. Bisa diakses dari jaringan lokal via
 
 Yang ditulis dashboard adalah file `.js` dan `.csv` biasa di `workspace/`, jadi file yang sama tetap bisa diedit langsung di editor. Bila file berubah di luar dashboard, ada konfirmasi sebelum ditimpa dan isi lamanya disimpan sebagai `.bak`.
 
-Tekan **Ctrl+K** untuk mencari script, scenario, hasil test, atau isi panduan. Mode terang dan gelap diganti lewat ikon di kanan atas.
+Tekan **Ctrl+K** untuk mencari script, isi script, scenario, hasil test, atau isi panduan. Mode terang dan gelap diganti lewat ikon di kanan atas.
 
 ## Saat Test Berjalan
 

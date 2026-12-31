@@ -46,6 +46,7 @@ npm test                                          # Unit test (node --test)
   - `src/lib/compare.js` — aturan penilaian saat membandingkan dua hasil
   - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script; langkah nonaktif = komentar bertanda `//~` / `//|`
   - `src/lib/testResults.js` — hasil uji ↔ langkah script, per iterasi, dan nilai variabelnya
+  - `src/lib/jump.js` — buka file tepat di satu baris; `src/lib/pretty.js` — XML dirapikan & HTML sebagai halaman
   - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — editor kode buatan sendiri (warna, saran, cari & ganti). Fungsi atau field baru di framework: tambahkan juga ke daftar sarannya
   - UI selalu menulis file biasa di `workspace/`; file yang diedit manual tidak boleh ditimpa tanpa bertanya
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
@@ -66,6 +67,7 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `GET /api/scripts` — List channel, BP, dan file CSV
 - `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (tanpa login, semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
 - `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
+- `GET /api/scripts/search?q=` — Baris yang memuat teks itu di semua script & `parameter.config.js`
 - `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test + ringkasannya
@@ -74,7 +76,7 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
 - `GET /api/run/status` — Run terakhir, pemiliknya, antrean, siapa yang online, dan `rev` (naik tiap ada file yang disimpan). Ditanya tiap tab tiap 4 detik
 - `POST /api/run/stop` — Stop proses k6 (pemilik run atau admin)
-- `POST /api/inspect` — Uji satu script dengan 1 VU (`iterations` 1–20, `row` baris CSV), request/response-nya lewat `/api/run/live?kind=inspect`
+- `POST /api/inspect` — Uji satu script dengan 1 VU (`iterations` 1–20, `row` baris CSV, `delay` antar iterasi, `noThink`, `keepGoing`), request/response-nya lewat `/api/run/live?kind=inspect`
 - `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test
 - `POST /api/analyze` — Hitung ulang hasil untuk rentang waktu tertentu
 

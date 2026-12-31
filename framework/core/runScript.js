@@ -1,5 +1,6 @@
 import { getData, noData } from '../data/userProvider.js';
 import http from 'k6/http';
+import { sleep } from 'k6';
 import { getSession } from './session.js';
 import { IterationAbortError } from '../http/transaction.js';
 import { runState } from '../http/_trxState.js';
@@ -42,6 +43,7 @@ export function runScript(options) {
     runState.baseUrl = parameter?.BASE_URL || '';
     runState.timeout = toTimeout(parameter?.TIMEOUT);
     runState.unauthorized = false;
+    if (inspectActive && __ITER > 0 && Number(__ENV.ITER_DELAY) > 0) sleep(Number(__ENV.ITER_DELAY));
     if (inspectActive) emitIteration({ ...data }, options.dataset ? getVuUserIndex(options.dataset.length) + 1 : null);
 
     try {

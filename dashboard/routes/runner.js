@@ -12,7 +12,7 @@ import { createK6Runner } from '../lib/k6Process.js';
 import { createQueue } from '../lib/queue.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
-import { isLocalRequest, listScripts, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript } from '../lib/scriptFiles.js';
+import { isLocalRequest, listScripts, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -215,6 +215,7 @@ export function createRunnerRouter(root, { presence }) {
   router.post('/api/scripts/config', scriptAccess((req) => saveConfig(SCRIPTS_DIR, req.body || {})));
   router.get('/api/scripts/data', scriptAccess((req) => readData(SCRIPTS_DIR, req.query)));
   router.post('/api/scripts/data', express.json({ limit: '50mb' }), scriptAccess((req) => saveData(SCRIPTS_DIR, req.body || {})));
+  router.get('/api/scripts/search', scriptAccess((req) => searchScripts(SCRIPTS_DIR, req.query)));
   router.post('/api/scripts/ping', scriptAccess(async (req) => {
     let url;
     try { url = new URL(String(req.body?.url || '')); } catch { url = null; }
@@ -309,11 +310,13 @@ export function createRunnerRouter(root, { presence }) {
   }));
 
   // ── Uji script — jalankan 1 BP dengan 1 VU: 1 sampai 20 iterasi, dari baris data pilihan.
+  //    noThink: lewati jeda · keepGoing: lanjut walau ada API gagal · delay: detik antar iterasi
   //    Framework emit baris @@REQRES (lihat framework/http/inspect.js) yang
   //    di-parse dashboard menjadi daftar request/response per API. ───────────
   router.post('/api/inspect', async (req, res) => {
     const { fn, importPath } = req.body || {};
     const iterations = Math.min(20, Math.max(1, toInt(req.body?.iterations, 1))), row = Math.max(1, toInt(req.body?.row, 1));
+    const noThink = req.body?.noThink === true, keepGoing = req.body?.keepGoing === true, delay = Math.min(60, Math.max(0, Number(req.body?.delay) || 0));
     // Validasi terhadap katalog — cegah import file sembarangan.
     const entry = buildBpCatalog().find((c) => c.fn === fn && c.importPath === importPath);
     if (!entry) return res.status(404).json({ error: 'Script BP tidak ditemukan di katalog.' });
@@ -322,11 +325,18 @@ export function createRunnerRouter(root, { presence }) {
 
     // Scenario temporer: 1 BP, 1 user, testhit. Dihapus setelah run selesai.
     const tmpPath = path.join(SCEN_DIR, `${INSPECT_PREFIX}_tmp.js`);
-    const source = generateScenarioSource(normalizeScenario({
-      mode: 'users', bps: [{ name: entry.bp, fn: entry.fn, importPath: entry.importPath, value: 1, thinkTime: 0 }],
-    }));
-    try { fs.writeFileSync(tmpPath, source); }
-    catch (err) { return res.status(500).json({ error: `Gagal menulis scenario temporer: ${err.message}` }); }
+    // sleep() dari 'k6' tidak bisa dilewati dari luar: script-nya disalin dulu, juga sementara,
+    // di folder yang sama supaya semua path di dalamnya tetap benar.
+    const file = path.join(SCEN_DIR, entry.importPath), copyPath = path.join(path.dirname(file), `${INSPECT_PREFIX}_tmp.js`);
+    const cleanup = () => [tmpPath, copyPath].forEach((f) => fs.rmSync(f, { force: true }));
+    try {
+      const copy = noThink ? swapSleep(fs.readFileSync(file, 'utf8')) : null;
+      if (copy) fs.writeFileSync(copyPath, copy);
+      fs.writeFileSync(tmpPath, generateScenarioSource(normalizeScenario({
+        mode: 'users', bps: [{ name: entry.bp, fn: entry.fn, importPath: copy ? path.posix.join(path.posix.dirname(entry.importPath), `${INSPECT_PREFIX}_tmp.js`) : entry.importPath, value: 1, thinkTime: 0 }],
+      })));
+    }
+    catch (err) { cleanup(); return res.status(500).json({ error: `Gagal menulis scenario temporer: ${err.message}` }); }
 
     const testid = `inspect_${cleanBpName(entry.bp)}_${stampWib()}`;
     await runner.start({
@@ -335,8 +345,9 @@ export function createRunnerRouter(root, { presence }) {
       cmd: `k6 run (inspect) ${entry.channel}/${entry.bp} · ${entry.fn}`,
       // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
       // baris; parsing di client deterministik.
-      args: ['run', '-e', 'MODE=testhit', '-e', `ITERATIONS=${iterations}`, '-e', 'INSPECT=1', '-e', `DATA_ROW=${row}`, '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
-      onExit: () => { try { fs.unlinkSync(tmpPath); } catch {} queue.finished('inspect'); },
+      args: ['run', '-e', 'MODE=testhit', '-e', `ITERATIONS=${iterations}`, '-e', 'INSPECT=1', '-e', `DATA_ROW=${row}`, ...(noThink ? ['-e', 'NO_THINK=1'] : []), ...(keepGoing ? ['-e', 'KEEP_GOING=1'] : []), ...(delay ? ['-e', `ITER_DELAY=${delay}`] : []),
+        '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
+      onExit: () => { cleanup(); queue.finished('inspect'); },
     });
     res.json({ testid });
   });

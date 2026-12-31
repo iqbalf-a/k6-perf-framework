@@ -1,5 +1,6 @@
 import React from 'react';
 import { getJson } from '../lib/api.js';
+import { jumpTo } from '../lib/jump.js';
 import { stripMd } from '../lib/markdown.js';
 import { DOCS_NAV, modulesFor } from '../lib/nav.js';
 import { isViewer, session } from '../lib/session.js';
@@ -34,7 +35,7 @@ function search(items, query, PAGES) {
   return out.sort((a, b) => a.score - b.score).slice(0, 24);
 }
 
-/* Pencarian (Ctrl+K): modul, scenario, script, hasil test, dan isi panduan.
+/* Pencarian (Ctrl+K): modul, scenario, script, isi script, hasil test, dan isi panduan.
    Di-mount hanya saat dibuka, jadi scenario/script baru selalu ikut terindeks. */
 export function SearchPalette({ onClose, go }) {
   const [query, setQuery] = React.useState('');
@@ -42,6 +43,7 @@ export function SearchPalette({ onClose, go }) {
   const [items, setItems] = React.useState(PAGES);
   const [loading, setLoading] = React.useState(true);
   const [active, setActive] = React.useState(0);
+  const [inside, setInside] = React.useState({ total: 0, items: [] });   // baris script yang memuat teks itu
   const listRef = React.useRef(null);
 
   React.useEffect(() => {
@@ -58,11 +60,23 @@ export function SearchPalette({ onClose, go }) {
     return () => { alive = false; };
   }, []);
 
-  const results = React.useMemo(() => search(items, query, PAGES), [items, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2 || isViewer(session.get().user)) { setInside({ total: 0, items: [] }); return undefined; }
+    let alive = true;
+    const t = setTimeout(() => getJson(`/api/scripts/search?${new URLSearchParams({ q })}`).then((d) => {
+      if (!alive) return;
+      setInside({ total: d.total, items: d.hits.map((h) => ({ it: { group: 'Isi script', label: h.text, code: true, hint: `${h.channel}/${h.bp ? `${h.bp}.js` : 'parameter.config.js'}:${h.line}`, to: `script/${h.channel}${h.bp ? `/${h.bp}` : ''}`, line: h.line } })) });
+    }).catch(() => { if (alive) setInside({ total: 0, items: [] }); }), 180);
+    return () => { alive = false; clearTimeout(t); };
+  }, [query]);
+
+  const named = React.useMemo(() => search(items, query, PAGES), [items, query]); // eslint-disable-line react-hooks/exhaustive-deps
+  const results = React.useMemo(() => [...named.filter((r) => !r.score), ...inside.items, ...named.filter((r) => r.score)], [named, inside]);
   React.useEffect(() => { setActive(0); }, [query]);
   React.useEffect(() => { listRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [active]);
 
-  const open = ({ it }) => { onClose(); go(it.to); };
+  const open = ({ it }) => { onClose(); if (it.line) jumpTo(it.to.slice('script/'.length), it.line); go(it.to); };
   const onKeyDown = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, results.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
@@ -70,22 +84,22 @@ export function SearchPalette({ onClose, go }) {
   };
 
   return (
-    <Modal onClose={onClose} label="Cari" className="w-[min(92vw,620px)] mt-[12vh] mb-auto overflow-hidden">
+    <Modal onClose={onClose} label="Cari" className="w-[min(92vw,720px)] mt-[12vh] mb-auto overflow-hidden">
       <input autoFocus role="combobox" aria-expanded="true" aria-controls="search-results" aria-activedescendant={`search-${active}`}
         className="w-full bg-transparent border-0 border-b border-border text-head text-[15px] py-3 px-4 focus:outline-none placeholder:text-muted"
-        placeholder="Cari script, scenario, hasil test, atau panduan"
+        placeholder="Cari nama, isi script, hasil test, atau panduan"
         value={query} onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} />
       <div ref={listRef} id="search-results" role="listbox" aria-label="Hasil pencarian" className="max-h-[50vh] overflow-auto scroll-thin py-1.5">
         {results.length === 0 && (
           <div className="py-3 px-4 text-muted">{loading ? 'Memuat index…' : `Tidak ada hasil untuk “${query}”.`}</div>
         )}
         {results.map((r, i) => (
-          <div key={r.it.to} id={`search-${i}`} role="option" aria-selected={i === active}
+          <div key={`${r.it.to}:${r.it.line || ''}`} id={`search-${i}`} role="option" aria-selected={i === active}
             className={cx('flex flex-col gap-0.5 py-2 px-4 cursor-pointer', i === active && 'bg-accent-soft')}
             onMouseMove={() => setActive(i)} onClick={() => open(r)}>
             <div className="flex items-center gap-2">
               <span className="text-[12.5px] text-muted shrink-0 w-[66px]">{r.it.group}</span>
-              <span className="text-head truncate">{r.it.label}</span>
+              <span className={cx('text-head truncate', r.it.code && 'font-mono text-[12.5px]')}>{r.it.label}</span>
               <span className="text-[12.5px] text-muted ml-auto shrink-0">{r.it.hint}</span>
             </div>
             {r.snippet && <div className="text-[12.5px] text-muted pl-[74px] truncate">{r.snippet}</div>}
@@ -93,7 +107,7 @@ export function SearchPalette({ onClose, go }) {
         ))}
       </div>
       <div className="flex gap-3 py-2 px-4 border-t border-border text-[12.5px] text-muted">
-        <span>↑↓ pilih</span><span>Enter buka</span><span>Esc tutup</span>
+        <span>↑↓ pilih</span><span>Enter buka</span><span>Esc tutup</span>{inside.total > inside.items.length && <span className="ml-auto">{inside.items.length} dari {inside.total} baris script ditampilkan. Ketik lebih lengkap untuk mempersempit.</span>}
       </div>
     </Modal>
   );

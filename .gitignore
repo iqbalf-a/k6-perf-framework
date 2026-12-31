@@ -25,6 +25,7 @@ workspace/scripts/*/
 workspace/scenarios/*.js
 workspace/scenarios/*.bak
 workspace/scripts/**/*.bak
+workspace/scripts/**/_inspect_tmp.js
 !workspace/scenarios/scenario_template.js
 !workspace/scenarios/scenario_example.js
 

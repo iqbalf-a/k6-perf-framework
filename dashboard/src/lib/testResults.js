@@ -125,3 +125,14 @@ export function variablesAt(calls, at) {
   }
   return [...now.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
+
+/* Ringkasan tiap transaksi dari semua iterasi, menurut urutan pertama kali dijalankan.
+   Waktu = seluruh isi transaksi, sama dengan yang dicatat saat load test. */
+export function summarize(trx) {
+  const rows = new Map();
+  for (const { name, ok, duration, init } of trx) {
+    const r = rows.get(name) || { name, init, pass: 0, fail: 0, min: Infinity, max: 0, total: 0 };
+    rows.set(name, { ...r, [ok ? 'pass' : 'fail']: r[ok ? 'pass' : 'fail'] + 1, min: Math.min(r.min, duration), max: Math.max(r.max, duration), total: r.total + duration });
+  }
+  return [...rows.values()].map(({ total, ...r }) => ({ ...r, avg: total / (r.pass + r.fail) }));
+}
