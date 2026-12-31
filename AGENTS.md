@@ -36,11 +36,14 @@ npm test                                          # Unit test (node --test)
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
-  - `shared/scenario.js` — baca/tulis file scenario (dipakai server & UI)
-  - `src/pages`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css`
-  - `src/lib/nav.js` — tiga halaman: `/run`, `/tools`, `/docs`
-  - `src/lib/compare.js` — aturan penilaian halaman Bandingkan
-  - `src/lib/scriptTree.js` — kode script ↔ tree di Script Generator
+  - `shared/scenario.js`, `shared/csv.js` — baca/tulis file scenario & data CSV (dipakai server & UI)
+  - `src/modules`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css` (terang & gelap memakai susunan yang sama)
+  - `src/lib/nav.js` — empat modul `/script`, `/scenario`, `/run`, `/analisa`, dan panduan `/docs`
+  - `src/lib/runs.js` — status run & uji 1 iterasi yang sedang berjalan, dipakai semua modul
+  - `src/lib/useFileDoc.js` — buka, ubah, urungkan, dan simpan satu file `workspace/`
+  - `src/lib/compare.js` — aturan penilaian saat membandingkan dua hasil
+  - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script
+  - UI selalu menulis file biasa di `workspace/`; file yang diedit manual tidak boleh ditimpa tanpa bertanya
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni
 - `results/` — Output CSV hasil test
@@ -48,11 +51,15 @@ npm test                                          # Unit test (node --test)
 ## Key API Endpoints
 - `GET /api/scenarios` — List scenario files
 - `GET /api/scenarios/detail` — List scenario + BP breakdown
-- `POST /api/scenarios/:name` — Simpan scenario
-- `GET /api/scripts` — List channel & BP
-- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (hanya dari komputer yang menjalankan dashboard)
+- `POST /api/scenarios/:name` — Simpan scenario dari form
+- `GET|POST /api/scenarios/:name/source` — Buka & simpan kode scenario apa adanya
+- `GET /api/scenarios/:name/check` — Cek kesiapan: k6, script, data CSV, `BASE_URL`
+- `GET /api/scripts` — List channel, BP, dan file CSV
+- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
+- `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
+- `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
-- `GET /api/results` — List CSV hasil test
+- `GET /api/results` — List CSV hasil test + ringkasannya
 - `POST /api/run` — Jalankan scenario
 - `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
 - `GET /api/run/status` — Run terakhir & apakah masih berjalan

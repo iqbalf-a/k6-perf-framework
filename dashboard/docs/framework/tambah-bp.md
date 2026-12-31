@@ -1,6 +1,6 @@
 # Tambah BP Baru
 
-Halaman ini menjelaskan cara manual. Lewat dashboard lebih cepat: susun di [Script Generator](./script-generator), atau rekam dari browser dengan [Import cURL & HAR](./import).
+Halaman ini menjelaskan cara manual. Lewat dashboard lebih cepat: susun di [modul Script](./script-generator), atau rekam dari browser dengan [Import cURL & HAR](./import).
 
 ## 1. Buat Folder BP
 

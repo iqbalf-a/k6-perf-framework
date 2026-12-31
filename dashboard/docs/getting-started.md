@@ -66,6 +66,7 @@ k6perf list
 ## Langkah Berikutnya
 
 - [Menjalankan Test](./cara-run) — mode, parameter, dan contoh command
+- [Modul Script](./framework/script-generator) — buat dan uji script lewat dashboard
 - [Tambah BP Baru](./framework/tambah-bp) — buat script Business Process pertama
-- [k6 Dashboard](./observability/k6-dashboard) — visualisasi hasil test tanpa Grafana
+- [k6 Dashboard](./observability/k6-dashboard) — jalankan dan analisa test tanpa Grafana
 - [Grafana Stack](./observability/grafana) — kirim metric ke Prometheus + Grafana (flag `-Prometheus`)

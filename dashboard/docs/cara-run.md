@@ -1,8 +1,21 @@
 # Menjalankan Test
 
+## Lewat Dashboard
+
+Buka modul **Run**, pilih scenario, lalu:
+
+1. Pilih mode. Bentuk bebannya langsung digambar.
+2. Lihat **Siap dijalankan**. Script, kolom dan jumlah data CSV, alamat tujuan, dan k6 dicek sebelum mulai. Klik **Perbaiki** atau **Uji** untuk langsung menuju file-nya.
+3. Klik **Jalankan**. Test berjalan di server: halaman boleh ditutup, dan statusnya selalu tampil di kanan atas.
+4. Selama berjalan, **Analisa data sejauh ini** membuka CSV yang sudah tertulis. Setelah selesai, klik **Analisa hasil**.
+
+Perintah CMD yang setara tampil di bagian bawah layar. Isinya dijelaskan di bawah ini.
+
+## Lewat Terminal
+
 Semua perintah dijalankan dari **CMD** (Command Prompt) di folder repo.
 
-## Contoh Command
+### Contoh Command
 
 ```bat
 :: testhit default (1 VU, 1 iterasi)
@@ -121,10 +134,10 @@ Setiap run mencetak ringkasan, mis. `[distributeVus] total 100 VU → BP001=60, 
 
 ## Membandingkan Dua Hasil
 
-Untuk melihat dampak perubahan, mis. sebelum dan sesudah tuning, buka **Run → Run History**, centang dua hasil, lalu klik **Bandingkan**. File yang lebih lama menjadi acuan.
+Untuk melihat dampak perubahan, mis. sebelum dan sesudah tuning, buka hasil yang baru di modul **Analisa**, lalu pilih hasil lama di **Bandingkan dengan**. Hasil lama menjadi acuan: garis putus-putus di grafik dan angka pembanding di kartu serta tabel.
 
-- Tiap transaksi dan API dinilai lebih lambat, lebih cepat, setara, atau error naik. Ukuran (Avg, p90, p95, p99) dan batas perubahannya bisa dipilih.
-- Pakai filter waktu untuk membuang ramp-up, mis. **Mulai** `5:00`. Rentangnya dihitung dari awal masing-masing test.
+- Tiap transaksi dan API dinilai lebih lambat, lebih cepat, setara, atau error naik. Ukuran (rata-rata, p90, p95, p99) dan batas perubahannya bisa dipilih.
+- Pakai **Seluruh durasi** untuk membuang ramp-up, mis. **Mulai** `5:00`. Rentangnya dihitung dari awal masing-masing test.
 - Bandingkan test dengan jumlah VU yang sama. Bila berbeda, dashboard memberi peringatan.
 - Transaksi dengan kurang dari 30 sampel tidak dinilai karena percentile-nya terlalu kasar.
 

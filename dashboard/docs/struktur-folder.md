@@ -26,7 +26,7 @@ k6-perf-framework/
 │   │   ├── batch.js              # Paralel request — batch(() => { api(); api(); })
 │   │   ├── _batchState.js        # Queue per-VU untuk batch (internal)
 │   │   ├── _trxState.js          # Transaksi yang sedang berjalan (internal)
-│   │   ├── inspect.js            # Data untuk API Inspector di dashboard
+│   │   ├── inspect.js            # Data untuk Uji 1 iterasi di dashboard
 │   │   ├── headers.js            # Auto-header per VU
 │   │   ├── extract.js            # Ekstrak nilai dari response (jsonpath/header/regex)
 │   │   └── transaction.js        # Grouping + TPS metrics (pass/fail) + IterationAbortError

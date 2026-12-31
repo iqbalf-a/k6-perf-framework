@@ -8,7 +8,7 @@ Framework k6 untuk load testing multi-BP (Business Process).
 |-------|------------|
 | **Multi-BP & Multi-Channel** | Satu scenario menjalankan beberapa Business Process dengan distribusi VU otomatis |
 | **Metrics Siap Pakai** | `trx_duration`, `trx_count_pass/fail`, `api_duration` — terekam otomatis dengan tag lengkap |
-| **k6 Dashboard** | Visualisasi CSV hasil k6 tanpa Prometheus — parse file 1.8 GB dalam ~30 detik |
+| **Performance Studio** | Web dashboard untuk membuat script dan scenario, menjalankan test, dan menganalisa CSV-nya tanpa Prometheus. File 1.8 GB terbaca dalam ~30 detik |
 | **Extract & Batch** | Ekstrak nilai dari response ke session, kirim request paralel tanpa boilerplate |
 
 ## Pengenalan
@@ -19,8 +19,9 @@ Framework k6 untuk load testing multi-BP (Business Process).
 
 ## Framework Guide
 
+- [Modul Script](framework/script-generator) — susun, uji, dan simpan script lewat dashboard
 - [Tambah BP](framework/tambah-bp) — membuat Business Process baru
-- [Tambah Project](framework/tambah-project) — setup project baru dari template
+- [Tambah Channel](framework/tambah-project) — setup channel baru dari template
 - [Import cURL & HAR](framework/import) — buat script dari rekaman browser
 - [Referensi Scripting](framework/referensi) — semua opsi `runScript()`, `api()`, dan fungsi bantu
 - [Extract & Batch](framework/extract-batch) — ekstrak data response dan request paralel
@@ -30,5 +31,5 @@ Framework k6 untuk load testing multi-BP (Business Process).
 
 ## Observability
 
-- [k6 Dashboard](observability/k6-dashboard) — setup dan fitur dashboard CSV
+- [k6 Dashboard](observability/k6-dashboard) — setup dan isi dashboard
 - [Grafana Stack](observability/grafana) — integrasi Prometheus + Loki + Grafana

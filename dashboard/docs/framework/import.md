@@ -1,6 +1,6 @@
 # Import cURL & HAR
 
-[Script Generator](./script-generator) bisa membuat script dari request yang direkam browser, jadi tidak perlu mengetik URL, header, dan body satu per satu. Buka **Tools → Script Generator → Import cURL / HAR**. Bila script sudah berisi, hasil import ditambahkan di akhir.
+[Modul Script](./script-generator) bisa membuat script dari request yang direkam browser, jadi tidak perlu mengetik URL, header, dan body satu per satu. Buka script-nya, klik **Import HAR atau cURL**. Bila script sudah berisi, hasil import ditambahkan di akhir. Untuk script baru dari rekaman, buka channel-nya lalu klik **BP dari HAR**.
 
 | Sumber | Cocok untuk | Token & id disambungkan otomatis |
 |--------|-------------|----------------------------------|
@@ -33,10 +33,10 @@ Klik kanan request di tab Network → **Copy → Copy as cURL (cmd)** atau **(ba
 
 ## Setelah Import
 
-1. Isi **Channel**, lalu klik **Simpan**. Untuk channel baru, `parameter.config.js` dibuat otomatis dengan `BASE_URL` dari rekaman.
+1. Klik **Simpan**. Untuk channel baru, `parameter.config.js` dibuat otomatis dengan `BASE_URL` dari rekaman.
 2. Ganti nilai rahasia yang disebut di peringatan, mis. password, dengan [data CSV](./variable-sources).
 3. Tambahkan `expectBody` pada API yang membalas 200 walau gagal, lihat [Referensi Scripting](./referensi).
-4. Simpan lagi, lalu klik **Coba di API Inspector** sebelum load test.
+4. Klik **Uji 1 iterasi** sebelum load test.
 
 ## Yang Perlu Dikerjakan Manual
 

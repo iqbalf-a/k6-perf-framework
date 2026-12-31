@@ -1,8 +1,8 @@
 # k6 Dashboard
 
-Dashboard visualizer hasil k6 berbasis CSV. Tidak butuh Prometheus atau Grafana — cukup Node.js dan file CSV dari `results/`.
+Performance Studio: satu aplikasi web untuk membuat script, menyusun scenario, menjalankan test, dan menganalisa hasilnya. Tidak butuh Prometheus atau Grafana, cukup Node.js.
 
-Parser menggunakan **DuckDB** (embedded). File 1.8 GB / 5 juta baris selesai diparse ~20–30 detik. UI sepenuhnya **offline** — tidak ada request ke CDN.
+Hasil dibaca dari file CSV di `results/` dengan **DuckDB** (embedded). File 1.8 GB / 5 juta baris selesai diparse ~20–30 detik. UI sepenuhnya **offline** — tidak ada request ke CDN.
 
 ## Setup
 
@@ -14,49 +14,47 @@ k6perf dashboard
 
 Server berjalan di `http://localhost:3000`. Bisa diakses dari jaringan lokal via IP mesin.
 
-## Cara Pakai
+## Modul
 
-**1. Generate file CSV:**
+| Modul | Isi |
+|-------|-----|
+| **Script** | Script BP sebagai tree atau kode, [uji 1 iterasi](../framework/script-generator), data CSV, dan parameter channel |
+| **Scenario** | Daftar BP, pembagian VU, dan bentuk beban, sebagai form atau kode |
+| **Run** | Pilih mode, cek kesiapan, jalankan, dan pantau |
+| **Analisa** | Buka hasil CSV, saring waktunya, dan [bandingkan dengan hasil lain](../cara-run) |
 
-```bat
-k6perf run -Mode loadtest -Scenario scenario_myproject -Csv
-```
+Yang ditulis dashboard adalah file `.js` dan `.csv` biasa di `workspace/`, jadi file yang sama tetap bisa diedit langsung di editor. Bila file berubah di luar dashboard, ada konfirmasi sebelum ditimpa dan isi lamanya disimpan sebagai `.bak`.
 
-File tersimpan di `results/<testid>.csv`.
+Tekan **Ctrl+K** untuk mencari script, scenario, hasil test, atau isi panduan. Mode terang dan gelap diganti lewat ikon di kanan atas.
 
-**2. Buka `http://localhost:3000`.**
+## Saat Test Berjalan
 
-**3. Load data — dua cara:**
+- **Test berjalan di server** — refresh atau menutup tab tidak menghentikan test. Buka lagi modul Run dari komputer mana pun untuk menyambung.
+- **Stop** — tersedia di semua modul. k6 dihentikan secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
+- Error yang sama dikelompokkan di **Error terbanyak**; di log hanya 10 baris pertamanya yang dicetak supaya browser tetap ringan.
+
+## Analisa
+
+Semua CSV di `results/` tampil di kiri. Untuk file lain, klik **+**:
 
 | Cara | Cocok untuk | Keterangan |
 |------|-------------|------------|
-| **Drop/Upload** | File kecil-sedang | File dicopy ke temp dir, lalu diparse |
-| **Load via Path** | File besar | Masukkan path absolut — file tidak dicopy, langsung dibaca dari disk |
+| **Pilih atau seret file** | File kecil-sedang | File disalin ke folder sementara, lalu dibaca |
+| **Letak file** | File besar | Isi path lengkapnya, mis. `D:\hasil\testid.csv`. File dibaca langsung tanpa disalin |
 
-Path contoh: `D:\k6-portable\k6-perf-framework\results\testid.csv`
+| Bagian | Isi |
+|--------|-----|
+| Ringkasan | Kartu angka utama, grafik response time dan throughput, serta tabel transaksi dan API (min, rata-rata, maks, percentile, sukses, gagal) |
+| Grafik | Response time, TPS, dan RPS tiap transaksi/API, request gagal, dan VU |
+| TPS dan RPS | Minimum, rata-rata, dan maksimum tiap transaksi/API |
+| Checks | Lolos dan gagal tiap check |
 
-## Fitur
-
-- **Filter waktu** — isi awal/akhir sebagai offset dari mulai test (`90`, `1:30`, atau `0:01:30`). Semua angka, termasuk percentile, dihitung ulang dari data mentah di rentang itu. Berguna untuk membuang fase ramp-up.
-- **Granularitas grafik** — otomatis mengikuti durasi test, bisa diubah.
-- **Export CSV** — tiap tabel bisa diekspor.
-- **Dark / Light theme** — pilihan disimpan di browser.
-- **Run Test** — jalankan scenario sambil memantau VU, RPS, TPS, error, dan progres. Error yang sama dikelompokkan di "Error terbanyak"; di log hanya 10 baris pertamanya yang dicetak supaya browser tetap ringan.
-- **Test berjalan di server** — refresh atau menutup tab tidak menghentikan test. Buka lagi halaman Run Test dari komputer mana pun untuk menyambung.
-- **Stop** — tombol **Stop** menghentikan k6 secara normal, jadi ringkasan tetap keluar dan CSV tetap utuh.
+- **Seluruh durasi** — batasi ke rentang waktu tertentu, dihitung dari awal test (`90`, `1:30`, atau `0:01:30`). Semua angka, termasuk percentile, dihitung ulang dari data mentah. Berguna untuk membuang ramp-up. Jarak antar titik grafik juga diatur di sini.
+- **Export CSV** — tersedia di tiap tabel.
 
 ::: tip
 Server hanya menyimpan 3 hasil terakhir di memori. Bila muncul pesan "Data hasil sudah dilepas dari memori", muat ulang CSV-nya.
 :::
-
-## Panel
-
-| Bagian | Isi |
-|--------|-----|
-| Performance Overview | Kartu ringkasan (request, error, puncak RPS/TPS, durasi) serta grafik VU dan error |
-| TPS · RPS · Response Time | Grafik total dan per transaksi/API, plus tabel ringkasan TPS dan RPS |
-| Checks | Pass/fail dan success rate per check |
-| Run Result | Tabel Transactions dan APIs: min/avg/max/percentile, sukses, error |
 
 Grafik per transaksi/API awalnya menampilkan 7 garis supaya warnanya tetap bisa dibedakan; sisanya bisa dibuka, dan data lengkap selalu ada di tabel.
 

@@ -96,7 +96,7 @@ k6perf run -Scenario scenario_myproject -Mode loadtest -Prometheus
 :: Lihat scenario & channel yang tersedia
 k6perf list
 
-:: Jalankan web dashboard (analisa CSV + docs) di http://localhost:3000
+:: Jalankan web dashboard (script, scenario, run, analisa) di http://localhost:3000
 k6perf dashboard
 ```
 
@@ -125,7 +125,7 @@ K6_PROMETHEUS_RW_SERVER_URL=http://<prometheus-host>:9090/api/v1/write
 K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 ```
 
-> Env yang di-`set` manual sebelum run tetap diprioritaskan. Dari **web dashboard** juga bisa: buka **Run Test** → centang **"Prometheus (Grafana)"**.
+> Env yang di-`set` manual sebelum run tetap diprioritaskan. Dari **web dashboard** juga bisa: di modul **Run**, centang **Kirim ke Prometheus**.
 
 ### Setup singkat
 
@@ -133,7 +133,7 @@ K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 2. **Grafana** — import dashboard `framework/observability/k6-perf-framework_grafana.json`.
 3. **Loki** (opsional, untuk error log) — config `framework/observability/k6-perf-framework_loki.yml`; aktifkan dengan `set LOKI_URL=http://<host>:3100` sebelum run.
 
-Panduan lengkap: web dashboard → **Documentation → Observability → Grafana Stack** (`dashboard/docs/observability/grafana.md`).
+Panduan lengkap: web dashboard → ikon buku → **Pemantauan → Grafana Stack** (`dashboard/docs/observability/grafana.md`).
 
 ## File Runner
 
@@ -150,7 +150,7 @@ Ketik **`k6perf`** (tanpa ekstensi) — CMD otomatis memakai `k6perf.cmd`. Untuk
 k6perf dashboard
 ```
 
-Buka **http://localhost:3000** — terdiri dari tiga halaman: `/run` (jalankan & analisa test), `/tools` (generator script/scenario), dan `/docs` (panduan). Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
+Buka **http://localhost:3000** — satu aplikasi dengan empat modul: `/script` (script, data CSV, channel), `/scenario`, `/run`, dan `/analisa`, plus panduan di `/docs`. Semuanya menulis file biasa di `workspace/`, jadi tetap bisa diedit langsung. Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
 
 **Mode dev vs produksi:**
 - `k6perf dashboard` memakai hasil build di `dashboard\dist\` yang sudah ikut di repo.
