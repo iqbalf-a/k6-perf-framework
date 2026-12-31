@@ -1,5 +1,5 @@
 @echo off
-setlocal enabledelayedexpansion
+setlocal
 :: ============================================================================
 ::  k6perf.cmd - Entry point BATCH MURNI (tidak butuh PowerShell)
 ::  Aman di mesin yang memblokir powershell.exe via group policy.
@@ -33,8 +33,10 @@ goto :help
 :run
 set "MODE=testhit"
 set "SCENARIO=scenario_template"
-set "VUS=1"
-set "ITER=1"
+:: Kosong = tidak dikirim ke k6, jadi default mode / totalVus di scenario yang
+:: berlaku. Jangan diisi 1: itu menimpa totalVus scenario saat loadtest.
+set "VUS="
+set "ITER="
 set "FDEBUG=0"
 set "FDASH=0"
 set "FCSV=0"
@@ -51,7 +53,9 @@ if /i "%~1"=="-dashboard"  ( set "FDASH=1"      & shift & goto :run_parse )
 if /i "%~1"=="-csv"        ( set "FCSV=1"       & shift & goto :run_parse )
 if /i "%~1"=="-prometheus" ( set "FPROM=1"      & shift & goto :run_parse )
 if /i "%~1"=="-prom"       ( set "FPROM=1"      & shift & goto :run_parse )
-shift & goto :run_parse
+echo [ERROR] Parameter tidak dikenal: %~1
+echo Ketik  k6perf help  untuk daftar parameter.
+exit /b 1
 
 :run_go
 set "SCEN_PATH=%SCEN_DIR%\%SCENARIO%.js"
@@ -79,8 +83,16 @@ set "TESTID=%SCENARIO%_%MODE%_%TS%"
 set "EXTRA="
 if "%FDASH%"=="1"  set "EXTRA=%EXTRA% --out web-dashboard"
 if not exist "%RESULTS%" mkdir "%RESULTS%"
-if "%FCSV%"=="1"   set "EXTRA=%EXTRA% --out csv=%RESULTS%\%TESTID%.csv"
+:: Tanda kutip wajib: path repo bisa mengandung spasi.
+if "%FCSV%"=="1"   set "EXTRA=%EXTRA% --out "csv=%RESULTS%\%TESTID%.csv""
 if "%FDEBUG%"=="1" set "EXTRA=%EXTRA% --http-debug=full"
+if defined VUS     set "EXTRA=%EXTRA% -e VUS=%VUS%"
+if defined ITER    set "EXTRA=%EXTRA% -e ITERATIONS=%ITER%"
+
+set "VUS_INFO=%VUS%"
+if not defined VUS set "VUS_INFO=(sesuai scenario/mode)"
+set "ITER_INFO=%ITER%"
+if not defined ITER set "ITER_INFO=(default)"
 
 :: Prometheus remote write (-Prometheus / -Prom). Config dibaca dari
 :: framework\observability\prometheus.env (KEY=VALUE). Env yang sudah di-set
@@ -94,15 +106,15 @@ echo  k6 Test Runner
 echo ========================================
 echo  Scenario  : %SCENARIO%
 echo  Mode      : %MODE%
-echo  VUs       : %VUS%
-echo  Iterations: %ITER%
+echo  VUs       : %VUS_INFO%
+echo  Iterations: %ITER_INFO%
 echo  Test ID   : %TESTID%
 echo  Debug     : %FDEBUG%   CSV: %FCSV%   Dashboard: %FDASH%   Prometheus: %FPROM%
 if "%FPROM%"=="1" echo  Prom RW   : %K6_PROMETHEUS_RW_SERVER_URL%
 echo ========================================
 echo.
 
-"%K6%" run -e "MODE=%MODE%" -e "VUS=%VUS%" -e "ITERATIONS=%ITER%" --tag "testid=%TESTID%"%EXTRA% "%SCEN_PATH%"
+"%K6%" run -e "MODE=%MODE%" --tag "testid=%TESTID%"%EXTRA% "%SCEN_PATH%"
 exit /b %ERRORLEVEL%
 
 :: ---------------------------------------------------------------------------

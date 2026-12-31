@@ -1,5 +1,6 @@
 // baseHeaders adalah state per-VU. addAutoHeader/deleteAutoHeader memanipulasinya
 // selama test berjalan; buildHeaders membaca snapshot-nya tiap request.
+// Nama header tidak case-sensitive (sesuai HTTP): 'content-type' menimpa 'Content-Type'.
 const _defaults = {
     'Accept':          'application/json, text/plain, */*',
     'Accept-Encoding': 'gzip, deflate, br',
@@ -9,28 +10,41 @@ const _defaults = {
 
 const baseHeaders = { ..._defaults };
 
+function findKey(headers, key) {
+    const lower = key.toLowerCase();
+    return Object.keys(headers).find(k => k.toLowerCase() === lower);
+}
+
+export function removeHeader(headers, key) {
+    const found = findKey(headers, key);
+    if (found !== undefined) delete headers[found];
+}
+
+function setHeader(headers, key, value) {
+    if (!(key in headers)) removeHeader(headers, key);
+    headers[key] = value;
+}
+
 export function addAutoHeader(key, value) {
-    baseHeaders[key] = value;
+    setHeader(baseHeaders, key, value);
 }
 
 export function deleteAutoHeader(key) {
-    delete baseHeaders[key];
+    removeHeader(baseHeaders, key);
 }
 
-// Hapus semua header yang ditambahkan via addAutoHeader; kembalikan ke state awal.
-// Panggil di finally blok BP agar iterasi berikutnya mulai dari header bersih.
+// Kembalikan ke state awal: header tambahan dibuang, header default yang sempat
+// ditimpa/dihapus dipulihkan. Dipanggil runScript() di akhir tiap iterasi.
 export function clearAutoHeaders() {
-    for (const key of Object.keys(baseHeaders)) {
-        if (!(key in _defaults)) delete baseHeaders[key];
-    }
+    for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];
+    Object.assign(baseHeaders, _defaults);
 }
 
 export function buildHeaders(method = 'GET', customHeaders = {}) {
     const headers = { ...baseHeaders };
-
-    if (method !== 'GET' && !customHeaders['Content-Type']) {
+    if (method !== 'GET' && method !== 'HEAD' && findKey(headers, 'Content-Type') === undefined) {
         headers['Content-Type'] = 'application/json';
     }
-
-    return { ...headers, ...customHeaders };
+    for (const key of Object.keys(customHeaders)) setHeader(headers, key, customHeaders[key]);
+    return headers;
 }

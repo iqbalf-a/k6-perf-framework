@@ -1,6 +1,9 @@
 // Minimal JSONPath Plus-like parser for k6 (no bundler needed)
-// Supports: $.field  $..field  [*]  [n]  [-n]  [start:end]  [?(@.field op value)]
-// Operators: == != < > <= >=
+// Supports: $.field  $..field  ['field']  .*  [*]  [n]  [-n]  [start:end]
+//           [?(@.field op value)]  [?(@.field)]
+// Operators: == != < > <= >=  (satu kondisi; && dan || belum didukung)
+// Syntax yang tidak dikenal melempar error — lebih baik gagal jelas daripada
+// diam-diam mengembalikan data yang salah.
 // Returns: single value, array of values, or null if not found
 
 function findClosingBracket(str, open) {
@@ -14,8 +17,12 @@ function findClosingBracket(str, open) {
 
 function parseFilter(expr) {
     // @.field op value  (op: == != < > <= >=)
-    const m = expr.match(/^@\.([a-zA-Z0-9_.]+)\s*(==|!=|<=|>=|<|>)\s*(.+)$/);
-    if (!m) return null;
+    const src = expr.trim();
+    const exists = src.match(/^@\.([\w$.-]+)$/);
+    if (exists) return { field: exists[1], op: 'exists' };
+
+    const m = src.match(/^@\.([\w$.-]+)\s*(==|!=|<=|>=|<|>)\s*("[^"]*"|'[^']*'|true|false|null|-?\d+(?:\.\d+)?)$/);
+    if (!m) throw new Error(`[jsonpath] filter tidak didukung: [?(${expr})]`);
     const [, field, op, raw] = m;
     let value;
     if (raw.startsWith('"') || raw.startsWith("'")) value = raw.slice(1, -1);
@@ -27,10 +34,12 @@ function parseFilter(expr) {
 }
 
 function evalFilter(item, expr) {
-    if (!expr) return true;
     // support nested field: @.a.b
     const actual = expr.field.split('.').reduce((o, k) => (o != null ? o[k] : null), item);
+    // null/undefined tidak ikut perbandingan urutan (di JS, null < 10 bernilai true)
+    if (actual == null && /[<>]/.test(expr.op)) return false;
     switch (expr.op) {
+        case 'exists': return actual != null && actual !== false;
         case '==': return actual == expr.value;  // eslint-disable-line eqeqeq
         case '!=': return actual != expr.value;  // eslint-disable-line eqeqeq
         case '<':  return actual <  expr.value;
@@ -43,8 +52,7 @@ function evalFilter(item, expr) {
 
 function tokenize(path) {
     let p = path.trim();
-    if (p.startsWith('$.')) p = p.slice(2);
-    else if (p.startsWith('$')) p = p.slice(1);
+    if (p.startsWith('$')) p = p.slice(1); // titik awal dibiarkan: '$..x' = recursive
     if (!p) return [];
 
     const tokens = [];
@@ -79,12 +87,17 @@ function tokenize(path) {
                 tokens.push({ type: 'slice', start: sliceStart, end: sliceEnd });
             } else if (/^-?\d+$/.test(content)) {
                 tokens.push({ type: 'index', index: parseInt(content) });
+            } else if (/^(['"]).*\1$/.test(content)) {
+                tokens.push({ type: 'key', key: content.slice(1, -1) });
+            } else {
+                throw new Error(`[jsonpath] syntax tidak didukung: [${content}] di "${path}"`);
             }
         } else {
             const start = i;
             while (i < p.length && p[i] !== '.' && p[i] !== '[') i++;
             const key = p.slice(start, i);
-            if (key) tokens.push({ type: 'key', key });
+            if (key === '*') tokens.push({ type: 'wildcard' });
+            else if (key) tokens.push({ type: 'key', key });
         }
     }
 

@@ -40,6 +40,7 @@ export function BPxxx_NamaBP() {
         //         body       : JSON.stringify({ key: 'value' }),
         //         transaction: tx,
         //         headers    : { 'X-Username': data.userName },
+        //         expectedStatus: [200, 201],   // opsional; default hanya 200 = sukses
         //     });
         // });
         // sleep(1);

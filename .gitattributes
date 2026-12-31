@@ -1,2 +1,4 @@
-lib/**/*.js linguist-vendored=false
-src/**/*.js linguist-vendored=false
+# File batch WAJIB CRLF: dengan LF saja, cmd.exe bisa gagal menemukan label
+# (goto :run) — terjadi mis. kalau repo diunduh sebagai ZIP di Linux/macOS.
+*.cmd text eol=crlf
+*.bat text eol=crlf

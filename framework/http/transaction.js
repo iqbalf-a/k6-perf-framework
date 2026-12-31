@@ -2,6 +2,7 @@ import { group } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { trx_duration } from '../core/metrics.js';
 import { getSession } from '../core/session.js';
+import { trxState } from './_trxState.js';
 
 const trx_count      = new Counter('trx_count');
 const trx_count_pass = new Counter('trx_count_pass');
@@ -12,24 +13,25 @@ const trx_duration_fail = new Trend('trx_duration_fail');
 class TransactionAbortError extends Error {}
 export class IterationAbortError extends Error {}
 
+// Satu transaksi = 1 sampel trx_count + trx_duration, SELALU tercatat:
+//   pass — fn selesai tanpa error
+//   fail — ada API gagal, atau fn melempar error apa pun (termasuk
+//          IterationAbortError manual dan error script)
 export function transaction(name, fn) {
-    const session = getSession();
-    const channel = session.channel || 'default';
-    const start = Date.now();
+    const channel = getSession().channel || 'default';
+    const prev    = { ...trxState };
+    const start   = Date.now();
 
-    let hasSuccess = true;
-    const prevCallback = session.__trx_fail_callback;
-    session.__trx_fail_callback = () => {
-        hasSuccess = false;
-        throw new TransactionAbortError();
-    };
+    trxState.name   = name;
+    trxState.onFail = () => { throw new TransactionAbortError(name); };
 
+    let error = null;
     try {
         group(channel, fn);
     } catch (e) {
-        if (!(e instanceof TransactionAbortError)) throw e;
+        error = e;
     } finally {
-        session.__trx_fail_callback = prevCallback;
+        Object.assign(trxState, prev);
     }
 
     const duration = Date.now() - start;
@@ -38,12 +40,13 @@ export function transaction(name, fn) {
     trx_duration.add(duration, tags);
     trx_count.add(1, tags);
 
-    if (hasSuccess) {
+    if (!error) {
         trx_count_pass.add(1, tags);
         trx_duration_pass.add(duration, tags);
-    } else {
-        trx_count_fail.add(1, tags);
-        trx_duration_fail.add(duration, tags);
-        throw new IterationAbortError(name);
+        return;
     }
+
+    trx_count_fail.add(1, tags);
+    trx_duration_fail.add(duration, tags);
+    throw (error instanceof TransactionAbortError) ? new IterationAbortError(name) : error;
 }

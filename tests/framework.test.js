@@ -1,0 +1,62 @@
+// Unit test untuk fungsi murni framework (tanpa k6). Jalankan: npm test
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { allocateVus, rampSteps } from '../framework/core/loadModel.js';
+import { parseCSV } from '../framework/utils/csv.js';
+import { jsonpath } from '../framework/utils/jsonpath.js';
+import { redactBody, redactKeys } from '../framework/utils/redact.js';
+import { endOfMonth } from '../framework/utils/dateHelper.js';
+
+test('allocateVus: total selalu persis, sesuai tabel di docs/cara-run.md', () => {
+    assert.deepEqual(allocateVus([60, 40], 100), [60, 40]);
+    assert.deepEqual(allocateVus([120, 80], 100), [60, 40]);
+    assert.deepEqual(allocateVus([60, 41], 100), [59, 41]);
+    assert.deepEqual(allocateVus([70, 20], 100), [78, 22]);
+    assert.deepEqual(allocateVus([0, 25, 25, 25], 100), [0, 34, 33, 33]);
+    assert.deepEqual(allocateVus([0, 0], 10), [0, 0]);
+});
+
+test('rampSteps: tangga berhenti di total; step <= 0 berarti simultan', () => {
+    assert.deepEqual(rampSteps(25, 1, 60), [{ t: 0, vus: 25 }, { t: 1, vus: 50 }, { t: 2, vus: 60 }]);
+    assert.deepEqual(rampSteps(0, 1, 60), [{ t: 0, vus: 60 }]);
+    assert.deepEqual(rampSteps(-5, 1, 60), [{ t: 0, vus: 60 }]);
+});
+
+test('parseCSV: quote, BOM, titik koma, CRLF', () => {
+    assert.deepEqual(parseCSV('\uFEFFuser,pass\r\na,"x,y""z"\r\n\r\nb, q \r\n'), [
+        { user: 'a', pass: 'x,y"z' }, { user: 'b', pass: 'q' },
+    ]);
+    assert.deepEqual(parseCSV('user;pass\na;b'), [{ user: 'a', pass: 'b' }]);
+    assert.deepEqual(parseCSV('user,pass\na'), [{ user: 'a', pass: '' }]);
+    assert.deepEqual(parseCSV('user,pass\n'), []);
+});
+
+const body = { data: { 'user-id': 7, items: [
+    { id: 1, status: 'active', price: 5 }, { id: 2, status: 'off', price: null }, { id: 3, status: 'active', price: 20 },
+] } };
+
+test('jsonpath: syntax yang didukung', () => {
+    assert.deepEqual(jsonpath(body, '$.data.items[*].id'), [1, 2, 3]);
+    assert.deepEqual(jsonpath(body, '$.data.items[?(@.status=="active")].id'), [1, 3]);
+    assert.equal(jsonpath(body, '$.data.items[?(@.price<10)].id'), 1);
+    assert.equal(jsonpath(body, '$.data.items[-1].id'), 3);
+    assert.equal(jsonpath(body, "$.data['user-id']"), 7);
+    assert.deepEqual(jsonpath(body, '$..id'), [1, 2, 3]);
+    assert.equal(jsonpath(body, '$.nope'), null);
+});
+
+test('jsonpath: syntax tak dikenal gagal jelas, bukan mengembalikan semua item', () => {
+    assert.throws(() => jsonpath(body, '$.data.items[?(@.id==1 && @.price==5)].id'), /tidak didukung/);
+    assert.throws(() => jsonpath(body, '$.data.items[0,1]'), /tidak didukung/);
+});
+
+test('redact: kredensial tidak ikut terkirim', () => {
+    assert.equal(redactBody('{"username":"a","password":"p\\"x","pin":123456}'), '{"username":"a","password":"***","pin":"***"}');
+    assert.equal(redactBody('grant_type=password&username=a&password=b'), 'grant_type=password&username=a&password=***');
+    assert.deepEqual(redactKeys({ Authorization: 'Bearer x', Accept: '*/*' }), { Authorization: '***', Accept: '*/*' });
+});
+
+test('endOfMonth benar pada tanggal 29-31', (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: new Date(2026, 0, 31, 12) });
+    assert.equal(endOfMonth('YYYY-MM-DD'), '2026-01-31');
+});

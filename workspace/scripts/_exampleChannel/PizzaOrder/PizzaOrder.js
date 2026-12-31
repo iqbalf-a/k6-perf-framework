@@ -41,7 +41,6 @@ export function PizzaOrder() {
                     extract: [
                         { name: 'token', type: 'jsonpath', path: '$.token' },
                     ],
-                    debug: true
                 });
             });
             sleep(1);
@@ -100,6 +99,7 @@ export function PizzaOrder() {
                     method: 'POST',
                     body: JSON.stringify({ stars: 5, pizza_id: 1 }),
                     transaction: tx,
+                    expectedStatus: [200, 201],   // default framework: hanya 200 yang dianggap sukses
                     extract: [
                         { name: 'ratingId', type: 'jsonpath', path: '$.id' },
                     ],

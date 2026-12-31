@@ -6,13 +6,16 @@ import http from "k6/http";
 // error DNS di log, dan metrik http tidak tercemar request observability.
 const LOKI_URL = (__ENV.LOKI_URL || '').replace(/\/$/, '');
 
+// Cek ini SEBELUM menyusun pesan yang mahal (JSON.stringify body response).
+export const lokiActive = LOKI_URL !== '';
+
 export function pushLoki(level, message) {
-    if (!LOKI_URL) return;
+    if (!lokiActive) return;
 
     const payload = JSON.stringify({
         streams: [{
             stream: { job: "k6", level: level },
-            values: [[`${Date.now() * 1000000}`, message]],
+            values: [[`${Date.now()}000000`, message]],
         }],
     });
 

@@ -1,11 +1,16 @@
 import { getSession } from '../core/session.js';
 import { jsonpath }   from '../utils/jsonpath.js';
 
+const NON_AUTH_TOKEN = /csrf|xsrf|refresh|next|page|cursor|continuation/;
+
 function saveToSession(name, value) {
     if (value === null || value === undefined) return;
     const session = getSession();
     session[name] = value;
-    if (name.toLowerCase().includes('token')) {
+    // Alias praktis: accessToken, authToken, dll juga tersedia sebagai session.token.
+    // Token non-auth (csrf, refresh, pagination) tidak boleh menimpanya.
+    const lower = name.toLowerCase();
+    if (lower.includes('token') && !NON_AUTH_TOKEN.test(lower)) {
         session.token = value;
     }
 }
@@ -27,7 +32,10 @@ function handleNotFound(name, path, notFound) {
 }
 
 export function extractHeader(res, header, name, notFound = 'warning') {
-    const value = res.headers[header] || res.headers[header?.toLowerCase()];
+    // Nama header tidak case-sensitive; k6 menormalkannya jadi 'X-Session-Id'.
+    const lower = String(header).toLowerCase();
+    const key   = Object.keys(res.headers || {}).find(k => k.toLowerCase() === lower);
+    const value = key === undefined ? undefined : res.headers[key];
     if (value === null || value === undefined) {
         handleNotFound(name, header, notFound);
         return null;
@@ -46,6 +54,10 @@ export function extractJsonpath(res, path, name, all = false, notFound = 'warnin
         console.error(`[extract] Gagal parse JSON untuk path "${path}": ${e.message}`);
         return null;
     }
+    return extractFromJson(body, path, name, all, notFound);
+}
+
+function extractFromJson(body, path, name, all = false, notFound = 'warning') {
     const result = jsonpath(body, path);
 
     if (result === null || result === undefined) {
@@ -84,4 +96,31 @@ export function extractRegex(res, pattern, name, all = false, notFound = 'warnin
     saveAllToSession(name, matches);
     saveToSession(name, matches);
     return matches;
+}
+
+// Jalankan semua extract milik satu response. Body JSON di-parse SEKALI walau ada
+// banyak extract jsonpath — response besar × banyak extract terasa di CPU load generator.
+export function runExtract(res, extracts) {
+    let body, parsed = false, parseError = null;
+    extracts.forEach(e => {
+        switch (e.type) {
+            case 'jsonpath':
+                if (!parsed) {
+                    parsed = true;
+                    try { body = JSON.parse(res.body); }
+                    catch (err) { parseError = err; }
+                }
+                if (parseError) {
+                    if (e.notFound !== 'ignore') {
+                        console.error(`[extract] Response bukan JSON valid — session.${e.name} tidak diset (path "${e.path}"): ${parseError.message}`);
+                    }
+                } else {
+                    extractFromJson(body, e.path, e.name, e.all, e.notFound);
+                }
+                break;
+            case 'header': extractHeader(res, e.header, e.name, e.notFound); break;
+            case 'regex':  extractRegex(res, e.pattern, e.name, e.all, e.notFound); break;
+            default: console.warn(`[extract] type "${e.type}" tidak dikenal untuk "${e.name}" — pakai jsonpath, header, atau regex.`);
+        }
+    });
 }

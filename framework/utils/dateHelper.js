@@ -76,4 +76,4 @@ export const customDate   = (date, fmt = 'YYYY/MM/DD') => formatDate(date, fmt);
 export function startOfYear(fmt = 'YYYY/MM/DD')  { const d = new Date(); d.setMonth(0);  d.setDate(1);  return formatDate(d, fmt); }
 export function endOfYear(fmt = 'YYYY/MM/DD')    { const d = new Date(); d.setMonth(11); d.setDate(31); return formatDate(d, fmt); }
 export function startOfMonth(fmt = 'YYYY/MM/DD') { const d = new Date(); d.setDate(1);                  return formatDate(d, fmt); }
-export function endOfMonth(fmt = 'YYYY/MM/DD')   { const d = new Date(); d.setMonth(d.getMonth() + 1); d.setDate(0); return formatDate(d, fmt); }
+export function endOfMonth(fmt = 'YYYY/MM/DD')   { const n = new Date(); return formatDate(new Date(n.getFullYear(), n.getMonth() + 1, 0), fmt); } // hari ke-0 bulan depan

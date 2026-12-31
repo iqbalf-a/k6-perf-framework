@@ -2,6 +2,11 @@
   "name": "k6-perf-framework",
   "version": "1.0.0",
   "description": "k6 performance testing framework — multi-BP, multi-channel, reusable",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
   "devDependencies": {
     "@types/k6": "^1.6.0"
   }
