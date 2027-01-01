@@ -5,7 +5,7 @@ import { coverage } from '../lib/dataRule.js';
 import { fmtDay, fmtMinutes, fmtMs, fmtPct, fmtRate, plural } from '../lib/format.js';
 import { run, system, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
-import { BTN, BTN_OUTLINE, cx, INPUT, LABEL } from '../lib/ui.js';
+import { BTN, BTN_OUTLINE, BTN_QUIET, cx, INPUT, LABEL } from '../lib/ui.js';
 import { testLabel } from './ChannelEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { resultId, SlaBadge } from '../components/Lists.jsx';
@@ -117,7 +117,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
     <Main tabs={tabs} className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-px" actions={(
       <>
         {blocker && !starting && <span className="max-w-[320px] truncate text-muted" title={blocker}>{blocker}</span>}
-        <button type="button" className={BTN_OUTLINE} onClick={() => go(`scenario/${name}`)}><Icon name="load" />Edit scenario</button>
+        <button type="button" className={BTN_QUIET} onClick={() => go(`scenario/${name}`)}><Icon name="load" />Edit scenario</button>
         <button type="button" className={BTN_OUTLINE} onClick={() => setScheduling(true)} title="Start at a set time, once or repeatedly"><Icon name="calendar" size={14} />Schedule</button>
         {!starting && (blocker || waiting > 0)
           ? <button type="button" className={BTN} onClick={toQueue} disabled={check?.k6 === false} title="Start automatically after the earlier tests finish"><Icon name="clock" size={14} />Add to queue {mode}</button>
@@ -189,7 +189,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
           )}
         </Panel>
       </div>
-      <Dock label="Command" height={92} tabs={[['cmd', 'The same command in the terminal']]} value="cmd" onChange={() => {}} actions={<CopyButton text={command} />}>
+      <Dock label="Command" height={92} shut tabs={[['cmd', 'The same command in the terminal']]} value="cmd" onChange={() => {}} actions={<CopyButton text={command} />}>
         <pre tabIndex={0} className="m-0 py-3.5 px-3.5 font-mono text-[13px] text-head whitespace-pre-wrap">{command}{options.tags.trim() && <span className="text-muted font-sans">   (report tags are only sent from here)</span>}</pre>
       </Dock>
     </Main>

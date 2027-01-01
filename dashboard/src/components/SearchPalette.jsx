@@ -7,7 +7,7 @@ import { isViewer, session } from '../lib/session.js';
 import { cx } from '../lib/ui.js';
 import { Modal } from './common.jsx';
 
-const pages = ({ role }) => [...modulesFor(role), { id: 'docs/getting-started', label: 'Guide' }, ...(role === 'admin' ? [{ id: 'users', label: 'Users' }] : [])].map((m) => ({ group: 'Modules', label: m.label, hint: 'open module', to: m.id }));
+const pages = ({ role }) => [...modulesFor(role), { id: 'docs/getting-started', label: 'Guide' }, ...(role === 'admin' ? [{ id: 'users', label: 'Users' }] : [])].map((m) => ({ group: 'Modules', label: m.label, hint: '', to: m.id }));
 
 // Docs do not change while the dashboard is open → fetching them once is enough.
 let docsPromise = null;
@@ -95,10 +95,10 @@ export function SearchPalette({ onClose, go }) {
         )}
         {results.map((r, i) => (
           <div key={`${r.it.to}:${r.it.line || ''}`} id={`search-${i}`} role="option" aria-selected={i === active}
-            className={cx('flex flex-col gap-0.5 py-2 px-4 cursor-pointer', i === active && 'bg-accent-soft')}
+            className={cx('flex flex-col gap-0.5 py-1.5 px-4 cursor-pointer', i === active && 'bg-accent-soft')}
             onMouseMove={() => setActive(i)} onClick={() => open(r)}>
             <div className="flex items-center gap-2">
-              <span className="text-[12.5px] text-muted shrink-0 w-[66px]">{r.it.group}</span>
+              <span className="text-[12.5px] text-muted shrink-0 w-[66px]">{results[i - 1]?.it.group === r.it.group ? <span className="sr-only">{r.it.group}</span> : r.it.group}</span>
               <span className={cx('text-head truncate', r.it.code && 'font-mono text-[12.5px]')}>{r.it.label}</span>
               <span className="text-[12.5px] text-muted ml-auto shrink-0">{r.it.hint}</span>
             </div>

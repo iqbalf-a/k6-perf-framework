@@ -1,4 +1,4 @@
-# Grafana Stack
+# Grafana stack
 
 Stack: **k6 → Prometheus (remote write) → Grafana** + **k6 → Loki** for error logs.
 
@@ -27,7 +27,7 @@ Import the dashboard from `framework/observability/k6-perf-framework_grafana.jso
 Menu → Dashboards → Import → Upload JSON file
 ```
 
-### 4. Enable Remote Write
+### 4. Enable remote write
 
 Just use the `-Prometheus` flag (alias `-Prom`); there is no need to edit `k6perf.cmd`:
 
@@ -45,7 +45,7 @@ K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 
 Variables you `set` manually before a run still win over this file.
 
-## Grafana Panels
+## Grafana panels
 
 | Panel | Metric source | Description |
 |-------|---------------|-------------|
@@ -57,7 +57,7 @@ Variables you `set` manually before a run still win over this file.
 | Execution detail (API) | `http_req_duration` | Min/Avg/p90/Max/Error |
 | Error log | Loki | API error log, filtered per transaction |
 
-## Grafana vs k6 Dashboard
+## Grafana vs k6 dashboard
 
 | | Grafana Stack | k6 Dashboard |
 |-|--------------|--------------|

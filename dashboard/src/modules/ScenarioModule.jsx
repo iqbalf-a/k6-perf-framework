@@ -5,7 +5,7 @@ import { fmt2, fmtClock, fmtMinutes, fmtN, fmtRate, plural } from '../lib/format
 import { addBp, emptyForm, folderOf, formFromDetail, RATE_UNITS, setByRate, setOwn, sum, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
 import { moduleError } from '../lib/scriptTemplate.js';
 import { createStore, useStore } from '../lib/store.js';
-import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx, INPUT, LABEL, SELECT } from '../lib/ui.js';
+import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, BTN_QUIET, CODE_BLOCK, cx, INPUT, LABEL, SELECT } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { useScenarios, useTabs } from '../lib/useTabs.js';
 import { CodeArea } from '../components/CodeEditor.jsx';
@@ -141,7 +141,7 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
       <>
         <button type="button" className={BTN_ICON} aria-label="Undo" title="Undo the last change" onClick={() => { field.current = ''; doc.undo(); }} disabled={!doc.past.length}><Icon name="undo" size={16} /></button>
         <Segmented label="View" value={view} options={[['form', 'Form'], ['code', 'Code']]} onChange={setView} />
-        <button type="button" className={BTN_OUTLINE} onClick={() => onCopy(code)} disabled={doc.text === null}><Icon name="copy" />Copy to new scenario</button>
+        <button type="button" className={BTN_QUIET} onClick={() => onCopy(code)} disabled={doc.text === null}><Icon name="copy" />Copy to new scenario</button>
         <button type="button" className={BTN_OUTLINE} onClick={save} disabled={doc.saving || !doc.dirty} title="Ctrl+S"><Icon name="save" />{doc.saving ? 'Saving…' : 'Save'}</button>
         <button type="button" className={BTN} onClick={toRun} disabled={doc.text === null || doc.saving} title="Choose a mode and start the test in the Run module"><Icon name="play" size={14} />{running ? 'View in Run' : 'Run'}</button>
       </>
@@ -231,7 +231,7 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
               </div>
             )}
           </div>
-          <Dock label="Code" height="min(190px, 15vh)" tabs={[['code', doc.dirty ? 'Code to be written' : 'File content']]} value="code" onChange={() => {}} actions={<><CopyButton text={code} /><button type="button" className={BTN_GHOST} onClick={() => setView('code')}><Icon name="code" size={14} />Edit code</button></>}>
+          <Dock label="Code" height="24vh" shut tabs={[['code', doc.dirty ? 'Code to be written' : 'File content']]} value="code" onChange={() => {}} actions={<><CopyButton text={code} /><button type="button" className={BTN_GHOST} onClick={() => setView('code')}><Icon name="code" size={14} />Edit code</button></>}>
             <div className={cx('grid h-full min-h-0 divide-x divide-border-soft', tail && 'grid-cols-2')}>
               <pre tabIndex={0} aria-label="BP list in code" className={cx(CODE_BLOCK, 'py-2 px-3.5 text-head')}>{detail.generated ? head.replace(/^(?:\/\/.*\n)+/, '') : head}</pre>
               {tail && <pre tabIndex={0} aria-label="Load settings in code" className={cx(CODE_BLOCK, 'py-2 px-3.5 text-head')}>{tail}</pre>}

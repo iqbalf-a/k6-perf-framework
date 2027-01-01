@@ -13,7 +13,7 @@ import { importUsed } from '../lib/functions.js';
 import { addParams, csvUses, paramRows, removeParam, renameParam, sampleOf } from '../lib/params.js';
 import { buildScript, moduleError, quote, toIdent } from '../lib/scriptTemplate.js';
 import { extractNames, matchIteration, nameFor, variablesAt } from '../lib/testResults.js';
-import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, cx } from '../lib/ui.js';
+import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, BTN_QUIET, cx } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { FilesContext, useUploads } from '../components/BodyFields.jsx';
 import { CodeArea } from '../components/CodeEditor.jsx';
@@ -21,7 +21,7 @@ import { INVALID_TEXT, InvalidContext, useInvalid } from '../components/Field.js
 import { FunctionList } from '../components/FunctionList.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ImportDialog } from '../components/ImportDialog.jsx';
-import { LogicMenu } from '../components/LogicFields.jsx';
+import { StepMenu } from '../components/LogicFields.jsx';
 import { NodePanel } from '../components/NodePanel.jsx';
 import { AddParam } from '../components/ParamFields.jsx';
 import { ParamPanel, ParamTable } from '../components/ParamView.jsx';
@@ -35,7 +35,7 @@ import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/c
 
 const API = "api({\n    url: '/api/example',\n    method: 'GET',\n});";
 export const newScript = (channel, bp) => buildScript({ channel, bpName: bp, steps: [{ transaction: `${bp}_01`, think: '1', autoHeaders: '', apis: [{ name: '', method: 'GET', path: '/api/example', headers: '', body: '', expectedStatus: '', extract: '' }] }] });
-const ADD = [['transaction', 'plus', 'Transaction'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Think time'], ['header', 'headerAll', 'Header'], ['batch', 'swap', 'Parallel'], ['code', 'code', 'Code']];
+const ADD = [['transaction', 'plus', 'Transaction'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Think time']];   // the others are in StepMenu
 const TITLE = { bp: 'BP settings', init: 'Once per VU', fn: 'Every iteration', transaction: 'Transaction', batch: 'Parallel requests', random: 'Random choice', choice: 'Random option', api: 'Request', delay: 'Think time', header: 'Header', code: 'Code', off: 'Disabled step' };
 const titleOf = (node) => TITLE[node.kind] || { if: 'If', for: 'Loop', while: 'Loop' }[node.keyword];
 const NO_FILES = [];
@@ -300,8 +300,8 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
     <Main tabs={tabs} className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-px" actions={(
       <>
         <button type="button" className={BTN_ICON} aria-label="Undo" title="Undo the last change" onClick={undo} disabled={!doc.past.length}><Icon name="undo" size={16} /></button>
-        <button type="button" className={BTN_OUTLINE} onClick={() => onCopy(code)} disabled={doc.text === null}><Icon name="copy" />Copy to new script</button>
-        {!template && <button type="button" className={BTN_OUTLINE} onClick={() => { if (ready()) setImporting(true); }} disabled={Boolean(tree.error)}><Icon name="downArrow" />Import HAR or cURL</button>}
+        <button type="button" className={BTN_QUIET} onClick={() => onCopy(code)} disabled={doc.text === null}><Icon name="copy" />Copy to new script</button>
+        {!template && <button type="button" className={BTN_QUIET} onClick={() => { if (ready()) setImporting(true); }} disabled={Boolean(tree.error)}><Icon name="downArrow" />Import HAR or cURL</button>}
         {testing
           ? <button type="button" className={BTN_OUTLINE} onClick={inspect.stop} disabled={status === 'stopping'}><Icon name="stop" size={14} />Stop test</button>
           : <TestButton {...{ plan, setPlan }} csv={uses.length > 0} rule={uses[0]?.rule} dirty={doc.dirty} onRun={tryIt} disabled={running || Boolean(blocker) || isBusy({ status }) || doc.text === null} title={blocker ? `${blocker}. Wait until it finishes.` : 'Run this script with 1 VU'} />}
@@ -332,7 +332,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
                 {ADD.map(([kind, icon, text]) => <button key={kind} type="button" aria-label={`Add ${text}`} title={`Add ${text}`} className={BTN_GHOST} onClick={() => add(kind)}><Icon name={icon} size={14} />{icon === 'plus' ? text : <span className="tool-text">{text}</span>}</button>)}
               </div>
             )}
-            {view === 'tree' && node && !template && <LogicMenu around={!fixed && !['init', 'choice'].includes(node.kind)} onAdd={(kind, around) => (around ? wrapIn(kind) : add(kind))} />}
+            {view === 'tree' && node && !template && <StepMenu around={!fixed && !['init', 'choice'].includes(node.kind)} onAdd={(kind, around) => (around ? wrapIn(kind) : add(kind))} />}
             {view === 'code' && <button type="button" className={cx(BTN_GHOST, functions && '!text-accent')} aria-pressed={functions} onClick={() => setFunctions(!functions)}><Icon name="book" size={14} />Functions</button>}
             {view === 'code' && !template && <button type="button" className={BTN_GHOST} title="Format indentation (Shift+Alt+F)" onClick={() => setInsert({ format: true })}><Icon name="list" size={14} />Format</button>}
             {view === 'params' && node && !template && <button type="button" className={BTN_GHOST} onClick={() => { if (ready()) setAdding(true); }}><Icon name="plus" size={14} />Add parameter</button>}

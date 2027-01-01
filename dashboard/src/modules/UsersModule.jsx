@@ -38,21 +38,26 @@ export function UsersModule({ active, go }) {
 }
 
 const Setup = ({ active }) => (
-  <div className="grid grid-cols-[minmax(0,1fr)_420px] gap-px h-full">
+  <div className="grid grid-cols-[minmax(0,1fr)_300px] gap-px h-full">
     <div className="bg-surface overflow-auto scroll-thin p-10">
-      <h1 className="m-0 text-[22px] font-semibold text-head">Use this dashboard with your team</h1>
-      <p className="mt-2 mb-7 max-w-[560px] text-[15px]">Anyone on this network can currently open the dashboard with full access. Create the first admin to enable sign-in. After that, everyone must sign in with their own account.</p>
-      <dl className="m-0 grid gap-4 max-w-[560px]">
-        {ROLES.map(([id, label, text]) => <div key={id} className="grid grid-cols-[110px_minmax(0,1fr)] pt-4 border-t border-border-soft"><dt className="font-semibold text-head">{label}</dt><dd className="m-0">{text}</dd></div>)}
-      </dl>
+      <div className="grid grid-cols-[minmax(0,1fr)_340px] gap-14 items-start max-w-[960px]">
+        <div>
+          <h1 className="m-0 text-[22px] font-semibold text-head">Use this dashboard with your team</h1>
+          <p className="mt-2 mb-7 text-[15px]">Anyone on this network can currently open the dashboard with full access. Create the first admin to enable sign-in. After that, everyone must sign in with their own account.</p>
+          <dl className="m-0 grid gap-4">
+            {ROLES.map(([id, label, text]) => <div key={id} className="grid grid-cols-[80px_minmax(0,1fr)] pt-4 border-t border-border-soft"><dt className="font-semibold text-head">{label}</dt><dd className="m-0">{text}</dd></div>)}
+          </dl>
+        </div>
+        <div className="p-6 border border-border rounded-md">
+          <GateForm title="First admin" submit="Enable sign-in" onSubmit={(f) => setup({ name: f.get('name'), username: f.get('username'), password: readPassword(f) })}>
+            <TextInput label="Name" name="name" autoComplete="name" required maxLength={60} />
+            <TextInput label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck="false" required maxLength={32} hint="Letters, digits, periods, _ and -." />
+            <NewPassword />
+          </GateForm>
+        </div>
+      </div>
     </div>
-    <div className="grid grid-rows-[auto_minmax(0,1fr)] gap-px min-h-0"><div className="bg-surface p-7">
-      <GateForm title="First admin" submit="Enable sign-in" onSubmit={(f) => setup({ name: f.get('name'), username: f.get('username'), password: readPassword(f) })}>
-        <TextInput label="Name" name="name" autoComplete="name" required maxLength={60} />
-        <TextInput label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck="false" required maxLength={32} hint="Letters, digits, periods, _ and -." />
-        <NewPassword />
-      </GateForm>
-    </div><ServerStatus active={active} /></div>
+    <ServerStatus active={active} />
   </div>
 );
 

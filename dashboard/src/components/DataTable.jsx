@@ -61,7 +61,7 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
               return (
                 <th key={c.key} scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={cx(!c.format && 'l')}>
                   <button type="button" onClick={() => toggle(c)} className={cx('inline-flex items-center gap-1 border-0 bg-transparent p-0 font-medium hover:text-head', on && 'text-head')}>
-                    {c.label}<span aria-hidden="true" className={cx('text-[8px]', !on && 'invisible')}>{sort.dir === 'asc' ? '▲' : '▼'}</span>
+                    {c.label}<span aria-hidden="true" className={cx('text-[8px]', c.format && '-order-1', !on && 'invisible')}>{sort.dir === 'asc' ? '▲' : '▼'}</span>
                   </button>
                 </th>
               );

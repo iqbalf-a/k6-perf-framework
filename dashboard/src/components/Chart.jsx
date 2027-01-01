@@ -1,6 +1,6 @@
 import React from 'react';
 import { CategoryScale, Chart as ChartJs, Filler, LinearScale, LineController, LineElement, PointElement, Tooltip } from 'chart.js';
-import { fmtN, fmtOffset, fmtTime } from '../lib/format.js';
+import { fmtAxis, fmtN, fmtTime } from '../lib/format.js';
 import { LINK, MAX_COLORS } from '../lib/ui.js';
 import { ThemeContext } from '../lib/theme.js';
 import { Panel } from './common.jsx';
@@ -23,6 +23,9 @@ export const Legend = ({ items }) => items.map((s) => (
   <span key={s.label} className="flex items-center gap-1.5 min-w-0 text-[12.5px] text-muted" title={s.label}><Swatch {...s} /><span className="truncate">{s.label}</span></span>
 ));
 
+// A line that runs exactly under an earlier one is drawn wider, so both stay visible (e.g. TPS = RPS).
+const widthOf = (s, all) => (all.slice(0, all.indexOf(s)).some((o) => o.data.length === s.data.length && o.data.every((v, i) => v === s.data[i])) ? 5 : 2);
+
 /* Line chart panel over time; its height follows the available space.
    times  : epoch ms, shared time axis · origin : test start (label = offset, same as the Time Filter)
    clock  : show the time of day in the tooltip; false when times are already offsets
@@ -43,7 +46,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
   const shape = visible.map((s) => `${s.label}|${s.color}`).join('\n');
   const latest = React.useRef(null);
   latest.current = { visible, times, hints, onPick };
-  const axis = () => labels || times.map((t) => fmtOffset(t - origin));
+  const axis = () => labels || times.map((t) => fmtAxis(t - origin, times.at(-1) - origin));
   const discrete = Boolean(labels);
 
   React.useEffect(() => {
@@ -61,7 +64,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
           return {
             label: s.label, data: s.data, borderColor: color,
             backgroundColor: color.startsWith('#') ? `${color}26` : color.replace(')', ' / .15)'), // 15% for the area
-            borderWidth: 2, ...(s.dash && { borderDash: [5, 4] }), pointRadius: discrete && !s.dash ? 3.5 : alone, ...(discrete && { pointBackgroundColor: color, pointBorderColor: v('--surface'), pointBorderWidth: 1.5 }), pointHoverRadius: 4,
+            borderWidth: widthOf(s, visible), ...(s.dash && { borderDash: [5, 4] }), pointRadius: discrete && !s.dash ? 3.5 : alone, ...(discrete && { pointBackgroundColor: color, pointBorderColor: v('--surface'), pointBorderWidth: 1.5 }), pointHoverRadius: 4,
             pointHoverBackgroundColor: color, pointHoverBorderColor: v('--surface'), pointHoverBorderWidth: 2,
             stepped: !!s.stepped, fill: single, spanGaps: true,
           };
@@ -99,7 +102,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     const { data } = chartRef.current;
     if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // just created
     data.labels = axis();
-    data.datasets.forEach((d, i) => { d.data = visible[i].data; });
+    data.datasets.forEach((d, i) => { d.data = visible[i].data; d.borderWidth = widthOf(visible[i], visible); });
     chartRef.current.update('none');
   }, [visible, times, origin]); // eslint-disable-line react-hooks/exhaustive-deps
 

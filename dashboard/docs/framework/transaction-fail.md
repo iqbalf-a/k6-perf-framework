@@ -1,6 +1,6 @@
-# Handling Failed Transactions
+# Handling failed transactions
 
-## Automatic Behavior
+## Automatic behavior
 
 When an API responds with a status other than the expected one (**200** by default), the framework automatically:
 
@@ -33,7 +33,7 @@ export function BPxxx_Name() {
 }
 ```
 
-## Success Status Other Than 200
+## Success status other than 200
 
 For APIs that are meant to answer with another status (e.g. `201 Created`), set `expectedStatus` to a number or an array:
 
@@ -44,7 +44,7 @@ api({ name: '01_03_/api/cart',   url: '/api/cart',   expectedStatus: [200, 204] 
 
 k6's built-in `expected_response` tag and `http_req_failed` metric follow the same rule, so the error figures in the k6 Dashboard and Grafana agree with the checks.
 
-## Status 200 with an Error Inside
+## Status 200 with an error inside
 
 Use `expectBody` so a response like `{"status":"99"}` is recorded as failed:
 
@@ -54,7 +54,7 @@ api({ name: '01_04_/api/transfer', url: '/api/transfer', method: 'POST', body, e
 
 See the [Scripting Reference](./reference) for other forms.
 
-## Stopping Manually with IterationAbortError
+## Stopping manually with IterationAbortError
 
 Stop an iteration explicitly by throwing `IterationAbortError`, useful to validate business conditions before the flow starts.
 

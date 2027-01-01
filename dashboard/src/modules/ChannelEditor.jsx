@@ -131,7 +131,7 @@ export function ChannelEditor({ tabs, active, channel, go, onDirty, onSaved, onN
               </div>
             ) : <div className="bg-surface p-3.5">{doc.text !== null && <Notice>{error} Open the Code view to edit it.</Notice>}</div>}
           </InvalidContext.Provider>
-          <Dock label="Code" height={170} tabs={[['code', 'Code to be written']]} value="code" onChange={() => {}} actions={<button type="button" className={BTN_GHOST} onClick={() => setView('code')}><Icon name="code" size={14} />Edit code</button>}>
+          <Dock label="Code" height={170} shut tabs={[['code', 'Code to be written']]} value="code" onChange={() => {}} actions={<button type="button" className={BTN_GHOST} onClick={() => setView('code')}><Icon name="code" size={14} />Edit code</button>}>
             <pre tabIndex={0} className={cx(CODE_BLOCK, 'h-full py-2 px-3.5 text-head')}>{code}</pre>
           </Dock>
         </>

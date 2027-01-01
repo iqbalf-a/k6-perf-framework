@@ -30,7 +30,7 @@ export function Queue({ go }) {
   const cancel = (id) => { setError(''); sendDelete(`/api/run/queue/${id}`).catch((e) => setError(e.message)).then(syncRuns); };
   const first = queue.findIndex((j) => !j.error);
   return (
-    <section aria-label="Queue" className="mt-2.5 shrink-0">
+    <section aria-label="Queue" className="shrink-0 border-b border-border">
       <SideGroup title={`Queue (${queue.length})`} />
       {error && <Notice className="mx-2 mb-1">{error}</Notice>}
       <ol className="m-0 p-0 list-none max-h-[150px] overflow-auto scroll-thin">

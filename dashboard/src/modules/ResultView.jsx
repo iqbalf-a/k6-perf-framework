@@ -7,7 +7,7 @@ import { fmt2, fmtDay, fmtDuration, fmtLimit, fmtMs, fmtN, fmtOffset, fmtPct, pa
 import { analyzeRange, lengthOf, openPath } from '../lib/results.js';
 import { reportHtml } from '../lib/report.js';
 import { system } from '../lib/runs.js';
-import { BTN_ICON, BTN_OUTLINE, cx, download, SELECT, seriesColor } from '../lib/ui.js';
+import { BTN_ICON, BTN_OUTLINE, BTN_QUIET, cx, download, SELECT, seriesColor } from '../lib/ui.js';
 import { ChartPanel } from '../components/Chart.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -167,7 +167,7 @@ export function ResultView({ tabs, active, item, data, name, list, onTrend, onRe
       </label>
       <button type="button" className={cx(BTN_OUTLINE, filtered && '!border-accent')} onClick={() => setPicking(true)} disabled={!base || Boolean(loading)}><Icon name="clock" />{filtered ? `${fmtOffset(range.start ?? 0)} to ${range.end == null ? 'finished' : fmtOffset(range.end)}` : 'Full duration'}<Icon name="down" size={14} /></button>
       <button type="button" className={BTN_OUTLINE} title="Download a single-file HTML report with the currently selected time range and baseline" onClick={saveReport} disabled={!b || Boolean(loading)}><Icon name="downArrow" />Report</button>
-      {onTrend && <button type="button" className={BTN_OUTLINE} title="All runs of this scenario and mode, one after another" onClick={onTrend}><Icon name="trend" />Trend</button>}
+      {onTrend && <button type="button" className={BTN_QUIET} title="All runs of this scenario and mode, one after another" onClick={onTrend}><Icon name="trend" />Trend</button>}
       {item && <button type="button" className={BTN_ICON} aria-label="Reload CSV" title="Reload CSV" onClick={load} disabled={Boolean(loading)}><Icon name="reload" /></button>}
     </>
   );

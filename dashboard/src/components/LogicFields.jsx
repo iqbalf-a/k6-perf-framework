@@ -103,14 +103,20 @@ export function ChoicePanel({ node, src, apply }) {
   );
 }
 
-const KINDS = [
+const LOGIC = [
   ['if', 'branch', 'If', 'Run only when a condition is true'],
   ['loop', 'reload', 'Loop', 'Repeat a number of times, or while a condition is true'],
   ['random', 'random', 'Random', 'Pick one of several options by percentage'],
 ];
-/* "Logic" button: a new if, loop, or random step after the selected one, or around it.
+const KINDS = [
+  ['header', 'headerAll', 'Header', 'For the next request, or for all following requests'],
+  ['batch', 'swap', 'Parallel', 'Send several requests at the same time'],
+  ['code', 'code', 'Code', 'Your own JavaScript'],
+  ...LOGIC,
+];
+/* "More steps" button: the less common steps after the selected one, or if, loop, and random around it.
    around = the selected step can go inside one. onAdd(kind, around) */
-export function LogicMenu({ around, onAdd }) {
+export function StepMenu({ around, onAdd }) {
   const [open, setOpen] = React.useState(false);
   const box = React.useRef(null);
   React.useEffect(() => {
@@ -129,18 +135,18 @@ export function LogicMenu({ around, onAdd }) {
   const group = (title, wrap) => (
     <div role="group" aria-label={title} className="py-1.5">
       <div className="px-3 pt-1 pb-1 text-[12.5px] text-muted">{title}</div>
-      {KINDS.map(([kind, icon, label, text]) => (
-        <button key={kind} type="button" role="menuitem" disabled={wrap && !around} title={text} aria-label={`${label}, ${title.toLowerCase()}`} onClick={() => { setOpen(false); onAdd(kind, wrap); }}
+      {(wrap ? LOGIC : KINDS).map(([kind, icon, label, text]) => (
+        <button key={kind} type="button" role="menuitem" disabled={wrap && !around} aria-label={`${label}, ${title.toLowerCase()}`} onClick={() => { setOpen(false); onAdd(kind, wrap); }}
           className="flex items-center gap-2.5 w-full h-[30px] px-3 border-0 bg-transparent text-left text-text hover:bg-surface-2 hover:text-head disabled:opacity-45 disabled:hover:bg-transparent -outline-offset-2">
-          <span className="flex text-accent"><Icon name={icon} size={14} /></span>{label}
+          <span className="flex text-accent"><Icon name={icon} size={14} /></span><span className="w-[62px] shrink-0">{label}</span><span className="text-[12.5px] text-muted whitespace-nowrap">{text}</span>
         </button>
       ))}
     </div>
   );
   return (
     <div ref={box} className="relative shrink-0" onKeyDown={onKeyDown}>
-      <button type="button" className={cx(BTN_GHOST, open && '!text-accent')} aria-haspopup="menu" aria-expanded={open} title="If, loop, and random" onClick={() => setOpen(!open)}><Icon name="branch" size={14} />Logic<Icon name="down" size={12} /></button>
-      {open && <div role="menu" aria-label="Logic" className="absolute right-0 top-[32px] z-30 w-[230px] bg-surface text-text border border-border rounded-md shadow-2xl divide-y divide-border-soft">{group('After the selected step', false)}{group('Around the selected step', true)}</div>}
+      <button type="button" className={cx(BTN_GHOST, open && '!text-accent')} aria-haspopup="menu" aria-expanded={open} title="Header, parallel requests, code, if, loop, and random" onClick={() => setOpen(!open)}>More steps<Icon name="down" size={12} /></button>
+      {open && <div role="menu" aria-label="More steps" className="absolute right-0 top-[32px] z-30 w-max bg-surface text-text border border-border rounded-md shadow-2xl divide-y divide-border-soft">{group('After the selected step', false)}{group('Around the selected step', true)}</div>}
     </div>
   );
 }

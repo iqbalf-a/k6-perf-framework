@@ -18,7 +18,7 @@ export function ScheduledRuns({ go }) {
   if (!scheduled.length) return null;
   const send = (request) => { setError(''); request.catch((e) => setError(e.message)).then(syncRuns); };
   return (
-    <section aria-label="Scheduled runs" className="mt-2.5 shrink-0">
+    <section aria-label="Scheduled runs" className="shrink-0 border-b border-border">
       <SideGroup title={`Scheduled (${scheduled.length})`} />
       {error && <Notice className="mx-2 mb-1">{error}</Notice>}
       <ul className="m-0 p-0 list-none max-h-[150px] overflow-auto scroll-thin">

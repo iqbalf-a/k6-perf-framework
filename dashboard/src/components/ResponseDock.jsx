@@ -105,7 +105,7 @@ export function ResponseDock({ calls, iters, trx, onTransaction, iter, setIter, 
   const many = iters.length > 1;
   const failed = (n) => calls.some((c) => !c.ok && c.iter === n);
   return (
-    <Dock label="Test result" height={228} value={tab} onChange={setTab}
+    <Dock label="Test result" height={busy || calls.length || problems.length ? 228 : 84} value={tab} onChange={setTab}
       tabs={[['response', 'Response'], ['headers', 'Headers'], ['vars', 'Variables'], ['trx', 'Transactions'], ['all', `All requests ${calls.length || ''}`], ['problems', `Issues ${problems.length}`], ['log', 'k6 log']]}
       actions={(
         <>

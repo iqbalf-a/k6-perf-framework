@@ -1,6 +1,6 @@
 /* Test result report as a single HTML file: can be sent, opened without the dashboard, and printed.
    Pure functions: all figures are already formatted by the caller. */
-import { fmtN, fmtOffset } from './format.js';
+import { fmtAxis, fmtN } from './format.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const W = 640, H = 236, L = 58, R = 12, T = 10, B = 24, MAX_SERIES = 7;
@@ -21,7 +21,7 @@ function svg({ title, times, origin, series, unit = '' }) {
   for (let v = 0; v <= top + step / 2; v += step) lines.push(`<line x1="${L}" x2="${W - R}" y1="${round(y(v))}" y2="${round(y(v))}" class="grid"/><text x="${L - 8}" y="${round(y(v) + 4)}" text-anchor="end">${esc(fmtN(tidy(v)))}${esc(unit)}</text>`);
   for (let k = 0; k < ticks; k++) {
     const i = Math.round((k / Math.max(1, ticks - 1)) * (n - 1));
-    lines.push(`<text x="${round(x(i))}" y="${H - 6}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}">${fmtOffset(times[i] - origin)}</text>`);
+    lines.push(`<text x="${round(x(i))}" y="${H - 6}" text-anchor="${k === 0 ? 'start' : k === ticks - 1 ? 'end' : 'middle'}">${fmtAxis(times[i] - origin, times[n - 1] - origin)}</text>`);
   }
   const paths = shown.map((s) => {
     const pts = s.data.map((v, i) => (v == null ? null : [round(x(i)), round(y(v))])).filter(Boolean);

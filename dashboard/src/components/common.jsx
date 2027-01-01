@@ -1,7 +1,7 @@
 import React from 'react';
 import { BTN, BTN_ICON, BTN_OUTLINE, copyText, cx, INPUT, LABEL, PANEL_H2 } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
-import { Splitter, useSize } from './Splitter.jsx';
+import { setSize, Splitter, useSize } from './Splitter.jsx';
 
 // ── Panel ────────────────────────────────────────────────────────────────────
 /* Box with a 38px title and scrollable content. actions = buttons to the right of the title. */
@@ -30,23 +30,28 @@ export function Tabs({ tabs, value, onChange, label, height = 34 }) {
   );
 }
 
-/* Bottom panel with tabs. Its height can be expanded or dragged, so long logs / code stay readable. */
-export function Dock({ tabs, value, onChange, label, height, actions, children }) {
-  const [tall, setTall] = React.useState(false), own = useSize(`dock-${label}`);
+/* Bottom panel with tabs. Drag its edge, maximize it, or hide it down to its title row; the choice is remembered.
+   shut: hidden at first on a small screen (until the user decides) · height: its normal height. */
+export function Dock({ tabs, value, onChange, label, height, actions, shut, children }) {
+  const id = `dock-${label}`, [tall, setTall] = React.useState(false), own = useSize(id);
+  const shown = (useSize(`${id}-shown`) ?? (shut && window.innerHeight < 900 ? 0 : 1)) === 1;
+  const show = (on) => { setSize(`${id}-shown`, on ? 1 : 0); if (!on) setTall(false); };
+  const size = !shown ? 34 : tall ? '58vh' : own ? `min(${own}px, 62vh)` : height;
   return (
     <div className="relative min-w-0">
-    <Splitter id={`dock-${label}`} edge="top" label={`Resize the ${label} panel`} min={72} />
-    <section aria-label={label} className="grid grid-rows-[34px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0" style={{ height: tall ? '58vh' : own ? `min(${own}px, 62vh)` : height }}>
-      <div className="flex items-center gap-3 pl-3.5 pr-2 border-b border-border min-w-0">
-        <Tabs {...{ tabs, value, onChange, label }} />
-        <span className="flex-1" />
-        {actions}
-        <button type="button" className="flex items-center gap-1.5 h-[26px] px-2 rounded border-0 bg-transparent text-muted hover:bg-surface-2 hover:text-head" onClick={() => setTall((t) => !t)}>
-          <span className={cx('flex', !tall && 'rotate-180')}><Icon name="down" size={14} /></span>{tall ? 'Collapse' : 'Expand'}
-        </button>
-      </div>
-      <div className="min-w-0 min-h-0">{children}</div>
-    </section>
+      {shown && <Splitter id={id} edge="top" label={`Resize the ${label} panel`} min={72} />}
+      <section aria-label={label} className="grid grid-rows-[34px_minmax(0,1fr)] bg-surface overflow-hidden min-w-0" style={{ height: size }}>
+        <div className={cx('flex items-center gap-3 pl-3.5 pr-2 min-w-0', shown && 'border-b border-border')}>
+          <Tabs {...{ tabs, label }} value={shown ? value : null} onChange={(v) => { onChange(v); if (!shown) show(true); }} />
+          <span className="flex-1" />
+          {actions}
+          <span className="flex">
+            {shown && <button type="button" className={BTN_ICON} aria-label={tall ? 'Restore panel' : 'Maximize panel'} title={tall ? 'Restore' : 'Maximize'} onClick={() => setTall((t) => !t)}><Icon name={tall ? 'collapse' : 'expand'} size={14} /></button>}
+            <button type="button" className={BTN_ICON} aria-label={shown ? 'Hide panel' : 'Show panel'} title={shown ? 'Hide' : 'Show'} aria-expanded={shown} onClick={() => show(!shown)}><span className={cx('flex', !shown && 'rotate-180')}><Icon name="down" size={15} /></span></button>
+          </span>
+        </div>
+        {shown && <div className="min-w-0 min-h-0">{children}</div>}
+      </section>
     </div>
   );
 }

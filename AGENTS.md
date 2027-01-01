@@ -64,7 +64,8 @@ npm test                                          # Unit tests (node --test)
   - `src/lib/scriptTree.js` — script code ↔ tree in the Script module; disabled steps = comments marked `//~` / `//|`. If, loop, and random steps: their code is read and written here, their fields are in `src/components/LogicFields.jsx`
   - `src/lib/testResults.js` — test results ↔ script steps, per iteration, with variable values
   - `src/lib/jump.js` — opens a file at an exact line; `src/lib/pretty.js` — formats XML & shows HTML as a page
-  - `src/components/Splitter.jsx` — draggable panel edges; sizes in localStorage. `Shortcuts.jsx` — shortcut list, update it when adding a shortcut
+  - `src/lib/ui.js` — shared button and field styles: one `BTN` per screen for its main action, `BTN_OUTLINE` for other actions, `BTN_QUIET` for copying, importing, or going elsewhere
+  - `src/components/Splitter.jsx` — draggable panel edges; sizes, and whether a `Dock` is hidden, in localStorage. `Shortcuts.jsx` — shortcut list, update it when adding a shortcut
   - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — custom code editor (colors, suggestions, find & replace). For a new framework field, also add it to `KEYS` in `codeText.js`
   - `src/lib/functions.js` — list of framework functions (editor suggestions, Functions panel, and the `{ }` value picker). For a new function in `framework/index.js`, add it here
   - The UI always writes regular files in `workspace/`; files edited by hand must not be overwritten without asking

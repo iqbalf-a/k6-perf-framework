@@ -1,6 +1,6 @@
-# Custom Metrics
+# Custom metrics
 
-## Recorded Metrics
+## Recorded metrics
 
 | Metric | Type | Description |
 |--------|------|-------------|
@@ -24,7 +24,7 @@ All metrics are recorded automatically by `transaction()` and `api()`; BP script
 
 The `::X` format of the `group` tag follows the k6 convention: a Grafana variable `Group` with the regex `::(.*?)` can filter built-in and custom metrics at the same time.
 
-## Grafana Examples
+## Grafana examples
 
 TPS (transactions per second, passed only):
 

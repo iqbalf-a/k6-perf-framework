@@ -1,6 +1,6 @@
-# Extract & Batch
+# Extract & batch
 
-## Extract: Get Values from a Response
+## Extract: get values from a response
 
 Add `extract` to `api()` to store values in `session`:
 
@@ -38,7 +38,7 @@ For HTML or text responses. Boundaries are matched exactly, including spaces and
 
 Without `all: true`, the first match is used.
 
-### JSONPath Syntax
+### JSONPath syntax
 
 ```js
 extract: [
@@ -80,7 +80,7 @@ extract: [
 
 ---
 
-## Batch: Parallel Requests
+## Batch: parallel requests
 
 `batch()` collects every `api()` inside its callback, then sends them all at once through k6's `http.batch()`.
 

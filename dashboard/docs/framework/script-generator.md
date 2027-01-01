@@ -1,4 +1,4 @@
-# Scripts Module
+# Scripts module
 
 The list on the left contains the channels and their scripts, one row per script. Click the arrow in front of a script to see its CSV files. On disk, every script has its own folder in `workspace/scripts/<channel>/`. Click **+** for a new script. Each file opens in its own tab, and a dot means there are unsaved changes.
 
@@ -11,7 +11,7 @@ You can work on the same script in two views:
 
 Both change the same file, so you can switch at any time. A change in the Tree only replaces the part you changed; comments and other code stay as they are.
 
-## Deleting a Script
+## Deleting a script
 
 Point at a script, CSV data, another file, or a channel in the list on the left, then click the trash icon at the end of its row. On the selected row the icon is always visible. Scenarios are deleted the same way in the **Scenarios** module.
 
@@ -21,7 +21,7 @@ Point at a script, CSV data, another file, or a channel in the list on the left,
 
 Deleted files are kept in `.studio/trash`. To remove them for good, delete the content of that folder in File Explorer. Files deleted in File Explorer do not appear in **Recently deleted**.
 
-## Steps in the Tree
+## Steps in the tree
 
 | Step | Code | Fields |
 |------|------|--------|
@@ -38,9 +38,9 @@ Deleted files are kept in `.studio/trash`. To remove them for good, delete the c
 
 The lines on the left connect requests to their transaction. The button next to the **Transactions and requests** heading collapses or expands all transactions at once. After a test, transactions with problems show the number of failed requests, even when collapsed.
 
-## If, Loop, and Random
+## If, loop, and random
 
-Click **Logic** above the step list. Each step can be added **after the selected step**, empty, or **around the selected step**, which moves that step inside. Move other steps in and out with Alt+↑ and Alt+↓.
+Open **More steps** above the step list, which also holds **Header**, **Parallel**, and **Code**. If, loop, and random steps can be added **after the selected step**, empty, or **around the selected step**, which moves that step inside. Move other steps in and out with Alt+↑ and Alt+↓.
 
 **If** runs its steps only when a condition is true, for example when `${session.status}` **equals** `PAID`. Numbers are compared as numbers. Choose **Write as JavaScript** for conditions with `&&` or `||`. `if … else` appears as **Code**; to get the same result, add a second **If** with the opposite condition.
 
@@ -55,7 +55,7 @@ Click **Logic** above the step list. Each step can be added **after the selected
 After a test, **Not run** marks an If, Loop, or option whose requests were not sent in that iteration.
 
 
-## Entering Values
+## Entering values
 
 - A field is written to the code when you press Enter or leave it (Body: Ctrl+Enter). Esc restores the previous value.
 - Write dynamic values as `${session.name}` for extracted values, or `${data.name}` for [parameters and CSV columns](./variable-sources).
@@ -63,7 +63,7 @@ After a test, **Not run** marks an If, Loop, or option whose requests were not s
 - Click **{ }** in a URL, header value, or Body field to choose a value without writing code: dates, unique numbers, random numbers or text, UUIDs, extracted values, CSV columns, and parameters. A sample is shown right away, and the import is added for you. In Body, place the cursor in the value you want to replace first.
 - The BP name, CSV data, and the **Once per VU** section (`init`) are set in the top row.
 
-## Uploading Files
+## Uploading files
 
 To send a file such as a photo or a PDF, select the request, open **Body**, and choose how it is sent:
 
@@ -91,7 +91,7 @@ Click **Add parameter**, choose a type, and fill it in. A sample value is shown 
 
 Types and rules are listed in [BP parameters](./variable-sources#bp-parameters).
 
-## Disabling Steps
+## Disabling steps
 
 The **Disable** button at the top right of the fields (or Ctrl+/) skips a step without deleting it. Click the same button to enable it again, exactly as it was. In the file, the step becomes a comment marked `//~` and `//|`, so you can also enable it by removing the markers:
 
@@ -103,7 +103,7 @@ The **Disable** button at the top right of the fields (or Ctrl+/) skips a step w
 
 Later steps that use a value extracted by a disabled step get an empty value.
 
-## Testing a Script
+## Testing a script
 
 The **Test** button saves your changes, then runs the script with one VU. The arrow next to it opens the test settings:
 
@@ -126,11 +126,11 @@ These settings only apply to the script test, not to tests in a scenario. After 
 - The **Transactions** tab summarizes all iterations: the number passed and failed, and the fastest, average, and slowest time.
 - The **Issues** tab contains errors and warnings from k6.
 
-## Searching All Scripts
+## Searching all scripts
 
 Press **Ctrl+K** and type a URL, variable name, or piece of code. Matching lines in every script and `parameter.config.js` are listed, and opening one takes you straight to that line.
 
-## Writing Code
+## Writing code
 
 The **Code** view opens at the step selected in the Tree, and vice versa.
 
@@ -144,11 +144,11 @@ The **Code** view opens at the step selected in the Tree, and vice versa.
 
 Click **Functions** above the code to see every framework function with an example. **Insert at cursor** puts it at the last cursor position.
 
-## All Transactions
+## All transactions
 
 **All transactions** at the bottom left shows the transactions of every script in one table. Click a row to open its step. Transactions whose name is also used in another script are flagged, because their figures are merged when both run in the same scenario.
 
-## CSV Data
+## CSV data
 
 Click the arrow in front of a script and choose its CSV or `.dat` file, or click **Open CSV data** in the BP settings. You can type, paste from Excel, or load another file. Columns that the script uses but the CSV lacks are flagged, and so is a row count below the number of VUs in a scenario.
 
@@ -158,7 +158,7 @@ How each VU selects its rows is set in the BP settings, under **Use CSV data**: 
 
 Click a channel name to edit `parameter.config.js`: the base URL (`BASE_URL`), the `CHANNEL` label, the request timeout (`TIMEOUT`), and other values shared through `parameter.NAME`. **Test connection** tries the address from the computer running the dashboard.
 
-## Keyboard in the Tree
+## Keyboard in the tree
 
 | Key | Function |
 |-----|----------|

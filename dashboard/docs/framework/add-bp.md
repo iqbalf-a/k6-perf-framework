@@ -2,7 +2,7 @@
 
 This page describes the manual way. The dashboard is faster: build the script in the [Scripts module](./script-generator), or record it in the browser with [Import cURL & HAR](./import).
 
-## 1. Create the BP Folder
+## 1. Create the BP folder
 
 Copy the template into the project folder:
 
@@ -12,7 +12,7 @@ workspace/scripts/ProjectName/BPxxx_Name/
 └── BPxxx_data.csv     ← optional, delete it if the BP needs no CSV data
 ```
 
-## 2. Write the BP Script
+## 2. Write the BP script
 
 ```js
 import { sleep } from 'k6';
@@ -66,7 +66,7 @@ For columns that really are optional, check with `'promoCode' in data` first so 
 
 Every `api()` and `runScript()` option is listed in the [Scripting Reference](./reference).
 
-## 3. Register It in a Scenario
+## 3. Register it in a scenario
 
 ```js
 // workspace/scenarios/scenario_myproject.js
@@ -79,7 +79,7 @@ const bpList = [
 
 That's all. No other files need to change.
 
-## VU Distribution
+## VU distribution
 
 ```
 bpList = [{ BP001, users: 5 }, { BP002, users: 3 }]

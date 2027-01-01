@@ -7,7 +7,7 @@ const KEY = 'panel-sizes';
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
 const sizes = createStore(read());
 export const useSize = (id) => useStore(sizes, (s) => s[id] ?? null);
-function setSize(id, px) {
+export function setSize(id, px) {
   sizes.set({ [id]: px === null ? undefined : Math.round(px) });
   try { localStorage.setItem(KEY, JSON.stringify(sizes.get())); } catch { /* browser storage is full or disabled */ }
 }

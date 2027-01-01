@@ -16,6 +16,9 @@ export function fmtOffset(ms) {
   return `${Math.floor(sec / 3600)}:${p(Math.floor((sec % 3600) / 60))}:${p(sec % 60)}`;
 }
 
+// Time axis of a chart: hours only when the test lasts that long ("5:30", "1:05:30")
+export const fmtAxis = (ms, span) => (span < 3_600_000 ? fmtOffset(ms).replace(/^0:0?/, '') : fmtOffset(ms));
+
 // "90" | "1:30" | "0:01:30" → ms; '' → null; invalid → NaN
 export function parseOffset(str) {
   if (!str?.trim()) return null;

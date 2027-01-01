@@ -1,4 +1,4 @@
-# Getting Started
+# Getting started
 
 ## Prerequisites
 
@@ -33,7 +33,7 @@ bin\k6.exe version
 npm install
 ```
 
-## First Run
+## First run
 
 ```bat
 :: Run the example scenario (public QuickPizza API, 1 VU, 1 iteration)
@@ -63,7 +63,7 @@ List the available scenarios & channels:
 k6perf list
 ```
 
-## Next Steps
+## Next steps
 
 - [Running Tests](./running-tests): modes, parameters, and sample commands
 - [Scripts Module](./framework/script-generator): build and test scripts in the dashboard

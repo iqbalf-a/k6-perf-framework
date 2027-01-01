@@ -44,13 +44,13 @@ export function RunModule({ active, path, go }) {
       <>
         <SideGroup title="Scenarios" add={!viewer && 'New scenario'} onAdd={newOne} />
         {list?.length > 10 && <SideFilter label="Search scenarios" value={filter} onChange={setFilter} />}
-        <div className="min-h-[92px] max-h-[55%] overflow-auto scroll-thin">
+        <div className="min-h-[92px] max-h-[55%] overflow-auto scroll-thin border-b border-border">
           {error && <Notice className="mx-2">{error}</Notice>}
           <ScenarioItems list={shown} module="run" current={current?.path} go={go} />
         </div>
         <Queue go={go} />
         <ScheduledRuns go={go} />
-        <div className="mt-2.5"><SideGroup title="Recent runs" /></div>
+        <div className="shrink-0"><SideGroup title="Recent runs" /></div>
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {results.list?.length === 0 && <p className="m-0 px-3 text-muted">No results yet. Save results to CSV when running a test.</p>}
           <ResultItems list={(results.list || []).slice(0, 30)} go={go} />

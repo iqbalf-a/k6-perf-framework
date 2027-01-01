@@ -1,8 +1,8 @@
-# Scripting Reference
+# Scripting reference
 
 A summary of everything available in BP scripts. All of it is imported from `framework/index.js`.
 
-## Script Structure
+## Script structure
 
 ```js
 import { runScript, transaction, api, addAutoHeader, think } from '../../../../framework/index.js';
@@ -40,7 +40,7 @@ export function BP001_Transfer() {
 | `params` | | BP parameters: time, text, CSV, random number, VU number, and more, read with `data.name`. See [BP parameters](./variable-sources#bp-parameters) |
 | `dataRule` | | How CSV rows are selected. See [CSV row rules](./variable-sources#csv-row-rules). Without it each VU keeps using one row |
 
-### Signing In Once with init
+### Signing in once with init
 
 Without `init`, a login inside `fn` is repeated in every iteration. Use `init` when the login is not part of the load you want to measure.
 
@@ -80,7 +80,7 @@ api({ url: '/api/transfer', expectBody: (json) => json.data.balance > 0 });  // 
 
 Failures appear in the **Transactions** and **Checks** tables ("response content matches"). The **APIs** table and the `http_req_failed` metric only judge the HTTP status.
 
-### Sending Files
+### Sending files
 
 Load the file with `loadFile()` at the top of the script, outside the exported function. k6 cannot open files while the test runs.
 
@@ -97,7 +97,7 @@ api({ url: '/storage/abc', method: 'PUT', body: photo });                  // on
 - Every VU keeps its own copy of the file in memory: 100 VUs with a 5 MB file need about 500 MB. Use small files for tests with many VUs.
 - In logs and in the **Response** panel, a file is shown as its name, type, and size, never its content.
 
-## Other Functions
+## Other functions
 
 | Function | Description |
 |----------|-------------|

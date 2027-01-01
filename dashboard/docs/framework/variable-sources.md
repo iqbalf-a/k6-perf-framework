@@ -1,4 +1,4 @@
-# Variable Sources
+# Variable sources
 
 A BP script has three sources of variables. In the dashboard, all of them are listed in the script's **Parameters** tab, one group each:
 
@@ -27,7 +27,7 @@ runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
 
 A BP that needs no data per VU simply calls `runScript({ name, parameter, fn })` without `dataset`. See [Add a BP](./add-bp).
 
-## BP Parameters
+## BP parameters
 
 Equivalent to the Parameter List in VuGen. In the dashboard, open the script, choose the **Parameters** tab, and click **Add parameter**. In code, write them in `params`:
 
@@ -68,7 +68,7 @@ runScript({
 | `once` | Once | One value per VU throughout |
 | `use` | Each occurrence | A new value every time it is read |
 
-### Time Format
+### Time format
 
 Recognized parts are replaced with their values; other text is written as is.
 
@@ -87,7 +87,7 @@ Recognized parts are replaced with their values; other text is written as is.
 Time down to the second is not unique: two VUs in the same second get the same value. Combine it with the VU number in a `text` parameter, like `invoice` above, or use `unique`.
 :::
 
-### More Than One CSV File
+### More than one CSV file
 
 The first CSV file becomes the `dataset`, and all of its columns are readable right away. Further files are used per column:
 
@@ -100,7 +100,7 @@ price: { type: 'csv', file: stock, column: 'price', next: 'unique', update: 'ite
 
 Parameters from the same file with the same rule always use the same row (Same line as in VuGen). `next`, `update`, and `end` mean the same as in the rules below; here the default `update` is `iteration`.
 
-## CSV Row Rules
+## CSV row rules
 
 Equivalent to the Parameter window in VuGen. In the dashboard, click one of the columns in the **Parameters** tab, or the top row of the script in the Tree. In code, write a `dataRule`:
 

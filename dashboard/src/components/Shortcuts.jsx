@@ -7,7 +7,7 @@ const GROUPS = [
   ['Anywhere', [['Ctrl+K', 'Search names, script content, test results, or the guide'], ['Ctrl+S', 'Save the open file'], ['?', 'This list'], ['Esc', 'Close the dialog, or discard the field being edited']]],
   ['Script, Tree view', [['↑ ↓ ← →', 'Move, expand, and collapse branches'], ['Alt+↑ / Alt+↓', 'Move step'], ['Ctrl+/', 'Disable or enable step'], ['Delete', 'Delete step'], ['Enter', 'Write the field to the code'], ['Ctrl+Enter', 'Same, for multi-line fields']]],
   ['Script, Code view', [['Ctrl+Space', 'Show suggestions'], ['Enter / Tab', 'Accept suggestion'], ['Ctrl+F / Ctrl+H', 'Find / find and replace'], ['F3 / Shift+F3', 'Next / previous result'], ['Ctrl+/', 'Comment or uncomment'], ['Shift+Alt+F', 'Format indentation'], ['Ctrl+Z', 'Undo']]],
-  ['Panels', [['Drag the edge', 'Resize the panel'], ['Double-click the edge', 'Restore the original size']]],
+  ['Panels', [['Drag the edge', 'Resize the panel'], ['Double-click the edge', 'Restore the original size'], ['Arrow at the right end', 'Hide or show the bottom panel']]],
 ];
 
 export const Shortcuts = ({ onClose }) => (

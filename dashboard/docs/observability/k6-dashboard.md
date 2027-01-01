@@ -1,4 +1,4 @@
-# k6 Dashboard
+# k6 dashboard
 
 Performance Studio: one web application to write scripts, build scenarios, run tests, and analyze the results. It needs no Prometheus or Grafana, only Node.js.
 
@@ -27,9 +27,9 @@ The dashboard writes regular `.js` and `.csv` files in `workspace/`, so you can 
 
 Press **Ctrl+K** to search scripts, script content, scenarios, test results, or the guide. Switch between light and dark mode with the icon at the top right.
 
-Drag the edge of the list on the left, the script field panel, or the bottom panel to resize it. The size is remembered in that browser; double-click to restore it. The shortcut list is at the bottom right, or press **?**.
+Drag the edge of the list on the left, the script field panel, or the bottom panel to resize it. The size is remembered in that browser; double-click to restore it. The bottom panel can also be maximized, or hidden with the arrow at its right end. The shortcut list is at the bottom right, or press **?**.
 
-## While a Test Is Running
+## While a test is running
 
 - **The test runs on the server**: refreshing or closing the tab does not stop it. Open the Run module again from any computer to rejoin.
 - **Who is running it**: with sign-in enabled, their name is shown in the top bar, the Run module, and the result list. The server runs one test at a time; others join the [queue](../running-tests).

@@ -2,7 +2,7 @@
 
 A k6 framework for load testing multiple BPs (Business Processes).
 
-## Key Features
+## Key features
 
 | Feature | Description |
 |---------|-------------|
@@ -17,7 +17,7 @@ A k6 framework for load testing multiple BPs (Business Processes).
 - [Running Tests](running-tests): `k6perf` parameters and usage examples
 - [Folder Structure](folder-structure): complete directory layout
 
-## Framework Guide
+## Framework guide
 
 - [Scripts Module](framework/script-generator): build, test, and save scripts in the dashboard
 - [Add a BP](framework/add-bp): create a new Business Process

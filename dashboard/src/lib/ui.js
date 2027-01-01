@@ -10,9 +10,11 @@ export const EYEBROW   = 'text-[12.5px] text-muted';
 export const CHECKBOX  = 'flex items-center gap-2 text-text cursor-pointer';
 export const PANEL_H2  = 'm-0 text-[14px] font-semibold text-head whitespace-nowrap';
 
-const BTN_BASE = 'inline-flex items-center justify-center gap-[7px] h-8 px-3 rounded border font-medium whitespace-nowrap no-underline disabled:opacity-50';
-export const BTN         = `${BTN_BASE} border-accent bg-accent text-on-accent !font-semibold enabled:hover:brightness-110`;
-export const BTN_OUTLINE = `${BTN_BASE} border-border bg-surface text-head enabled:hover:bg-surface-2`;
+const BTN_BASE = 'inline-flex items-center justify-center gap-[7px] h-8 px-3 rounded border font-medium whitespace-nowrap no-underline';
+// One BTN per screen: the main action. BTN_OUTLINE: other actions. BTN_QUIET: going elsewhere, copying, importing.
+export const BTN         = `${BTN_BASE} border-accent bg-accent text-on-accent !font-semibold enabled:hover:brightness-110 disabled:border-border disabled:bg-transparent disabled:text-muted disabled:opacity-70`;
+export const BTN_OUTLINE = `${BTN_BASE} border-border bg-surface text-head enabled:hover:bg-surface-2 disabled:opacity-50`;
+export const BTN_QUIET   = `${BTN_BASE} !px-2 border-transparent bg-transparent text-text hover:bg-surface hover:text-head disabled:opacity-50`;
 export const BTN_GHOST   = 'inline-flex items-center gap-1.5 h-7 px-2 rounded border-0 bg-transparent text-text whitespace-nowrap enabled:hover:bg-surface-2 disabled:opacity-50';
 export const BTN_ICON    = 'grid place-items-center w-7 h-7 shrink-0 rounded border-0 bg-transparent text-muted enabled:hover:bg-surface-2 enabled:hover:text-head disabled:opacity-40';
 export const LINK        = 'border-0 bg-transparent p-0 text-accent no-underline hover:underline';

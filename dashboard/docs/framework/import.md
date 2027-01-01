@@ -23,7 +23,7 @@ By default Chrome exports a "sanitized" HAR, without the `Authorization` and `Co
 
 Right-click a request in the Network tab → **Copy → Copy as cURL (cmd)** or **(bash)**. Both can be pasted, including several commands at once. The PowerShell format is not supported.
 
-## What Happens Automatically
+## What happens automatically
 
 - Images, CSS, JS, and preflight requests are dropped. Other sites (e.g. analytics) and failed requests are left unchecked.
 - Requests are grouped into transactions based on pauses, and the pauses become think time (30 seconds at most).
@@ -31,14 +31,14 @@ Right-click a request in the Network tab → **Copy → Copy as cURL (cmd)** or 
 - Status codes other than 200 (e.g. 201) go into `expectedStatus`. Redirects are merged because k6 follows them itself.
 - Headers created by the browser (`User-Agent`, `Cookie`, `Origin`, `sec-*`, …) are dropped. k6 handles cookies as long as the login was recorded too.
 
-## After Importing
+## After importing
 
 1. Click **Save**. For a new channel, `parameter.config.js` is created automatically with the `BASE_URL` from the recording.
 2. Replace the secrets listed in the warning, e.g. passwords, with [CSV data](./variable-sources).
 3. Add `expectBody` to APIs that answer 200 even when they fail; see the [Scripting Reference](./reference).
 4. Click **Test** before the load test.
 
-## What You Have to Do Manually
+## What you have to do manually
 
 - Values from HTML (e.g. hidden inputs): test the script, then select the value in the response to create an extract.
 - Values from cookies (e.g. `XSRF-TOKEN`).

@@ -1,6 +1,6 @@
 # Auth
 
-## Choose What You Need
+## Choose what you need
 
 | Method | Helper | Example |
 |--------|--------|---------|
@@ -33,11 +33,11 @@ The Tree shows them differently, as **Auto header** and **One-time header**, eac
 
 `runScript` calls `clearAutoHeaders()` at the end of every iteration, so the next one always starts with clean headers.
 
-## Signing In Once per VU
+## Signing in once per VU
 
 Put the login in `init` so it does not repeat in every iteration; see the [Scripting Reference](./reference).
 
-## Example: Login → Use the Token
+## Example: login → use the token
 
 ```js
 transaction('BP001_01_Login', () => {

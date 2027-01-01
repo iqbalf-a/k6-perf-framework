@@ -1,6 +1,6 @@
-# Running Tests
+# Running tests
 
-## From the Dashboard
+## From the dashboard
 
 Open the **Run** module, choose a scenario, then:
 
@@ -21,7 +21,7 @@ The server runs one test at a time. When a test is already running, the button b
 - A test that cannot start, for example because its scenario was deleted, is skipped. The reason stays in the list.
 - The queue holds up to 20 tests and is cleared when the dashboard restarts.
 
-### Scheduled Runs
+### Scheduled runs
 
 Click **Schedule** to start a test by itself at a set time: once, every day, on weekdays, or on the days you choose. It runs with the mode and options on screen when you schedule it.
 
@@ -48,11 +48,11 @@ An admin can have a message sent to **Microsoft Teams** or **Slack** when a run 
 - A message that fails is tried again twice within a minute. If it still fails, **Not sent** appears next to **Notifications**, with the reason in the dialog. The run itself is not affected.
 - Runs from the terminal are not reported.
 
-## From the Terminal
+## From the terminal
 
 Run all commands from **CMD** (Command Prompt) in the repo folder.
 
-### Sample Commands
+### Sample commands
 
 ```bat
 :: default testhit (1 VU, 1 iteration)
@@ -122,7 +122,7 @@ During the ramp-up, VUs are spread over the BPs according to their share. With 6
 In earlier versions, the BPs at the top of the list received their VUs first, so the mix was only right at the peak. Older results can differ from new ones during the ramp-up. To compare them, use **Full duration** in the Analysis module to measure only the time at the peak.
 :::
 
-### A Schedule per BP
+### A schedule per BP
 
 Choose **Per BP** to let each BP start, ramp up, and stop on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
 
@@ -136,7 +136,7 @@ const bpList = [
 
 `startAfter` is in minutes from the start of the test. The other fields are the same as in `loadConfig`, and fields left out are taken from `loadConfig`. One scenario can have up to 500 steps in total; start or stop more VUs per step when you need fewer.
 
-## Think Time and Pacing
+## Think time and pacing
 
 `thinkTime` (seconds) in `bpList` = the pause after a BP finishes, before the next iteration. It applies in **every mode**.
 
@@ -152,7 +152,7 @@ const bpList = [
 
 Without pacing, a slower server also receives fewer requests, so two tests are hard to compare. With pacing, the load stays the same as long as an iteration takes less time than the pacing. When it takes longer, the next iteration starts right away and a warning appears once per VU. The think time is part of the pacing, not added to it.
 
-### Target Rate
+### Target rate
 
 Choose **Target rate** under **Pace** in a scenario to set how many iterations a BP should run, for all its VUs together, instead of working out the pacing yourself. In the file:
 
@@ -195,7 +195,7 @@ export const options = createOptions(bpList, MODE, loadConfig, slaThresholds(sla
 - The limits are stored with the result: changing the scenario later does not change old results.
 - From the terminal, a test that crossed a limit ends with exit code `99`, which a CI pipeline can use. k6 treats a transaction that never ran as passed.
 
-## VU Load Distribution (per BP)
+## VU load distribution (per BP)
 
 In `loadtest` & `stress` mode, each BP gets a share of the VUs. There are 2 ways to set it in the scenario file:
 
@@ -250,7 +250,7 @@ Every run prints a summary, e.g. `[distributeVus] total 100 VUs → BP001=60, BP
 
 **Decimal percentages** (e.g. `percent: 0.5`) are supported: they are applied to `totalVus` and rounded to whole VUs (k6 cannot run half a VU). So `0.5%` only becomes 1 VU when the total is large enough: `0.5% × 1000 = 5 VUs`, but `0.5% × 100 = 0.5` → rounds to 1 or 0. If it rounds to 0 a warning appears; raise `totalVus`.
 
-## Comparing Two Results
+## Comparing two results
 
 To see the effect of a change, e.g. before and after tuning, open the new result in the **Analysis** module, then choose the old one under **Compare with**. The old result becomes the baseline: a dashed line in the charts and a reference figure in the cards and tables.
 
@@ -268,7 +268,7 @@ To see the effect of a change, e.g. before and after tuning, open the new result
 - **Same load only** leaves out runs that were stopped, and runs whose VUs differ by more than 10% or whose duration differs by more than 20% from the latest run. Their response times cannot be compared.
 - Runs started from the terminal appear after their CSV has been read once. Click **Read them now** above the charts.
 
-## Deleting Results
+## Deleting results
 
 Result CSVs can grow to several gigabytes, especially with scheduled runs.
 
@@ -279,7 +279,7 @@ Deleted CSVs do not go to Recently deleted and cannot be restored. Their figures
 
 To keep one CSV forever, for example a baseline, copy it out of the `results` folder, or rename it so it no longer starts with `<scenario>_<mode>_`. Automatic deletion only looks at files with the name of a run.
 
-## Prometheus Remote Write (Grafana)
+## Prometheus remote write (Grafana)
 
 Just add the `-Prometheus` flag (alias `-Prom`) to a run; there is no need to edit `k6perf.cmd`:
 

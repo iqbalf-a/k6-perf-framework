@@ -1,4 +1,4 @@
-# Folder Structure
+# Folder structure
 
 ```
 k6-perf-framework/
@@ -100,7 +100,7 @@ All customization happens in `workspace/`. The `dashboard/` folder is standalone
 tooling (Node.js) that k6 never executes.
 :::
 
-## Importing from the Framework
+## Importing from the framework
 
 The entire API is available from one barrel:
 
