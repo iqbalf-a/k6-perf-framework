@@ -31,11 +31,29 @@ Deleted files are kept in `.studio/trash`. To remove them for good, delete the c
 | **Auto header** | `addAutoHeader()` | Sent with every following API |
 | **One-time header** | `addHeader()` | Sent with the next API only. Choose it under **Applies to**. See [the difference](./auth#addautoheader-and-addheader) |
 | **Parallel** | `batch()` | The APIs inside it are sent at the same time |
+| **If** | `if` | Value, comparison, and the value to compare with |
+| **Loop** | `for` / `while` | Number of times, optionally random or while a condition is true |
+| **Random** | `oneOf()` | Options with a share in percent |
 | **Code** | anything else | Free-form JavaScript |
 
 The lines on the left connect requests to their transaction. The button next to the **Transactions and requests** heading collapses or expands all transactions at once. After a test, transactions with problems show the number of failed requests, even when collapsed.
 
-`if`, `for`, and `while` in hand-written scripts appear as a **Block** with their content. Other forms, including `if … else`, appear as **Code**.
+## If, Loop, and Random
+
+Click **Logic** above the step list. Each step can be added **after the selected step**, empty, or **around the selected step**, which moves that step inside. Move other steps in and out with Alt+↑ and Alt+↓.
+
+**If** runs its steps only when a condition is true, for example when `${session.status}` **equals** `PAID`. Numbers are compared as numbers. Choose **Write as JavaScript** for conditions with `&&` or `||`. `if … else` appears as **Code**; to get the same result, add a second **If** with the opposite condition.
+
+**Loop** repeats its steps.
+
+- Fill in **Up to** for a random number of times, for example 2 to 5 pages.
+- Check **Only continue while a condition is true** to wait for something, for example while `${session.status}` does not equal `DONE`. Put the status request and a think time inside, and set the most times it may try.
+- The number of the current round is `${i}`, for example `/orders?page=${i}`. A loop inside another loop uses `${j}`.
+
+**Random** picks one of its options each time. With shares of 70% and 20%, nothing runs in the remaining 10%. Shares above 100% in total are used as a ratio. Options can be named, for example **Pay by card**.
+
+After a test, **Not run** marks an If, Loop, or option whose requests were not sent in that iteration.
+
 
 ## Entering Values
 
@@ -134,7 +152,7 @@ Click a channel name to edit `parameter.config.js`: the base URL (`BASE_URL`), t
 | Key | Function |
 |-----|----------|
 | ↑ ↓ ← → | Move, expand, and collapse branches |
-| Alt+↑ / Alt+↓ | Move a step, including into and out of transactions |
+| Alt+↑ / Alt+↓ | Move a step, including into and out of transactions, Ifs, Loops, and Random options |
 | Ctrl+/ | Disable or enable a step |
 | Delete | Delete a step |
 | Ctrl+S | Save |

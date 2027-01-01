@@ -2,6 +2,7 @@
 // With it, the result list and "vs the last run" do not have to read the CSV.
 import fs from 'fs';
 import path from 'path';
+import { targetReached } from '../shared/scenario.js';
 import { hasSla, judgeSla } from '../shared/sla.js';
 
 const NAME = /^(.+)_(testhit|loadtest|stress|spike)_[\d-]+\.csv$/i;
@@ -17,12 +18,12 @@ export function describeCsv(csv) {
 const withSla = (sla, tx) => (hasSla(sla) ? { sla, slaPassed: judgeSla(sla, tx).passed } : {});
 
 /* Result of a run that just finished (see onFinal in k6Process.js). */
-export function fromRun({ points, tx, code, stopped, by, sla }) {
-  const last = points.at(-1);
+export function fromRun({ points, tx, code, stopped, by, sla, plan }) {
+  const last = points.at(-1), target = targetReached(plan, last);
   return {
     seconds: Math.round(last.t), vus: points.reduce((m, p) => Math.max(m, p.vus || 0), 0),
     reqs: last.reqs, errors: last.errors, errorPct: pct(last.errors, last.reqs), avg: last.avg, p95: last.p95,
-    code, stopped, ...(by && { by }), ...withSla(sla, tx), tx: tx.filter((t) => t.name && t.n > 0),
+    code, stopped, ...(by && { by }), ...(target && { target }), ...withSla(sla, tx), tx: tx.filter((t) => t.name && t.n > 0),
   };
 }
 

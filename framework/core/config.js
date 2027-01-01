@@ -1,6 +1,8 @@
+import exec from 'k6/execution';
 import { sleep } from 'k6';
-import { allocateVus, LOAD_DEFAULTS, MAX_GROUPS, mergeThresholds, schedulePoints, trxThresholds, vuGroups } from './loadModel.js';
-import { setGroups, settle, takeSeat } from './vuContext.js';
+import { Counter } from 'k6/metrics';
+import { allocateVus, firstTurn, LOAD_DEFAULTS, MAX_GROUPS, mergeThresholds, pacingOf, schedulePoints, toRate, trxThresholds, vuGroups } from './loadModel.js';
+import { seatNumber, setGroups, settle, takeSeat, whenReseated } from './vuContext.js';
 export { setBpList } from './vuContext.js';
 
 export const MODE = __ENV.MODE || 'testhit';
@@ -42,6 +44,8 @@ export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
 //   pacing    (seconds) = from the start of one iteration to the start of the next, loadtest/stress
 //                         only. Equivalent to Pacing in LoadRunner: a faster response no longer
 //                         means more iterations, so the load stays the same between tests.
+//   rate      ('300/m')   = target for all VUs of the BP together, loadtest/stress only, instead of
+//                         pacing. The VUs take turns, so the iterations are spread evenly.
 export function dispatchVu(bpList, mode) {
     if (mode === 'testhit' || mode === 'spike') {
         bpList.forEach(runBp);
@@ -49,12 +53,44 @@ export function dispatchVu(bpList, mode) {
     }
     const start = Date.now(), bp = takeSeat(bpList);
     if (!bp) return;
+    const byRate = toRate(bp.rate) > 0;
+    if (byRate) {
+        if (!waitForTurn(bp)) return;
+        rate_started.add(1);
+    }
     try {
         runBp(bp);
     } finally {
-        const wait = Math.max(settle(), pacingLeft(bp, start));
-        if (wait > 0) sleep(wait / 1000);
+        rest(Math.max(settle(), byRate ? 0 : pacingLeft(bp, start)));
     }
+}
+
+const rate_started = new Counter('rate_started');   // iterations of BPs with a target rate
+const ends = {};   // k6 scenario name -> its duration in ms
+
+// Sleeps, but not past the end of the schedule: otherwise VUs that only wait for their next
+// iteration keep the test open for another 30 seconds. → false when the end came first.
+function rest(wait) {
+    const left = ends[exec.scenario.name] === undefined ? Infinity : exec.scenario.startTime + ends[exec.scenario.name] + 100 - Date.now();
+    const time = Math.min(wait, left);
+    if (time > 0) sleep(time / 1000);
+    return wait < left;
+}
+
+let turn = null;   // when this VU starts its next iteration, in ms
+whenReseated(() => { turn = null; });
+
+function waitForTurn(bp) {
+    const every = pacingOf(bp, bp.users) * 1000, now = Date.now();
+    if (turn === null) turn = firstTurn(every, seatNumber(), now);
+    else turn += every;
+    // A late VU starts right away and catches up, but never more than one turn: after a slow
+    // period the server must not receive everything it missed at once.
+    if (turn < now - every) {
+        turn = now - every;
+        warnOnce(`[${bp.name}] the target rate of ${bp.rate} is not reached: with ${bp.users} VUs, an iteration may take ${(every / 1000).toFixed(1)} s and it takes longer. Add VUs.`);
+    }
+    return rest(turn - now);
 }
 
 function runBp(bp) {
@@ -63,13 +99,15 @@ function runBp(bp) {
 }
 
 let warned = false;
+function warnOnce(text) {
+    if (!warned) console.warn(text);
+    warned = true;
+}
+
 function pacingLeft({ name, pacing }, start) {
     if (!(pacing > 0)) return 0;
     const left = pacing * 1000 - (Date.now() - start);
-    if (left < 0 && !warned) {
-        warned = true;
-        console.warn(`[${name}] an iteration took longer than the ${pacing} s pacing, so the next one starts right away and the load is lower than planned.`);
-    }
+    if (left < 0) warnOnce(`[${name}] an iteration took longer than the ${pacing} s pacing, so the next one starts right away and the load is lower than planned.`);
     return left;
 }
 
@@ -128,6 +166,8 @@ function buildScenarios(bpList, load) {
         distributeVus(bpList, parseInt(__ENV.VUS) || load.totalVus);
     }
 
+    bpList.forEach((bp) => toRate(bp.rate));   // reports a typo before the test starts
+
     const totalUsers = bpList.reduce((sum, bp) => sum + (Number(bp.users) || 0), 0);
     if (totalUsers <= 0) {
         throw new Error('Total VUs = 0: set `users` for each BP, or `percent` + `loadConfig.totalVus`, in the scenario file.');
@@ -138,10 +178,11 @@ function buildScenarios(bpList, load) {
 // All BPs follow one schedule: start rampStep VUs at once → hold for rampInterval minutes →
 // repeat → hold for holdDuration minutes → stop the same way, when rampDownStep is set.
 function sharedSchedule(load, totalUsers) {
+    const points = schedulePoints(load, totalUsers), stages = [];
+    ends.combined = points[points.length - 1].t * 60000;
     if (!(load.rampStep > 0) && !(load.rampDownStep > 0)) {
         return { combined: { executor: 'constant-vus', vus: totalUsers, duration: ms(load.holdDuration) } };
     }
-    const points = schedulePoints(load, totalUsers), stages = [];
     points.forEach(({ t, vus }, i) => {
         stages.push({ duration: '0s', target: vus });
         if (i < points.length - 1) stages.push({ duration: ms(points[i + 1].t - t), target: vus });
@@ -157,10 +198,9 @@ function ownSchedules(bpList, load) {
     bpList.forEach((bp, index) => {
         vuGroups(schedulePoints({ ...load, ...bp.schedule }, Number(bp.users) || 0)).forEach((g, i) => {
             const name = `${String(bp.name).replace(/[^\w-]/g, '_')}_${index + 1}_${i + 1}`;
-            scenarios[name] = {
-                executor: 'constant-vus', vus: g.count, startTime: ms(g.start), gracefulStop: '30s',
-                duration: ms(Math.max(g.minutes, 1 / 60)),   // k6 requires at least 1 second
-            };
+            const minutes = Math.max(g.minutes, 1 / 60);   // k6 requires at least 1 second
+            scenarios[name] = { executor: 'constant-vus', vus: g.count, startTime: ms(g.start), gracefulStop: '30s', duration: ms(minutes) };
+            ends[name] = minutes * 60000;
             groups[name] = { bp: index, first: g.first, count: g.count };
         });
     });

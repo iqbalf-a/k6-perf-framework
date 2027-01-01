@@ -21,6 +21,17 @@ The server runs one test at a time. When a test is already running, the button b
 - A test that cannot start, for example because its scenario was deleted, is skipped. The reason stays in the list.
 - The queue holds up to 20 tests and is cleared when the dashboard restarts.
 
+### Scheduled Runs
+
+Click **Schedule** to start a test by itself at a set time: once, every day, on weekdays, or on the days you choose. It runs with the mode and options on screen when you schedule it.
+
+- The dashboard must be running at that time and the computer must be awake. A run that was missed by more than 5 minutes does not start late. It is marked in the list with the reason.
+- Times are those of the computer running the dashboard.
+- When another test is running, the scheduled one joins the queue.
+- The **Scheduled** list on the left of the Run module shows the next run of each entry. Pause, resume, or delete it there. With sign-in enabled, only the owner or an admin can do this.
+- The scenario and scripts are read when the test starts.
+- Entries are kept in `.studio/schedules.json`, so they survive a restart. There can be up to 50.
+
 ## From the Terminal
 
 Run all commands from **CMD** (Command Prompt) in the repo folder.
@@ -124,6 +135,22 @@ const bpList = [
 ```
 
 Without pacing, a slower server also receives fewer requests, so two tests are hard to compare. With pacing, the load stays the same as long as an iteration takes less time than the pacing. When it takes longer, the next iteration starts right away and a warning appears once per VU. The think time is part of the pacing, not added to it.
+
+### Target Rate
+
+Choose **Target rate** under **Pace** in a scenario to set how many iterations a BP should run, for all its VUs together, instead of working out the pacing yourself. In the file:
+
+```js
+{ name: 'BP001', users: 50, fn: BP001, rate: '300/m' },   // 300 iterations per minute, shared by 50 VUs
+```
+
+The unit is `/s`, `/m`, or `/h`. It applies in `loadtest` and `stress`, and replaces `pacing`.
+
+- The number of VUs stays as you set it, as in LoadRunner. Each VU starts an iteration every *VUs ÷ rate*: with 50 VUs and 300 per minute, every 10 seconds. The VUs take turns, so the requests do not arrive in bursts.
+- During the ramp-up the rate grows with the number of VUs, and reaches the target at the peak.
+- The **TPS** column shows the transactions per second at that rate: the iterations multiplied by the transactions in the script. **±** means the number depends on the data, for example because of an **If**.
+- An iteration that takes longer than its turn lowers the rate. The log then shows a warning, and the answer is more VUs.
+- While the test runs, **Target rate** shows the iterations started as a percentage of the plan. Below 95%, the load was lighter than planned. The percentage is also stored with the result.
 
 ## SLA
 

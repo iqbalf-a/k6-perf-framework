@@ -23,7 +23,7 @@ Click your initials at the top right, then **Manage users** and **Add user**. Th
 | View the running test and results | Yes | Yes | Yes |
 | Create scripts, CSV data, and scenarios | Yes | Yes | No |
 | Run tests and test scripts | Yes | Yes | No |
-| Stop tests, cancel queued tests | Anyone's | Their own | No |
+| Stop tests, cancel queued and scheduled tests | Anyone's | Their own | No |
 | Manage users | Yes | No | No |
 
 Logs of tests started with **Debug requests** are not shown to Viewers, because they may contain passwords and tokens.

@@ -87,6 +87,7 @@ Failures appear in the **Transactions** and **Checks** tables ("response content
 | `transaction(name, fn)` | One transaction; a failed API inside it stops the iteration |
 | `batch(fn)` | Send every `api()` inside it in parallel |
 | `think(2)` / `think(1, 3)` | Fixed / random think time (seconds) |
+| `oneOf([{ percent: 70, run: () => { … } }, …])` | Run one of the options at random. `name` is optional. Below 100% in total, nothing runs in the rest |
 | `addAutoHeader(k, v)` | Header on all following requests. Stopped with `deleteAutoHeader(k)` or `clearAutoHeaders()` |
 | `addHeader(k, v)` | Header on the next request only. See [the difference](./auth#addautoheader-and-addheader) |
 | `basicAuth(user, pass)` | Base64 value for Basic Auth |

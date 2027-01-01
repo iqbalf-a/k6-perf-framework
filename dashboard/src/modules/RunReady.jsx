@@ -2,13 +2,14 @@ import React from 'react';
 import { loadPlan } from '../../shared/scenario.js';
 import { getJson } from '../lib/api.js';
 import { coverage } from '../lib/dataRule.js';
-import { fmtDay, fmtMinutes, fmtMs, fmtPct, plural } from '../lib/format.js';
+import { fmtDay, fmtMinutes, fmtMs, fmtPct, fmtRate, plural } from '../lib/format.js';
 import { run, system, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import { BTN, BTN_OUTLINE, cx, INPUT, LABEL } from '../lib/ui.js';
 import { testLabel } from './ChannelEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { resultId, SlaBadge } from '../components/Lists.jsx';
+import { ScheduleDialog } from '../components/ScheduledRuns.jsx';
 import { LoadChart, LoadSummary } from '../components/LoadChart.jsx';
 import { CopyButton, Dock, Empty, Link, Main, Messages, Notice, Panel, UnitInput } from '../components/common.jsx';
 
@@ -46,7 +47,7 @@ function buildChecks({ check, detail, plan, mode }) {
       : { ok: true, title: 'Script tests passed', text: tested.length === 1 ? `${tested[0].b.name}, ${tested[0].label[0].split(', ')[1]}` : plural(tested.length, 'BP') });
   }
 
-  const withCsv = bps.flatMap((b, i) => b.csvs.map((csv) => ({ ...b, csv, vus: plan.bps[i]?.vus || 0, minutes: plan.bps[i]?.minutes, pacing: wraps ? 0 : detail.bps[i]?.pacing })));
+  const withCsv = bps.flatMap((b, i) => b.csvs.map((csv) => ({ ...b, csv, vus: plan.bps[i]?.vus || 0, minutes: plan.bps[i]?.minutes, pacing: plan.bps[i]?.pacing })));
   if (withCsv.length) {
     const seen = withCsv.map((b) => ({ ...b, fit: coverage(b.csv.rule, { rows: b.csv.rows, vus: b.vus, minutes: b.minutes, pacing: b.pacing, iterations: plan.iterations, wraps }) }));
     const bad = seen.find((b) => !b.csv.found || b.csv.missing.length || b.fit.ok === false), tight = seen.find((b) => b.fit.ok === null);
@@ -68,7 +69,7 @@ function buildChecks({ check, detail, plan, mode }) {
     const idle = plan.bps.filter((b) => !b.vus);
     out.push(!plan.vus ? { ok: false, title: 'Number of VUs not set', text: 'Set the allocation or total VUs', to: `scenario/${detail.name}` }
       : idle.length ? { ok: null, title: 'Some BPs get no VUs', text: idle.map((b) => b.name).join(', '), to: `scenario/${detail.name}` }
-        : { ok: true, title: 'Load is configured', text: `${plural(plan.vus, 'VU')}, ${fmtMinutes(plan.minutes)}`, to: `scenario/${detail.name}` });
+        : { ok: true, title: 'Load is configured', text: `${plural(plan.vus, 'VU')}, ${fmtMinutes(plan.minutes)}${plan.rate > 0 ? `, target ${fmtRate(plan.rate)}` : ''}`, to: `scenario/${detail.name}` });
   }
   const limits = testhit ? [] : Object.keys(detail.sla || {});
   if (limits.length) {
@@ -82,7 +83,8 @@ function buildChecks({ check, detail, plan, mode }) {
 const MARK = { true: ['check', 'text-good', 'Ready'], false: ['x', 'text-bad', 'Not ready'], null: ['warn', 'text-warn', 'Needs attention'] };
 
 /* Before starting: choose a mode, see the load, and check what would make the test fail. */
-export function RunReady({ tabs, active, go, name, detail, loaded, busy, results, options, setOptions, onStart, onQueue }) {
+export function RunReady({ tabs, active, go, name, detail, loaded, busy, results, options, setOptions, request, onStart, onQueue }) {
+  const [scheduling, setScheduling] = React.useState(false);
   const [check, setCheck] = React.useState(null);
   const error = useStore(run, (s) => (s.info ? '' : s.error));
   const starting = useStore(run, (s) => s.status !== 'idle' && !s.info) && busy;
@@ -116,12 +118,14 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
       <>
         {blocker && !starting && <span className="max-w-[320px] truncate text-muted" title={blocker}>{blocker}</span>}
         <button type="button" className={BTN_OUTLINE} onClick={() => go(`scenario/${name}`)}><Icon name="load" />Edit scenario</button>
+        <button type="button" className={BTN_OUTLINE} onClick={() => setScheduling(true)} title="Start at a set time, once or repeatedly"><Icon name="calendar" size={14} />Schedule</button>
         {!starting && (blocker || waiting > 0)
           ? <button type="button" className={BTN} onClick={toQueue} disabled={check?.k6 === false} title="Start automatically after the earlier tests finish"><Icon name="clock" size={14} />Add to queue {mode}</button>
           : <button type="button" className={BTN} onClick={onStart} disabled={busy || check?.k6 === false}><Icon name="play" size={14} />{starting ? 'Starting…' : `Run ${mode}`}</button>}
       </>
     )}>
       <Messages>{error && <Notice>{error}</Notice>}{queued && <Notice tone={queued.tone} onClose={() => setQueued(null)}>{queued.text}</Notice>}</Messages>
+      {scheduling && <ScheduleDialog request={request()} summary={testhit ? `testhit, ${plural(plan.iterations, 'iteration')}` : `${mode}, ${plural(plan.vus, 'VU')}, ${fmtMinutes(plan.minutes)}`} onClose={() => setScheduling(false)} onDone={(text) => { setScheduling(false); setQueued({ tone: 'good', text }); }} />}
       <div className="grid grid-cols-[minmax(0,1fr)_minmax(300px,30%)] gap-px min-h-0">
         <div className="grid grid-rows-[auto_minmax(190px,1fr)_auto] gap-px min-h-0 overflow-auto scroll-thin">
           <Panel title="Test mode">

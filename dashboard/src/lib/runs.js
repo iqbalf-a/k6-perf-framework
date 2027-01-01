@@ -4,6 +4,7 @@ import { addPoint } from '../../lib/liveStats.js';
 import { getJson, postJson } from './api.js';
 import { createK6Stream } from './k6Stream.js';
 import { createLog } from './logBuffer.js';
+import { offsetOf } from './scheduledRuns.js';
 import { session, syncUser } from './session.js';
 import { createStore, useStore } from './store.js';
 import { uid } from './ui.js';
@@ -11,8 +12,9 @@ import { uid } from './ui.js';
 // k6: is it in the bin folder? (null = not known yet) · path: the open file, for the status bar
 // rev: changes whenever anyone changes a file or result · online: people who have the dashboard open
 // jobs: { run, inspect } whoever owns them → { testid, running, stopping, by, name }
+// scheduled: runs at a set time · offset: minutes the dashboard computer's clock is ahead of this browser
 // queue: tests waiting for their turn · nextIn: ms until the first one starts, in the gap between tests
-export const system = createStore({ k6: null, path: '', rev: null, online: [], jobs: {}, queue: [], nextIn: null });
+export const system = createStore({ k6: null, path: '', rev: null, online: [], jobs: {}, queue: [], nextIn: null, scheduled: [], offset: 0 });
 
 const mine = (by) => !by || by.id === session.get().user?.id;
 /* Testers can only stop their own; the server enforces the same rule. */
@@ -105,10 +107,10 @@ export function lastTest(folder) {
 const TAB = uid();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const syncRuns = () => getJson(`/api/run/status?tab=${TAB}&at=${window.location.pathname.slice(1)}`).then((all) => {
-  const { user, k6, rev, online, queue, nextIn, ...jobs } = all, now = system.get();
+  const { user, k6, rev, online, queue, nextIn, scheduled, clock, ...jobs } = all, now = system.get(), offset = offsetOf(clock);
   syncUser(user);
-  if (now.k6 !== k6 || now.rev !== rev || !same(now.online, online) || !same(now.jobs, jobs) || !same(now.queue, queue) || now.nextIn !== nextIn) {
-    system.set({ k6, rev, nextIn, queue: same(now.queue, queue) ? now.queue : queue, online: same(now.online, online) ? now.online : online, jobs: same(now.jobs, jobs) ? now.jobs : jobs });
+  if (now.k6 !== k6 || now.rev !== rev || !same(now.online, online) || !same(now.jobs, jobs) || !same(now.queue, queue) || now.nextIn !== nextIn || now.offset !== offset || !same(now.scheduled, scheduled)) {
+    system.set({ k6, rev, nextIn, offset, scheduled: same(now.scheduled, scheduled) ? now.scheduled : scheduled, queue: same(now.queue, queue) ? now.queue : queue, online: same(now.online, online) ? now.online : online, jobs: same(now.jobs, jobs) ? now.jobs : jobs });
   }
   run.sync(all);
   if (mine(all.inspect?.by)) inspect.sync(all);   // other people's request content is not downloaded

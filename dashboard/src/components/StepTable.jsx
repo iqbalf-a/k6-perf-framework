@@ -1,6 +1,6 @@
 import React from 'react';
 import { fmtMs, plural } from '../lib/format.js';
-import { headerFlow, readExtract, readText, walk } from '../lib/scriptTree.js';
+import { choiceShares, headerFlow, OPS, readCondition, readExtract, readLoop, readText, walk } from '../lib/scriptTree.js';
 import { BTN_ICON, cx, METHOD_COLOR } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 
@@ -9,7 +9,7 @@ export const methodOf = (node) => { const m = prop(node, 'method'); return m ? r
 const short = (s, n = 70) => { const line = s.trim().split('\n')[0]; return line.length > n ? `${line.slice(0, n)}…` : line; };
 export const countOf = (node, kind) => { let n = 0; walk(node.children || [], (c) => { if (c.kind === kind) n++; }); return n; };
 
-const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', block: 'code', delay: 'clock', code: 'code' };
+const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', random: 'random', delay: 'clock', code: 'code' };
 
 /* Header steps: [label, icon]. */
 export const HEADER = {
@@ -24,6 +24,25 @@ const headerReach = (node, used) => {
   return node.fn === 'addHeader' ? 'Next request only' : `All following requests (${used})`;
 };
 
+const plainValue = (text) => text.replace(/^\$\{([\w$.]+)\}$/, '$1');
+const conditionText = (source) => {
+  const c = readCondition(source);
+  return c ? [plainValue(c.left), OPS.find(([op]) => op === c.op)[1], plainValue(c.right)].filter(Boolean).join(' ') : short(source, 50);
+};
+function blockText({ keyword, condition: { source } }) {
+  if (keyword === 'if') return `If ${conditionText(source)}`;
+  if (keyword === 'while') return `Repeat while ${conditionText(source)}`;
+  const loop = readLoop(source);
+  if (!loop) return `Repeat ${short(source, 50)}`;
+  return `Repeat ${loop.times}${loop.to && ` to ${loop.to}`} ${loop.times === '1' && !loop.to ? 'time' : 'times'}${loop.until && `, while ${conditionText(loop.until)}`}`;
+}
+const iconOf = (node) => (node.kind === 'header' ? HEADER[node.fn][1] : node.kind === 'block' ? (node.keyword === 'if' ? 'branch' : 'reload') : ICON[node.kind]);
+/* "3 options, nothing in 10%" */
+const randomText = (node) => {
+  const shares = choiceShares(node), rest = shares ? 100 - shares.reduce((a, b) => a + b, 0) : 0;
+  return `${plural(node.children.length, 'option')}${rest > 0.01 ? `, nothing in ${+rest.toFixed(1)}%` : ''}`;
+};
+
 export function describe(node, src) {
   switch (node.kind) {
     case 'off':         return node.inner.node ? describe(node.inner.node, node.inner.src) : short(node.inner.text);
@@ -32,7 +51,9 @@ export function describe(node, src) {
     case 'fn':          return 'Every iteration';
     case 'transaction': return readText(node.name.source);
     case 'batch':       return 'Send in parallel';
-    case 'block':       return `${node.keyword === 'if' ? 'If' : 'Repeat'} ${short(node.condition.source, 50)}`;
+    case 'block':       return blockText(node);
+    case 'random':      return 'Random choice';
+    case 'choice':      return prop(node, 'name') ? readText(prop(node, 'name')) : `Option ${Number(node.path.split('.').at(-1)) + 1}`;
     case 'api':         return readText(prop(node, 'url') || prop(node, 'name') || "''") || '(empty URL)';
     case 'delay':       return `Think time ${node.args.map((a) => a.source).join(' to ')} s`;
     case 'header':      return [HEADER[node.fn][0], node.args[0] && readText(node.args[0].source)].filter(Boolean).join(' ');
@@ -87,6 +108,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   const toggle = (path, close) => setClosed((s) => { const next = new Set(s); if (close ?? !s.has(path)) next.add(path); else next.delete(path); return next; });
   const rows = visibleRows(roots, closed);
   const { uses } = React.useMemo(() => headerFlow(roots), [roots]);
+  const shares = React.useMemo(() => { const out = new Map(); walk(roots, (n) => { if (n.kind === 'random') choiceShares(n)?.forEach((v, i) => out.set(n.children[i].path, v)); }); return out; }, [roots]);
   const branches = []; walk(roots, (n) => { if (n.kind === 'transaction') branches.push(n.path); });
   const allClosed = branches.length > 0 && branches.every((p) => closed.has(p));
   const closeAll = () => {
@@ -102,18 +124,22 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   React.useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [selected, src]);
 
   const failsIn = (tx) => { let n = 0; walk(tx.children, (c) => { if ((matches.get(c.path) || []).some((i) => !calls[i].ok)) n++; }); return n; };
+  // Steps behind an if or an option of a random step that the shown iteration did not reach.
+  const skipped = (node) => { let apis = 0, hit = false; walk(node.children, (c) => { if (c.kind === 'api') { apis++; hit ||= matches.has(c.path); } }); return calls.length > 0 && apis > 0 && !hit; };
   const focus = (row) => { if (row && onSelect(row.node.path)) requestAnimationFrame(() => ref.current?.querySelector('[aria-selected="true"]')?.focus()); };
+  // After a change the row can be a new element: keep the keyboard on it.
+  const keep = (change) => { change(); requestAnimationFrame(() => ref.current?.querySelector('[aria-selected="true"]')?.focus()); };
   const onKeyDown = (e) => {
     const at = rows.findIndex((r) => r.node.path === selected);
     const row = rows[at];
     if (!row) return;
     const act = {
-      ArrowDown: () => (e.altKey ? onMove(1) : focus(rows[at + 1])),
-      ArrowUp: () => (e.altKey ? onMove(-1) : focus(rows[at - 1])),
+      ArrowDown: () => (e.altKey ? keep(() => onMove(1)) : focus(rows[at + 1])),
+      ArrowUp: () => (e.altKey ? keep(() => onMove(-1)) : focus(rows[at - 1])),
       ArrowRight: () => { if (row.open === false) toggle(row.node.path, false); else if (row.open) focus(rows[at + 1]); },
       ArrowLeft: () => { if (row.open) toggle(row.node.path, true); else focus(rows.slice(0, at).findLast((r) => r.level < row.level)); },
-      Home: () => focus(rows[0]), End: () => focus(rows.at(-1)), Delete: onRemove,
-      '/': (e.ctrlKey || e.metaKey) && onToggle,
+      Home: () => focus(rows[0]), End: () => focus(rows.at(-1)), Delete: () => keep(onRemove),
+      '/': (e.ctrlKey || e.metaKey) && (() => keep(onToggle)),
     }[e.key];
     if (act) { e.preventDefault(); act(); }
   };
@@ -127,29 +153,34 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
           const off = node.kind === 'off', real = off ? node.inner.node || { kind: 'code' } : node;
           const on = node.path === selected, method = real.kind === 'api' && methodOf(real);
           const part = node.kind === 'init' || node.kind === 'fn', tx = node.kind === 'transaction';
-          const icon = off ? 'power' : node.kind === 'header' ? HEADER[node.fn][1] : ICON[node.kind], header = real.kind === 'header';
+          const icon = off ? 'power' : iconOf(node), header = real.kind === 'header';
           const quiet = ['delay', 'header', 'code'].includes(real.kind), failed = tx ? failsIn(node) : 0;
+          const logic = !off && ['block', 'random', 'choice'].includes(node.kind), share = shares.get(node.path);
           const hits = (matches.get(node.path) || []).map((i) => calls[i]);
           const bad = hits.find((c) => !c.ok), shown = bad || hits[0];
           return (
             <tr key={node.path} role="row" aria-level={level} aria-selected={on} aria-expanded={open} tabIndex={on ? 0 : -1} onClick={() => onSelect(node.path)}
               className={cx('cursor-pointer -outline-offset-2', part ? 'step-part' : tx ? 'step-tx' : quiet && 'step-quiet', on ? 'bg-accent-soft' : part ? 'bg-bg' : tx ? 'bg-surface-2' : 'hover:bg-surface-2')}>
-              <th scope="row" className={cx('relative max-w-0 w-[55%]', part || tx ? '!font-semibold' : '!font-normal')} style={{ paddingLeft: START + (level - 1) * STEP }}>
+              <th scope="row" colSpan={logic ? 2 : 1} className={cx('relative max-w-0 w-[55%]', part || tx ? '!font-semibold' : '!font-normal')} style={{ paddingLeft: START + (level - 1) * STEP }}>
                 <Branch lines={lines} wide={!!method && !off} />
                 <span className="flex items-center gap-2 min-h-[19px]">
                   {open !== undefined
                     ? <span aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(node.path); }} className={cx('flex text-muted', !open && '-rotate-90')}><Icon name="down" size={14} /></span>
                     : <span className="flex justify-center w-[14px] shrink-0 text-muted">{icon && <Icon name={icon} size={14} />}</span>}
+                  {logic && icon && <span className="flex shrink-0 text-accent"><Icon name={icon} size={14} /></span>}
+                  {logic && node.kind === 'choice' && <span className="w-[46px] shrink-0 tabular-nums font-semibold text-head">{share === undefined ? '?' : `${+share.toFixed(1)}%`}</span>}
                   {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
                   <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', quiet && 'text-muted', off && 'text-muted line-through')}>{header ? <>{HEADER[real.fn][0]}{real.args[0] && <span className={cx('ml-2 font-mono text-[12.5px]', !off && 'text-text')}>{readText(real.args[0].source)}</span>}</> : describe(node, src)}</span>
+                  {logic && node.kind === 'random' && <span className="text-muted truncate">{randomText(node)}</span>}
                   {node.kind === 'bp' && <span className="text-muted">name, parameters</span>}
                 </span>
               </th>
               {header && !off ? <td colSpan={3} className="l text-muted">{headerReach(node, uses.get(node.path))}</td> : <>
-              <td className="l text-muted">{method && !off && saves(node)}</td>
+              {!logic && <td className="l text-muted">{method && !off && saves(node)}</td>}
               <td>{shown && <>{hits.length > 1 && <span className="text-muted">{hits.length}× </span>}{fmtMs(shown.duration)}</>}</td>
               <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'unexpected content' : shown.status || 'failed'}</span>
-                : off ? <span className="text-muted">Disabled</span> : failed ? <span className="font-medium text-bad">{failed} failed</span> : tx ? <span className="text-muted">{plural(countOf(node, 'api'), 'request')}</span> : null}</td></>}
+                : off ? <span className="text-muted">Disabled</span> : failed ? <span className="font-medium text-bad">{failed} failed</span> : tx ? <span className="text-muted">{plural(countOf(node, 'api'), 'request')}</span>
+                : logic && node.kind !== 'random' ? <span className="text-muted">{node.children.length === 0 ? 'Empty' : skipped(node) && 'Not run'}</span> : null}</td></>}
             </tr>
           );
         })}

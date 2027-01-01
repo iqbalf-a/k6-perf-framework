@@ -1,4 +1,5 @@
 import React from 'react';
+import { targetTone } from '../../shared/scenario.js';
 import { judgeSla, SLA_LABEL } from '../../shared/sla.js';
 import { autoGranularity, buildChartView } from '../lib/chartData.js';
 import { alignViews, caveats, change, compareRows, MIN_DIFF_MS, MIN_SAMPLE, rankOf, secondsOf, STATUS, summaryRows, toneOf } from '../lib/compare.js';
@@ -127,6 +128,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
 
   // The limits stored with the result, judged on the figures on screen (so they follow the time range).
   const limits = item?.summary?.sla;
+  const reached = range.start == null && range.end == null ? item?.summary?.target : null;   // of the whole test
   const sla = React.useMemo(() => (b && limits ? judgeSla(limits, b.txTable.map((t) => ({ ...t, name: t.transaction, n: t.sample, fail: t.error }))) : null), [b, limits]);
 
   // A single HTML file with the figures on screen: including the time range and baseline.
@@ -141,7 +143,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
         a && `Compared with the result of ${ref.label}. Changes below ${limit}% are treated as equal.`,
       ].filter(Boolean),
       notes: [...(item?.running ? ['The test was still running when this report was created, so the figures are not final.'] : []), ...(a ? caveats(a, b) : [])],
-      kpis: [...slaKpi(sla), ...kpis(a, b, limit)],
+      kpis: [...slaKpi(sla), ...kpis(a, b, limit, reached)],
       charts: [plot('Transaction response time, average', 'trxRt', rt), plot('API response time, average', 'apiRt', rt), ...(a ? [plot('Transactions per second', 'tps'), plot('Successful requests per second', 'rps')] : [plot('Throughput per second', 'rate'), plot('Transactions per second, by transaction', 'tps')]), plot('Failed requests per second', 'errors'), plot('Active VUs', 'vus', { digits: 0 })],
       tables: [
         ...(sla ? [{ title: 'SLA', columns: SLA_COLS, rows: by(slaRows(sla), 'order') }] : []),
@@ -194,7 +196,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
       <div className={cx('row-start-3 min-h-0 overflow-auto scroll-thin', loading && 'opacity-60')}>
         {shown === 'summary' && (
           <div className="grid grid-rows-[auto_minmax(230px,1.15fr)_minmax(200px,1fr)] gap-px h-full min-h-[560px]">
-            <Kpis items={[...slaKpi(sla), ...kpis(a, b, limit)]} />
+            <Kpis items={[...slaKpi(sla), ...kpis(a, b, limit, reached)]} />
             <div className="grid grid-cols-2 gap-px min-h-0">
               {chart('Transaction response time, average', 'trxRt', RT)}
               {a ? chart('Transactions per second', 'tps') : chart('Throughput per second', 'rate')}
@@ -247,7 +249,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
 
 const slaKpi = (sla) => (sla ? [{ label: 'SLA', value: verdictText(sla.passed), sub: `${sla.met} of ${sla.total} met`, tone: sla.passed ? 'good' : sla.passed === false ? 'bad' : 'warn' }] : []);
 
-function kpis(a, b, limit) {
+function kpis(a, b, limit, target) {
   const sc = b.statCards, ref = a?.statCards;
   const perSecond = (r, arr) => (r && secondsOf(r) ? sum(arr) / secondsOf(r) : 0);
   // kind & better: same as compare.js, so the rating does not differ from the table.
@@ -260,7 +262,7 @@ function kpis(a, b, limit) {
   const pct = (v) => (v == null ? '-' : fmtPct(v));
   return [
     { ...row('Response time p95', 'ms', 'down', sc.p95Duration, ref?.p95Duration, fmtMs, `avg ${fmtMs(sc.avgDuration)}, p99 ${fmtMs(sc.p99Duration)}`), wide: true },
-    row('Transactions/s', 'rate', 'up', perSecond(b, b.series.tps), a && perSecond(a, a.series.tps), fmt2, `peak ${fmtN(sc.peakTps)}`),
+    { ...row('Transactions/s', 'rate', 'up', perSecond(b, b.series.tps), a && perSecond(a, a.series.tps), fmt2, target ? `${+target.percent.toFixed(1)}% of target` : `peak ${fmtN(sc.peakTps)}`), tone: !a && target?.enough && target.percent < 95 ? targetTone(target.percent) : null },
     row('Requests/s', 'rate', 'up', perSecond(b, b.series.rps), a && perSecond(a, a.series.rps), fmt2, `peak ${fmtN(sc.peakRps)}, passed only`),
     { ...row('Failed requests', 'percent', 'down', sc.errorPct, ref?.errorPct, pct, plural(sc.errorReqs, 'request')), tone: !a && sc.errorPct >= 1 ? 'bad' : !a && sc.errorPct > 0 ? 'warn' : null },
     row('Total requests', 'count', null, sc.totalReqs, ref?.totalReqs, fmtN, `${fmtN(sc.successReqs)} passed`),

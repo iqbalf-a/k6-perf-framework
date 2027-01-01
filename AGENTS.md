@@ -36,12 +36,13 @@ npm test                                          # Unit tests (node --test)
 
 ## Structure
 - `framework/` — Framework core (rarely changed)
-  - `core/loadModel.js` — pure formulas: VUs per BP, schedule, SLA → k6 thresholds (also used by the dashboard); `core/vuContext.js` — which BP and data row each VU gets
+  - `core/loadModel.js` — pure formulas: VUs per BP, schedule, pacing & target rate, SLA → k6 thresholds (also used by the dashboard); `core/vuContext.js` — which BP and data row each VU gets
 - `workspace/scenarios/` — Scenario definitions
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
   - `lib/users.js`, `lib/presence.js`, `routes/users.js` — accounts, sign-in sessions, roles, and who is online; `reset-password.js` for an admin who forgot their password
+  - `lib/scheduledRuns.js` — runs that start at a set time, stored in `.studio/schedules.json`; the screen is `src/components/ScheduledRuns.jsx`
   - `lib/trash.js` — delete & restore scripts, CSVs, channels, and scenarios; files move to `.studio/trash`, the screen is `src/components/Trash.jsx`
   - `lib/machine.js` — state of the dashboard computer, shown in `src/components/ServerStatus.jsx`
   - `shared/sla.js` — judges results against the SLA of a scenario (used by server & UI); the limits are defined in `framework/core/loadModel.js`
@@ -55,7 +56,7 @@ npm test                                          # Unit tests (node --test)
   - `src/lib/dataRule.js` — reads & writes `dataRule` in scripts, and checks whether there are enough rows; the rules are in `framework/data/dataRule.js` (used by engine & dashboard)
   - `src/lib/params.js` — BP parameters (`runScript({ params })`): the list in the Parameters tab, reading & writing their code, and the CSV files a script uses. Parameter types are in `framework/data/params.js` (used by engine & dashboard); for a new type, also add it to `TYPES` here and its fields in `src/components/ParamFields.jsx`
   - `src/lib/report.js` — single-file HTML report of the Analysis module (SVG charts, no external files)
-  - `src/lib/scriptTree.js` — script code ↔ tree in the Script module; disabled steps = comments marked `//~` / `//|`
+  - `src/lib/scriptTree.js` — script code ↔ tree in the Script module; disabled steps = comments marked `//~` / `//|`. If, loop, and random steps: their code is read and written here, their fields are in `src/components/LogicFields.jsx`
   - `src/lib/testResults.js` — test results ↔ script steps, per iteration, with variable values
   - `src/lib/jump.js` — opens a file at an exact line; `src/lib/pretty.js` — formats XML & shows HTML as a page
   - `src/components/Splitter.jsx` — draggable panel edges; sizes in localStorage. `Shortcuts.jsx` — shortcut list, update it when adding a shortcut
@@ -66,6 +67,7 @@ npm test                                          # Unit tests (node --test)
 - `tests/` — Unit tests of pure logic
 - `results/` — CSV output of tests
 - `.studio/trash/` — Files deleted from the dashboard, still restorable
+- `.studio/schedules.json` — Scheduled runs (not committed)
 - `.studio/users.json` — Dashboard accounts & sessions (not committed); as long as it does not exist, the dashboard is open without sign-in
 
 ## Key API Endpoints
@@ -89,9 +91,10 @@ Except `/api/me`, `/api/login`, and `/api/setup`, all require sign-in when it is
 - `GET /api/bp-catalog` — BPs + functions available to scenarios
 - `GET /api/results` — List test result CSVs + their summaries
 - `POST /api/run` — Run a scenario. `queue: true` = join the queue when k6 is busy (`lib/queue.js`, in memory only)
+- `POST /api/schedules` — Run at a set time: same body as `/api/run`, plus `time` and `date` or `days`. `POST /api/schedules/:id` `{ paused }`, `DELETE /api/schedules/:id` (owner or admin)
 - `DELETE /api/run/queue/:id` — Remove from the queue (owner or admin)
 - `GET /api/run/live?kind=run|inspect` — Follow a run through SSE (log, statistics); can be joined at any time
-- `GET /api/run/status` — Last run, its owner, the queue, who is online, and `rev` (increases whenever a file is saved). Polled by every tab every 4 seconds
+- `GET /api/run/status` — Last run, its owner, the queue, scheduled runs, who is online, and `rev` (increases whenever a file is saved). Polled by every tab every 4 seconds
 - `POST /api/run/stop` — Stop the k6 process (run owner or admin)
 - `POST /api/inspect` — Test one script with 1 VU (`iterations` 1–20, `row` CSV row, `delay` between iterations, `noThink`, `keepGoing`); its requests/responses arrive through `/api/run/live?kind=inspect`
 - `POST /api/upload`, `POST /api/parse-path` — Load a test result CSV

@@ -59,6 +59,7 @@ const KEYS = {
     expectedStatus: ['expectedStatus: $0,', 'Status codes treated as success'], expectBody: ["expectBody: '$0',", 'Text the response must contain'],
     timeout: ['timeout: $0,', 'Timeout in seconds'], excludeHeaders: ["excludeHeaders: ['$0'],", 'Auto headers to leave out'], debug: ['debug: true,$0', 'Print the request to the log'],
   },
+  oneOf: { percent: ['percent: $0,', 'Share of the iterations'], name: ["name: '$0',", 'Name in the Tree view'], run: ['run: () => {\n    $0\n},', 'Steps of this option'] },
   extract: {
     name: ["name: '$0',", 'Read as session.name'], type: ["type: '$0',", 'jsonpath, header, regex, boundary'], path: ["path: '$.$0',", 'For jsonpath'],
     header: ["header: '$0',", 'For header'], pattern: ["pattern: '$0',", 'For regex'], left: ["left: '$0',", 'For boundary: text before the value'], right: ["right: '$0',", 'For boundary: text after the value'],
@@ -94,7 +95,7 @@ export function suggest(src, pos, names = {}, asked = false) {
   T.forEach((t, i) => { if (['(', '[', '{'].includes(t.text)) open.push(i); else if ([')', ']', '}'].includes(t.text) && t.type === 'punct') open.pop(); });
   const box = open.at(-1), text = (i) => T[i]?.text;
   if (text(box) === '{' && ['{', ','].includes(T.at(-1).text)) {
-    const kind = text(box - 1) === '(' && KEYS[text(box - 2)] ? text(box - 2) : text(open.at(-2)) === '[' && text(open.at(-2) - 1) === ':' && text(open.at(-2) - 2) === 'extract' ? 'extract' : null;
+    const kind = text(box - 1) === '(' && KEYS[text(box - 2)] ? text(box - 2) : text(open.at(-2)) === '[' && text(open.at(-2) - 1) === ':' && text(open.at(-2) - 2) === 'extract' ? 'extract' : text(open.at(-2)) === '[' && text(open.at(-2) - 1) === '(' && text(open.at(-2) - 2) === 'oneOf' ? 'oneOf' : null;
     if (kind) return match(rows(KEYS[kind]));
   }
   if (['const', 'let', 'function', 'import', 'var'].includes(T.at(-1)?.text)) return null;

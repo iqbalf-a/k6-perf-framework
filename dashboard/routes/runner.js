@@ -10,11 +10,13 @@ import https from 'https';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
 import { createQueue } from '../lib/queue.js';
+import { createScheduledRuns, wallClock } from '../lib/scheduledRuns.js';
 import { createTrash } from '../lib/trash.js';
 import { machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { describeCsv, fromAnalysis, fromRun, listResults, previousRun, readSummary, slaMode, writeSummary } from '../lib/runSummary.js';
 import { isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
+import { transactionsPerIteration } from '../src/lib/scriptTree.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
@@ -160,8 +162,11 @@ export function createRunnerRouter(root, { presence }) {
       for (const bp of safe(() => listDirs(path.join(SCRIPTS_DIR, channel)))) {
         const dir = path.join(SCRIPTS_DIR, channel, bp);
         for (const file of safe(() => fs.readdirSync(dir).filter((f) => f.endsWith('.js')))) {
-          const fns = safe(() => [...fs.readFileSync(path.join(dir, file), 'utf8').matchAll(/^\s*export\s+function\s+(\w+)\s*\(\s*\)/gm)]);
-          for (const m of fns) catalog.push({ channel, bp, fn: m[1], importPath: `../scripts/${channel}/${bp}/${file}` });
+          const code = safe(() => fs.readFileSync(path.join(dir, file), 'utf8'));
+          const fns = safe(() => [...code.matchAll(/^\s*export\s+function\s+(\w+)\s*\(\s*\)/gm)]);
+          // perIteration: transactions of one iteration, to turn a target rate into TPS.
+          const perIteration = fns.length ? transactionsPerIteration(code) : null;
+          for (const m of fns) catalog.push({ channel, bp, fn: m[1], importPath: `../scripts/${channel}/${bp}/${file}`, perIteration });
         }
       }
     }
@@ -271,7 +276,7 @@ export function createRunnerRouter(root, { presence }) {
 
   // Throws an Error if it cannot start. → testid
   function launch(job) {
-    const { scenario, mode, vus, iterations, tags, flags, by } = job;
+    const { scenario, mode, vus, iterations, tags, flags, by, scheduled: bySchedule = false } = job;
     const { scenPath, detail, plan } = readPlan(job);
     const problem = notReady();
     if (problem) throw Object.assign(new Error(problem[1]), { status: problem[0] });
@@ -309,14 +314,22 @@ export function createRunnerRouter(root, { presence }) {
     rev++;
     runner.start({
       kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`, transactions: names,
-      info: { scenario, mode, by, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous, sla },
+      info: { scenario, mode, by, bySchedule, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous, sla },
       doneInfo: { csv, csvPath },
       onExit: () => { writing = null; rev++; queue.finished('run'); },
-      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by, sla })); },
+      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by, sla, plan })); },
     });
     return testid;
   }
   const queue = createQueue({ start: launch, busy: () => runner.busy });
+  const enqueue = (job) => queue.add({ ...job, minutes: readPlan(job).plan.minutes || null });
+  const scheduled = createScheduledRuns(path.join(root, '.studio', 'schedules.json'), {
+    start(job) {
+      readPlan(job);   // the scenario may be gone by now
+      if (!hasK6(K6_BIN)) throw new Error(notReady()[1]);
+      if (runner.busy || queue.pending) enqueue({ ...job, scheduled: true }); else launch({ ...job, scheduled: true });
+    },
+  }).run();
   const answer = (res, fn) => { try { res.json(fn()); } catch (err) { res.status(err.status || 500).json({ error: err.message }); } };
 
   // queue: true → when k6 is busy, join the queue ({ queued }) instead of being rejected.
@@ -324,8 +337,7 @@ export function createRunnerRouter(root, { presence }) {
     const job = toJob(req.body || {}, req.user);
     if (!runner.busy && !queue.pending) return { testid: launch(job) };
     if (req.body?.queue !== true) throw Object.assign(new Error(notReady()?.[1] || 'There are still tests in the queue. Add this test to the queue.'), { status: 409 });
-    const { plan } = readPlan(job);
-    return { queued: queue.add({ ...job, minutes: plan.minutes || null }) };
+    return { queued: enqueue(job) };
   }));
   // Same as Stop: their own, or an admin.
   router.delete('/api/run/queue/:id', (req, res) => answer(res, () => {
@@ -335,6 +347,21 @@ export function createRunnerRouter(root, { presence }) {
     queue.remove((j) => j === job);
     return { ok: true };
   }));
+
+  // ── Runs at a set time: { …same as /api/run, date | days, time }. The list is in /api/run/status ───
+  const scheduledRun = (req) => {
+    const entry = scheduled.find(req.params.id);
+    if (!entry) throw Object.assign(new Error('This scheduled run no longer exists.'), { status: 404 });
+    if (!mayTouch(req.user, entry.job.by)) throw Object.assign(new Error(`Only ${entry.job.by.name} or an admin can change it.`), { status: 403 });
+    return entry;
+  };
+  router.post('/api/schedules', (req, res) => answer(res, () => {
+    const job = toJob(req.body || {}, req.user);
+    readPlan(job);
+    return { id: scheduled.add(job, req.body) };
+  }));
+  router.post('/api/schedules/:id', (req, res) => answer(res, () => { scheduled.pause(scheduledRun(req).id, req.body?.paused === true); return { ok: true }; }));
+  router.delete('/api/schedules/:id', (req, res) => answer(res, () => { const { id } = scheduledRun(req); scheduled.remove((s) => s.id === id); return { ok: true }; }));
 
   // ── Script test: run 1 BP with 1 VU for 1 to 20 iterations, from a chosen data row.
   //    noThink: skip think time · keepGoing: continue when an API fails · delay: seconds between iterations
@@ -386,7 +413,7 @@ export function createRunnerRouter(root, { presence }) {
   router.get('/api/run/status', (req, res) => {
     if (!req.user.open) presence.seen(req.query.tab, req.user, req.query.at);
     const { inspect, ...run } = runner.status();
-    res.json({ ...run, ...(!isViewer(req) && inspect && { inspect }), k6: hasK6(K6_BIN), rev, queue: queue.list(), nextIn: queue.nextIn(), ...(req.user.open ? { online: [] } : { user: req.user, online: presence.list() }) });
+    res.json({ ...run, ...(!isViewer(req) && inspect && { inspect }), k6: hasK6(K6_BIN), rev, queue: queue.list(), nextIn: queue.nextIn(), scheduled: scheduled.list(), clock: wallClock(Date.now()), ...(req.user.open ? { online: [] } : { user: req.user, online: presence.list() }) });
   });
   router.get('/api/run/live', (req, res) => {
     const inspect = req.query.kind === 'inspect';
@@ -412,6 +439,6 @@ export function createRunnerRouter(root, { presence }) {
     try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data, sla)); } catch { /* only complements the result list */ }
   };
   router.isResult = isResult;
-  router.dropQueue = (userId) => queue.remove((j) => j.by?.id === userId);   // this person may no longer run tests
+  router.dropQueue = (userId) => { queue.remove((j) => j.by?.id === userId); scheduled.remove((s) => s.job.by?.id === userId); };   // this person may no longer run tests
   return router;
 }

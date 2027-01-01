@@ -18,6 +18,7 @@ k6-perf-framework/
 │   │   ├── session.js            # Per-VU key-value store
 │   │   ├── vuContext.js          # Maps VU → user index
 │   │   ├── metrics.js            # Custom metrics: api_duration, trx_duration
+│   │   ├── oneOf.js              # Runs one of several options at random
 │   │   └── think.js              # User think time
 │   │
 │   ├── http/

@@ -12,6 +12,7 @@ import { nameFor, tryExtract } from '../lib/testResults.js';
 import { BTN_ICON, BTN_OUTLINE, CHECKBOX, cx, LABEL, LINK, METHOD_COLOR, SELECT } from '../lib/ui.js';
 import { Field } from './Field.jsx';
 import { Icon } from './Icon.jsx';
+import { BlockPanel, ChoicePanel, RandomPanel } from './LogicFields.jsx';
 import { RuleFields } from './RuleFields.jsx';
 import { countOf, methodOf } from './StepTable.jsx';
 import { Notice, Tabs } from './common.jsx';
@@ -48,7 +49,9 @@ export function NodePanel(props) {
       <Field multiline rows={8} label="JavaScript code" value={readExpression(src, { ...node, source: src.slice(node.start, node.end) })}
         commit={(v) => apply(replace(src, node, v.trim().replace(/\n(?=.)/g, `\n${indentOf(src, node.start)}`)))} />
     );
-    case 'block':       return <Field label={node.keyword === 'if' ? 'Run if' : 'Repeat while'} value={node.condition.source} commit={(v) => apply(replace(src, node.condition, required(v)))} />;
+    case 'block':       return <BlockPanel {...props} />;
+    case 'random':      return <RandomPanel {...props} />;
+    case 'choice':      return <ChoicePanel {...props} />;
     case 'batch':       return <Hint>All requests inside are sent at the same time, like a browser loading several resources at once.</Hint>;
     case 'init':        return <Hint>Runs once at the start for each VU, for example a login that does not need to be repeated.</Hint>;
     default:            return <Hint>Repeated by each VU for as long as the test runs.</Hint>;

@@ -22,18 +22,23 @@ const fromTiming = ({ rampType, downType, ...f }) => ({
   rampDownStep: downType === 'simultaneous' ? 0 : Math.max(1, num(f.rampDownStep)),
 });
 
-// own: every BP has its own schedule (bp.schedule) · sla: limits as typed, per transaction
-export const emptyForm = () => ({ mode: 'users', own: false, bps: [], loadConfig: { ...timingForm({}), totalVus: '' }, sla: {} });
+/* '300/m' ↔ { rate: 300, rateUnit: 'm' } */
+export const RATE_UNITS = [['s', 'per second'], ['m', 'per minute'], ['h', 'per hour']];
+const rateForm = (text) => { const [rate, rateUnit] = text ? text.split('/') : ['', 'm']; return { rate, rateUnit }; };
+const fromRate = ({ rate, rateUnit }) => (num(rate) > 0 ? `${num(rate)}/${rateUnit}` : '');
+
+// own: every BP has its own schedule (bp.schedule) · byRate: a target rate instead of pacing · sla: limits as typed, per transaction
+export const emptyForm = () => ({ mode: 'users', own: false, byRate: false, bps: [], loadConfig: { ...timingForm({}), totalVus: '' }, sla: {} });
 
 /* Result of parseScenarioSource (server) → form content. */
 export function formFromDetail({ bps = [], loadConfig, sla = {} }) {
-  const mode = bps.some((b) => b.percent != null) ? 'percent' : 'users', own = bps.some((b) => b.schedule);
+  const mode = bps.some((b) => b.percent != null) ? 'percent' : 'users', own = bps.some((b) => b.schedule), byRate = bps.some((b) => b.rate);
   const lc = loadConfig || {};
   return {
-    mode, own, sla,
+    mode, own, byRate, sla,
     bps: bps.map((b) => ({
       key: uid(), name: b.name, fn: b.fn, importPath: b.importPath,
-      value: (mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0, pacing: b.pacing || '',
+      value: (mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0, pacing: b.pacing || '', ...rateForm(b.rate),
       schedule: own ? timingForm({ ...lc, ...b.schedule }) : null,
     })),
     loadConfig: { ...timingForm(lc), totalVus: lc.totalVus ?? '' },
@@ -47,6 +52,17 @@ export function setOwn(form, own) {
   const values = form.bps.map((b) => num(b.value)), total = values.reduce((a, b) => a + b, 0) || 1, lc = form.loadConfig;
   const share = (step, v) => Math.max(1, Math.ceil((num(step) * v) / total - 1e-9));
   return { ...form, own, bps: form.bps.map((b, i) => ({ ...b, schedule: { ...timingForm({}), ...lc, totalVus: undefined, startAfter: 0, rampStep: share(lc.rampStep, values[i]), rampDownStep: share(lc.rampDownStep, values[i]) } })) };
+}
+
+/* Pacing <-> target rate, converted where it is filled in. vus = VUs per BP. */
+export function setByRate(form, byRate, vus) {
+  const round = (v) => Math.round(v * 100) / 100, perMinute = { s: 60, m: 1, h: 1 / 60 };
+  return {
+    ...form, byRate,
+    bps: form.bps.map((b, i) => (byRate
+      ? { ...b, pacing: '', rateUnit: 'm', rate: num(b.pacing) > 0 && vus[i] ? round((vus[i] * 60) / num(b.pacing)) : '' }
+      : { ...b, rate: '', pacing: num(b.rate) > 0 && vus[i] ? round((vus[i] * 60) / (num(b.rate) * perMinute[b.rateUnit])) : '' })),
+  };
 }
 
 /* Switch the allocation method without changing how the load is divided. */
@@ -67,13 +83,13 @@ export function addBp(form, c) {
   let name = c.bp;
   for (let i = 2; names.includes(name); i++) name = `${c.bp}_${i}`;
   const value = form.mode !== 'percent' ? 1 : form.bps.length ? 0 : 100;
-  return { ...form, bps: [...form.bps, { key: uid(), name, fn: c.fn, importPath: c.importPath, value, thinkTime: 1, pacing: '', schedule: form.own ? timingForm({}) : null }] };
+  return { ...form, bps: [...form.bps, { key: uid(), name, fn: c.fn, importPath: c.importPath, value, thinkTime: 1, pacing: '', rate: '', rateUnit: 'm', schedule: form.own ? timingForm({}) : null }] };
 }
 
 /* Form content → the clean structure sent to the server / used by the preview. */
 export const toScenario = (form) => normalizeScenario({
   ...form,
-  bps: form.bps.map((b) => ({ ...b, schedule: form.own ? fromTiming(b.schedule) : null })),
+  bps: form.bps.map((b) => ({ ...b, rate: fromRate(b), schedule: form.own ? fromTiming(b.schedule) : null })),
   loadConfig: fromTiming(form.loadConfig),
 });
 

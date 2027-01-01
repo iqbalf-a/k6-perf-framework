@@ -108,6 +108,30 @@ export function vuGroups(points) {
     });
 }
 
+// Target rate of a BP, in iterations of all its VUs together: '5/s', '300/m', '18000/h', or a
+// number per second. -> iterations per second, 0 = no target.
+const RATE = /^(\d+(?:\.\d+)?)\s*\/\s*([smh])$/, SECONDS = { s: 1, m: 60, h: 3600 };
+export function toRate(rate) {
+    if (rate == null || rate === '') return 0;
+    const m = RATE.exec(rate), perSecond = m ? m[1] / SECONDS[m[2]] : Number(rate);
+    if (!(perSecond >= 0) || perSecond === Infinity) throw new Error(`Invalid rate "${rate}". Use a number per second, or '5/s', '300/m', '18000/h'.`);
+    return perSecond;
+}
+// Seconds from the start of one iteration to the next for each of the `vus` VUs of a BP, 0 = no pacing.
+// A target rate is a pacing that follows from the number of VUs.
+export function pacingOf({ rate, pacing }, vus) {
+    const perSecond = toRate(rate);
+    return perSecond > 0 ? vus / perSecond : Math.max(0, Number(pacing) || 0);
+}
+// Time (ms) at which a VU starts its first iteration at a target rate. The VUs of a BP take turns:
+// steps of the golden ratio spread any number of seats evenly over `every` ms, so the rate is
+// smooth at each step of the ramp-up as well, without the VUs knowing about each other.
+const GOLDEN = 0.6180339887498949;
+export function firstTurn(every, seat, now) {
+    const phase = (seat * GOLDEN) % 1;
+    return Math.ceil(now / every - phase) * every + phase * every;
+}
+
 // k6 only computes figures per tag when a threshold exists for that tag. These
 // always-passing thresholds let the dashboard show each transaction while the test
 // runs. names = JSON array of transaction names (env K6PERF_TRX, set by the dashboard).

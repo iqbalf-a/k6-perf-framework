@@ -6,7 +6,8 @@ import { isBusy } from '../lib/k6Stream.js';
 import { inspect, inspectLog, run, tests, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import {
-  addExtract, appendScript, checkEdit, CONTAINERS, ensureImport, findNode, headerFlow, insertNode, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, setCsv, turnOff, turnOn, usesBaseUrl, walk,
+  addExtract, appendScript, checkEdit, CONTAINERS, copyChoice, ensureImport, findNode, headerFlow, insertNode, inTransaction, logicText, loopsAround, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeStep, renameBp, setCsv, turnOff, turnOn,
+  usesBaseUrl, walk, wrapNode,
 } from '../lib/scriptTree.js';
 import { importUsed } from '../lib/functions.js';
 import { addParams, csvUses, paramRows, removeParam, renameParam, sampleOf } from '../lib/params.js';
@@ -19,6 +20,7 @@ import { INVALID_TEXT, InvalidContext, useInvalid } from '../components/Field.js
 import { FunctionList } from '../components/FunctionList.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ImportDialog } from '../components/ImportDialog.jsx';
+import { LogicMenu } from '../components/LogicFields.jsx';
 import { NodePanel } from '../components/NodePanel.jsx';
 import { AddParam } from '../components/ParamFields.jsx';
 import { ParamPanel, ParamTable } from '../components/ParamView.jsx';
@@ -33,7 +35,8 @@ import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/c
 const API = "api({\n    url: '/api/example',\n    method: 'GET',\n});";
 export const newScript = (channel, bp) => buildScript({ channel, bpName: bp, steps: [{ transaction: `${bp}_01`, think: '1', autoHeaders: '', apis: [{ name: '', method: 'GET', path: '/api/example', headers: '', body: '', expectedStatus: '', extract: '' }] }] });
 const ADD = [['transaction', 'plus', 'Transaction'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Think time'], ['header', 'headerAll', 'Header'], ['batch', 'swap', 'Parallel'], ['code', 'code', 'Code']];
-const TITLE = { bp: 'BP settings', init: 'Once per VU', fn: 'Every iteration', transaction: 'Transaction', batch: 'Parallel requests', block: 'Block', api: 'Request', delay: 'Think time', header: 'Header', code: 'Code', off: 'Disabled step' };
+const TITLE = { bp: 'BP settings', init: 'Once per VU', fn: 'Every iteration', transaction: 'Transaction', batch: 'Parallel requests', random: 'Random choice', choice: 'Random option', api: 'Request', delay: 'Think time', header: 'Header', code: 'Code', off: 'Disabled step' };
+const titleOf = (node) => TITLE[node.kind] || { if: 'If', for: 'Loop', while: 'Loop' }[node.keyword];
 const NO_FILES = [];
 const NO_TEST = { calls: [], iters: [], trx: [], error: '' };
 
@@ -105,7 +108,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
     const outside = kind === 'transaction' || kind === 'delay';
     let at = node.kind === 'bp' ? findNode(tree, `${node.path}.fn`) : node;
     let index = at.children?.length;
-    while (!CONTAINERS.has(at.kind) || (outside && ['transaction', 'batch'].includes(at.kind))) {
+    while (!CONTAINERS.has(at.kind) || (outside && inTransaction(tree, at.path))) {
       index = Number(at.path.split('.').at(-1)) + 1;
       at = findNode(tree, parentPath(at.path));
     }
@@ -113,7 +116,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
     let count = 0;
     walk(tree.roots, (n) => { if (n.kind === 'transaction') count++; });
     const transaction = (inner) => `transaction(${quote(`${bp}_${String(count + 1).padStart(2, '0')}`)}, () => {\n${inner.replace(/^(?=.)/gm, '    ')}${inner && '\n'}});`;
-    const wrap = kind === 'api' && ['fn', 'init'].includes(at.kind);
+    const wrap = kind === 'api' && !inTransaction(tree, at.path);
     const [text, names] = {
       transaction: () => [transaction(''), ['transaction']],
       api:    () => (wrap ? [transaction(API), ['transaction', 'api']] : [API, ['api']]),
@@ -121,22 +124,30 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
       header: () => ["addAutoHeader('Authorization', `Bearer ${session.token}`);", ['addAutoHeader']],
       batch:  () => [`batch(() => {\n${API.replace(/^/gm, '    ')}\n});`, ['batch', 'api']],
       code:   () => ["console.log('note');", []],
+      if:     () => [logicText('if', '', 0, extractedBefore(node.kind === 'bp' ? Infinity : node.end)), []],
+      loop:   () => [logicText('loop', '', loopsAround(tree, at.path)), []],
+      random: () => [logicText('random'), ['oneOf']],
     }[kind]();
     return { code: ensureImport(insertNode(code, at, index, text), names), path: `${at.path}.${index}${wrap ? '.0' : ''}` };
   });
+  const extractedBefore = (pos) => { let last = null; walk(tree.roots, (n) => { if (n.kind === 'api' && n.end <= pos) last = extractNames([n], readExtract).at(-1) ?? last; }); return last; };
+  // The selected step goes inside a new if, loop, or random step.
+  const wrapIn = (kind) => act(() => { const out = wrapNode(code, tree, node.path, kind, extractedBefore(node.start)); return { ...out, code: ensureImport(out.code, kind === 'random' ? ['oneOf'] : []) }; });
   const fixed = !node || ['bp', 'fn'].includes(node.kind);
   const remove = () => !fixed && act(() => {
     const parent = parentPath(node.path), i = Number(node.path.split('.').at(-1));
+    if (node.kind === 'choice' && findNode(tree, parent).children.length === 1) return { code: removeStep(code, tree, parent), path: parentPath(parent) };
     if (node.kind === 'init') return { code: code.slice(0, node.start) + code.slice(node.end).replace(/^\s*,\s*/, ''), path: parent };
     const left = findNode(tree, parent).children.length - 1;
-    return { code: removeNode(code, node), path: left ? `${parent}.${Math.min(i, left - 1)}` : parent };
+    return { code: removeStep(code, tree, node.path), path: left ? `${parent}.${Math.min(i, left - 1)}` : parent };
   });
   const duplicate = () => act(() => {
     const parent = findNode(tree, parentPath(node.path)), i = Number(node.path.split('.').at(-1)) + 1;
+    if (node.kind === 'choice') return { code: copyChoice(code, parent, i - 1), path: `${parent.path}.${parent.children.length}` };
     return { code: insertNode(code, parent, i, nodeText(code, node)), path: `${parent.path}.${i}` };
   });
   const move = (dir) => !fixed && node.kind !== 'init' && act(() => moveNode(code, tree, node.path, dir));
-  const toggle = () => !fixed && node.kind !== 'init' && act(() => ({ code: node.kind === 'off' ? turnOn(code, node) : turnOff(code, node), path: node.path }));
+  const toggle = () => !fixed && !['init', 'choice'].includes(node.kind) && act(() => ({ code: node.kind === 'off' ? turnOn(code, node) : turnOff(code, node), path: node.path }));
   const rename = (name) => {
     const to = toIdent(name, '');
     if (to !== name.trim()) throw new Error('Only letters, digits, and _, and cannot start with a digit.');
@@ -317,6 +328,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
                 {ADD.map(([kind, icon, text]) => <button key={kind} type="button" aria-label={`Add ${text}`} title={`Add ${text}`} className={BTN_GHOST} onClick={() => add(kind)}><Icon name={icon} size={14} />{icon === 'plus' ? text : <span className="tool-text">{text}</span>}</button>)}
               </div>
             )}
+            {view === 'tree' && node && !template && <LogicMenu around={!fixed && !['init', 'choice'].includes(node.kind)} onAdd={(kind, around) => (around ? wrapIn(kind) : add(kind))} />}
             {view === 'code' && <button type="button" className={cx(BTN_GHOST, functions && '!text-accent')} aria-pressed={functions} onClick={() => setFunctions(!functions)}><Icon name="book" size={14} />Functions</button>}
             {view === 'code' && !template && <button type="button" className={BTN_GHOST} title="Format indentation (Shift+Alt+F)" onClick={() => setInsert({ format: true })}><Icon name="list" size={14} />Format</button>}
             {view === 'params' && node && !template && <button type="button" className={BTN_GHOST} onClick={() => { if (ready()) setAdding(true); }}><Icon name="plus" size={14} />Add parameter</button>}
@@ -344,14 +356,14 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
           </Panel></Resizable>
         )}
         {view === 'tree' && node && (
-          <Resizable id="step" label="Resize the fields panel" min={320} room={540}><Panel title={TITLE[node.kind]} actions={!fixed && !template && (
+          <Resizable id="step" label="Resize the fields panel" min={320} room={540}><Panel title={titleOf(node)} actions={!fixed && !template && (
             <span className="flex">
               {node.kind !== 'init' && (
                 <>
                   <button type="button" className={BTN_ICON} aria-label="Move up" title="Move up (Alt+↑)" onClick={() => move(-1)}><Icon name="up" /></button>
                   <button type="button" className={BTN_ICON} aria-label="Move down" title="Move down (Alt+↓)" onClick={() => move(1)}><Icon name="downArrow" /></button>
                   <button type="button" className={BTN_ICON} aria-label="Duplicate" title="Duplicate" onClick={duplicate}><Icon name="copy" /></button>
-                  <button type="button" className={cx(BTN_ICON, node.kind === 'off' && '!text-accent')} aria-pressed={node.kind === 'off'} aria-label="Disable step" title={node.kind === 'off' ? 'Enable again (Ctrl+/)' : 'Disable (Ctrl+/)'} onClick={toggle}><Icon name="power" /></button>
+                  {node.kind !== 'choice' && <button type="button" className={cx(BTN_ICON, node.kind === 'off' && '!text-accent')} aria-pressed={node.kind === 'off'} aria-label="Disable step" title={node.kind === 'off' ? 'Enable again (Ctrl+/)' : 'Disable (Ctrl+/)'} onClick={toggle}><Icon name="power" /></button>}
                 </>
               )}
               <button type="button" className={BTN_ICON} aria-label="Delete step" title="Delete (Delete)" onClick={remove}><Icon name="trash" /></button>

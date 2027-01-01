@@ -16,6 +16,7 @@ export function toPoint(data, t, prev) {
     t,
     vus: sample.vus?.value ?? null,
     iterations: count('iterations'),
+    started: count('rate_started'),   // iterations of BPs with a target rate
     reqs,
     errors: Math.round((sample.http_req_failed?.rate ?? 0) * reqs),
     trx: count('trx_count'),

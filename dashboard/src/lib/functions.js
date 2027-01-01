@@ -11,6 +11,7 @@ export const GROUPS = [
     api:           ["api({\n    url: '$0',\n    method: 'GET',\n});", 'Send one request', "api({\n    url: `/api/orders/${session.orderId}`,\n    method: 'PUT',\n    body: { qty: 2 },\n    expectedStatus: [200, 204],\n});"],
     batch:         ['batch(() => {\n    $0\n});', 'Send several requests at the same time', "batch(() => {\n    api({ url: '/api/menu' });\n    api({ url: '/api/promo' });\n});"],
     think:         ['think($0);', 'Think time, in seconds', 'think(2);      // always 2 seconds\nthink(1, 3);   // random, 1 to 3 seconds'],
+    oneOf:         ["oneOf([\n    { percent: 50, run: () => {\n        $0\n    } },\n    { percent: 50, run: () => {\n    } },\n]);", 'Run one of several options at random', "oneOf([\n    { percent: 70, run: () => { api({ url: '/api/pay/card' }); } },\n    { percent: 20, run: () => { api({ url: '/api/pay/transfer' }); } },\n]);   // the remaining 10% runs nothing"],
     addAutoHeader: ["addAutoHeader('$0', );", 'Header for all following requests', "addAutoHeader('Authorization', `Bearer ${session.token}`);"],
     addHeader:     ["addHeader('$0', );", 'Header for the next request only', "addHeader('X-Idempotency-Key', uuid());\napi({ url: '/api/transfer', method: 'POST' });   // this request only"],
     deleteAutoHeader: ["deleteAutoHeader('$0');", 'Stop one auto header', "deleteAutoHeader('Authorization');"],

@@ -7,6 +7,7 @@ import { BTN } from '../lib/ui.js';
 import { useResults, useScenarios, useTabs } from '../lib/useTabs.js';
 import { ResultItems, ScenarioItems, useRunning } from '../components/Lists.jsx';
 import { Queue } from '../components/Queue.jsx';
+import { ScheduledRuns } from '../components/ScheduledRuns.jsx';
 import { Empty, Link, Main, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { newScenario } from './ScenarioModule.jsx';
@@ -47,6 +48,7 @@ export function RunModule({ active, path, go }) {
           <ScenarioItems list={shown} module="run" current={current?.path} go={go} />
         </div>
         <Queue go={go} />
+        <ScheduledRuns go={go} />
         <div className="mt-2.5"><SideGroup title="Recent runs" /></div>
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {results.list?.length === 0 && <p className="m-0 px-3 text-muted">No results yet. Save results to CSV when running a test.</p>}
@@ -63,7 +65,7 @@ export function RunModule({ active, path, go }) {
             </Empty>
           </Main>
         ) : <RunReady tabs={items} active={active} go={go} name={current.path} detail={list?.find((s) => s.name === current.path)} loaded={Boolean(list)} busy={busy}
-          results={results.list || []} options={options} setOptions={setOptions} onStart={start} onQueue={() => enqueue(request())} onReload={reload} />)}
+          results={results.list || []} options={options} setOptions={setOptions} onStart={start} request={request} onQueue={() => enqueue(request())} onReload={reload} />)}
       {!current && list?.length === 0 && (
         <Empty title="No scenarios yet" actions={!viewer && <button type="button" className={BTN} onClick={newOne}><Icon name="plus" />New scenario</button>}>
           A test runs from a scenario: the list of scripts, the number of VUs, and the duration.

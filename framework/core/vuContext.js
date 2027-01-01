@@ -62,6 +62,9 @@ export function settle() {
 // Iteration number of this VU, starting at 0. Starts over when k6 reuses the VU.
 export const iterationOfVu = () => exec.vu.iterationInScenario;
 
+// Order of this VU within its BP, starting at 0. Only after takeSeat().
+export const seatNumber = () => seat.seat;
+
 // Position of this VU within the BP it runs: { vu: order starting at 0, vus: VUs of that BP }.
 export function getSeat() {
     if (_bpList !== null && !SEQUENTIAL) {

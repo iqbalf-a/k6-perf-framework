@@ -14,6 +14,7 @@ export { MODE, createOptions, dispatchVu, distributeVus } from './core/config.js
 export { setBpList, getVuUserIndex }       from './core/vuContext.js';
 export { runScript }                       from './core/runScript.js';
 export { think }                           from './core/think.js';
+export { oneOf }                           from './core/oneOf.js';
 export { getSession, clearSession }        from './core/session.js';
 export { api_duration, trx_duration }      from './core/metrics.js';
 

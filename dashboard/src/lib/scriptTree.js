@@ -9,6 +9,8 @@
      transaction  transaction(name, () => { … })
      batch        batch(() => { … })
      block        if / for / while (…) { … }
+     random       oneOf([{ percent, name, run: () => { … } }, …])   children: choice
+     choice       one option of a random step
      api          api({ … })          delay  sleep(…) / think(…)
      header       addAutoHeader, addHeader, … (HEADER_FNS)   code   anything else
      off          disabled step: written as a marked comment, so it does not run.
@@ -20,7 +22,7 @@
    Lines with less indentation (template literal content) are written as //|| in column 0. */
 import { moduleError, parses, quote } from './scriptTemplate.js';
 
-export const CONTAINERS = new Set(['init', 'fn', 'transaction', 'batch', 'block']);
+export const CONTAINERS = new Set(['init', 'fn', 'transaction', 'batch', 'block', 'choice']);   // may hold steps
 
 // ── Lexer ────────────────────────────────────────────────────────────────────
 const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do']);
@@ -188,6 +190,14 @@ function parser(src, T) {
     if (name === 'api' && args.length === 1 && isObject(args[0])) return { kind: 'api', object: apiObject(args[0].a) };
     if (f !== a) return { kind: 'code' };
     if (name === 'transaction' && args.length === 2) { const brace = functionBody(args[1]); if (brace !== null) return { kind: 'transaction', name: args[0], brace }; }
+    if (name === 'oneOf' && args.length === 1 && isArray(args[0])) {
+      const options = list(args[0].a);
+      const choices = options.items.map((it) => {
+        const obj = isObject(it) ? object(it.a) : null, run = obj?.items.find((x) => x.key === 'run')?.value;
+        return { item: it, object: obj, brace: run ? functionBody(run) : null };
+      });
+      if (choices.length && choices.every((c) => c.brace !== null)) return { kind: 'random', options, choices };
+    }
     if (name === 'batch' && (args.length === 1 || args.length === 2)) { const brace = functionBody(args.at(-1)); if (brace !== null) return { kind: 'batch', brace }; }
     if ((name === 'sleep' && args.length === 1) || (name === 'think' && (args.length === 1 || args.length === 2))) return { kind: 'delay', fn: name, args, call: range(f, b) };
     if (HEADER_FNS[name] === args.length) return { kind: 'header', fn: name, args, call: range(f, b) };
@@ -240,6 +250,7 @@ function parser(src, T) {
         }
         node.path = `${path}.${children.length}`;
         if (node.brace !== undefined) Object.assign(node, body(node.brace, node.path));
+        if (node.choices) node.children = node.choices.map(({ item, object: obj, brace }, i) => ({ kind: 'choice', object: obj, prevEnd: item.start, from: item.start, start: item.start, end: item.end, path: `${node.path}.${i}`, ...body(brace, `${node.path}.${i}`) }));
         children.push(node);
         lastComment = prevEnd = node.end;
       }
@@ -414,12 +425,13 @@ export function usesBaseUrl(src) {
 
 /* Transaction names written literally in the script, including those passed to
    TransactionGeneral helpers: Login('BP_01_Login', data). Names built at run time are skipped. */
+const helperNames = (src) => [...src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"][^'"]*TransactionGeneral[^'"]*['"]/gm)]
+  .flatMap((m) => m[1].split(',').map((s) => s.trim().split(/\s+as\s+/).at(-1))).filter(Boolean);
 export function transactionNames(src) {
   const names = [];
   walk(parseScript(src).roots, (n) => { if (n.kind === 'transaction') names.push(n.name.source); });
   try {
-    const helpers = [...src.matchAll(/^import\s*\{([^}]*)\}\s*from\s*['"][^'"]*TransactionGeneral[^'"]*['"]/gm)]
-      .flatMap((m) => m[1].split(',').map((s) => s.trim().split(/\s+as\s+/).at(-1)));
+    const helpers = helperNames(src);
     const T = codeTokens(src);
     T.forEach((tok, i) => { if (tok.t === 'id' && helpers.includes(tok.v) && T[i + 1]?.v === '(' && T[i + 2]?.t === 'str') names.push(T[i + 2].v); });
   } catch { /* the code is incomplete */ }
@@ -569,6 +581,17 @@ const turnedOn = (src, node) => src.slice(node.start, node.end).split('\n')
 export const turnOn = (src, node) => replace(src, node, turnedOn(src, node));
 
 export const removeNode = (src, node) => src.slice(0, node.prevEnd) + src.slice(node.end);
+/* Delete the step at that path, including an option of a random step. */
+export function removeStep(src, doc, path) {
+  const node = findNode(doc, path);
+  return node.kind === 'choice' ? removeItem(src, findNode(doc, parentPath(path)).options, Number(path.split('.').at(-1))) : removeNode(src, node);
+}
+/* Is this step, or the place inside it, part of a transaction or parallel group? */
+export function inTransaction(doc, path) {
+  for (let p = path; p.includes('.'); p = parentPath(p)) if (['transaction', 'batch'].includes(findNode(doc, p)?.kind)) return true;
+  return false;
+}
+const holdsTransaction = (node) => { let found = false; walk([node], (n) => { if (n.kind === 'transaction') found = true; }); return found; };
 export const nodeText = (src, node) => reindent(src.slice(node.from, node.end), -indentAt(src, node.start).length);
 
 /* Move a node one step (dir -1 / +1), including into & out of transactions.
@@ -577,22 +600,172 @@ export function moveNode(src, doc, path, dir) {
   const node = findNode(doc, path), parent = findNode(doc, parentPath(path));
   const i = Number(path.split('.').at(-1));
   const other = parent.children[i + dir];
-  const canEnter = (n) => n && CONTAINERS.has(n.kind) && node.kind !== 'transaction';
+  // A transaction never goes inside another one.
+  const canEnter = (n) => n && node.kind !== 'choice' && (CONTAINERS.has(n.kind) || n.kind === 'random') && !(['transaction', 'batch'].includes(n.kind) && holdsTransaction(node));
   const relocate = (boxPath, index) => {
     const text = nodeText(src, node);
     const code = removeNode(src, node);
     const box = findNode(parseScript(code), boxPath);
     return { code: insertNode(code, box, index, text), path: `${boxPath}.${index}` };
   };
+  if (canEnter(other) && other.kind === 'random') {
+    const to = other.children.at(dir < 0 ? -1 : 0), at = dir < 0 ? other.path : `${parent.path}.${i}`;
+    return relocate(`${at}.${dir < 0 ? other.children.length - 1 : 0}`, dir < 0 ? to.children.length : 0);
+  }
   if (canEnter(other)) return relocate(dir < 0 ? other.path : `${parent.path}.${i}`, dir < 0 ? other.children.length : 0);
   if (other) {
     const [a, b] = dir < 0 ? [other, node] : [node, other];
     const cut = (n) => src.slice(n.from, n.end);
     return { code: src.slice(0, a.from) + cut(b) + src.slice(a.end, b.from) + cut(a) + src.slice(b.end), path: `${parent.path}.${i + dir}` };
   }
-  if (parent.kind === 'fn' || parent.kind === 'init') return null;
+  if (['fn', 'init', 'random'].includes(parent.kind)) return null;
+  if (parent.kind === 'choice') {   // to the next option, or out of the random step
+    const random = findNode(doc, parentPath(parent.path)), turn = Number(parent.path.split('.').at(-1)), next = random.children[turn + dir];
+    if (next) return relocate(next.path, dir < 0 ? next.children.length : 0);
+    return relocate(parentPath(random.path), Number(random.path.split('.').at(-1)) + (dir < 0 ? 0 : 1));
+  }
   const outer = parentPath(parent.path), at = Number(parent.path.split('.').at(-1));
   return relocate(outer, dir < 0 ? at : at + 1);
+}
+
+// ── Logic: if, loop, random ──────────────────────────────────────────────────
+/* `session.status == 'PAID'` ↔ { left, op, right } with left & right as in a text field.
+   null = a condition that does not fit the fields (&&, ||, a function call with a comparison, …). */
+export const OPS = [['==', 'equals'], ['!=', 'does not equal'], ['has', 'contains'], ['>', 'is greater than'], ['>=', 'is at least'], ['<', 'is less than'], ['<=', 'is at most'], ['filled', 'has a value'], ['empty', 'is empty']];
+export function readCondition(source) {
+  let T;
+  try { T = lex(source).tokens; } catch { return null; }
+  if (!T.length || T.some((t) => t.t === 'comment')) return null;
+  const has = /^String\(([\s\S]+?)\)\.includes\(([\s\S]+)\)$/.exec(source);
+  if (has && T.filter((t) => t.v === '(').length === 2) return { left: readText(has[1]), op: 'has', right: readValue(has[2]) };
+  let depth = 0;
+  const signs = [];   // operators at the top level, e.g. '=='
+  T.forEach((t, i) => {
+    if (t.t !== 'p') return;
+    if ('([{'.includes(t.v)) depth++; else if (t.v in PAIR) depth--;
+    else if (depth === 0 && '=!<>&|?:,'.includes(t.v)) {
+      const last = signs.at(-1);
+      if (last && last.to === i - 1 && T[i - 1].e === t.s) { last.v += t.v; last.to = i; } else signs.push({ v: t.v, from: i, to: i });
+    }
+  });
+  if (signs.length === 0) return { left: readText(source), op: 'filled', right: '' };
+  const [{ v, from, to }] = signs;
+  if (signs.length > 1) return null;
+  if (v === '!' && from === 0) { const rest = source.slice(T[0].e).trim(); return /^[\w$.]+$/.test(rest) ? { left: readText(rest), op: 'empty', right: '' } : null; }
+  const op = { '===': '==', '!==': '!=' }[v] || v;
+  if (!OPS.some(([o]) => o === op) || from === 0 || to === T.length - 1) return null;
+  return { left: readText(source.slice(0, T[from].s).trim()), op, right: readValue(source.slice(T[to].e).trim()) };
+}
+// In a comparison, numbers and true / false are written without quotes.
+const isPlainValue = (s) => /^(?:-?(?:0|[1-9]\d{0,14})(?:\.\d+)?|true|false|null)$/.test(s);
+const readValue = (source) => (isPlainValue(source) ? source : readText(source));
+const toOperand = (text) => { const t = text.trim(); return /^(?:session|data|parameter)(?:\.[\w$]+)+$/.test(t) ? t : t.includes('${') || !isPlainValue(t) ? writeText(t) : t; };
+/* == instead of ===: an extracted value can be the text "5" or the number 5, and both should match. */
+export function writeCondition({ left, op, right }) {
+  if (!left.trim()) throw new Error('Cannot be empty.');
+  const a = toOperand(left), b = toOperand(right || '');
+  if (op === 'filled') return a;
+  if (op === 'empty') return /^[\w$.]+$/.test(a) ? `!${a}` : `!(${a})`;
+  return op === 'has' ? `String(${a}).includes(${b})` : `${a} ${op} ${b}`;
+}
+/* Any condition written as code. */
+export function writeTest(text) {
+  const t = text.trim();
+  checkExpression(t);
+  return t;
+}
+
+/* `let i = 1; i <= 3; i++` ↔ { name, times, to, until }; to = random up to, until = condition to go on.
+   null = a loop of another shape. */
+export function readLoop(source) {
+  const m = /^let (\w+) = (1|0)(?:, (\w+) = ([^;]+))?; \1 (<=?) ([^;]+); (?:\1\+\+|\1 \+= 1|\+\+\1)$/.exec(source.replace(/\s+/g, ' ').trim());
+  if (!m || (m[2] === '1') !== (m[5] === '<=')) return null;
+  const [, name, , limit, given] = m;
+  let times = m[6], until = '';
+  const both = /^([\w$.]+) && \(([\s\S]+)\)$/.exec(times);
+  if (both) [, times, until] = both;
+  else if (/&&|\|\|/.test(times)) return null;
+  if (!limit) return { name, times, to: '', until };
+  const random = times === limit && /^randomInt\(([^,()]+), ([^,()]+)\)$/.exec(given);
+  return random ? { name, times: random[1], to: random[2], until } : null;
+}
+export function writeLoop({ name, times, to, until }) {
+  const count = (text) => { const t = text.trim(); if (!/^[1-9]\d*$/.test(t)) checkExpression(t); if (/^(?:0|-)/.test(t) || (/^\d/.test(t) && !/^\d+$/.test(t))) throw new Error('Enter a whole number, at least 1.'); return /^[\w$.]+$/.test(t) ? t : `(${t})`; };
+  const more = until ? ` && (${until})` : '';
+  if (!to.trim()) return `let ${name} = 1; ${name} <= ${count(times)}${more}; ${name}++`;
+  const limit = `${name}Max`, a = count(times), b = count(to);
+  if (Number(b) < Number(a)) throw new Error(`Enter a whole number, at least ${a}.`);
+  return `let ${name} = 1, ${limit} = randomInt(${a}, ${b}); ${name} <= ${limit}${more}; ${name}++`;
+}
+
+/* The three logic steps as code around `inner` (indentation 0, may be empty). depth = loops around
+   it; variable = a session value to start an if with. */
+const LOOP_NAMES = ['i', 'j', 'k', 'm', 'n'];
+export function logicText(kind, inner = '', depth = 0, variable = null) {
+  const block = (head, tail = '}') => `${head} {\n${inner && `${indentAll(inner, 4)}\n`}${tail}`;
+  if (kind === 'if') return block(variable ? `if (session.${variable})` : "if (session.status == 'OK')");
+  if (kind === 'loop') return block(`for (${writeLoop({ name: LOOP_NAMES[depth] || `i${depth}`, times: '3', to: '', until: '' })})`);
+  return `oneOf([\n${choiceText(50, inner)},\n${choiceText(50)},\n]);`;
+}
+const indentAll = (text, by) => ' '.repeat(by) + reindent(text, by);
+const choiceText = (percent, inner = '') => `    { percent: ${percent}, run: () => {\n${inner && `${indentAll(inner, 8)}\n`}    } }`;
+/* Number of loops around a path. */
+export function loopsAround(doc, path) {
+  let n = 0;
+  for (let p = path; p.includes('.'); p = parentPath(p)) if (findNode(doc, p)?.keyword === 'for') n++;
+  return n;
+}
+
+/* Share of each option in percent, as oneOf() applies it: below 100 in total the rest runs nothing,
+   above 100 they are a ratio. null = not a plain number. */
+export function choiceShares(random) {
+  const given = random.children.map((c) => Number(c.object.items.find((it) => it.key === 'percent')?.value?.source));
+  if (given.some((v) => !(v >= 0))) return null;
+  const total = given.reduce((a, b) => a + b, 0);
+  return given.map((v) => (total > 100 ? (v / total) * 100 : v));
+}
+/* A new option takes what is left of the 100%. */
+export function addChoice(src, random) {
+  const shares = choiceShares(random), left = shares ? Math.max(0, Math.round(100 - shares.reduce((a, b) => a + b, 0))) : 0;
+  return appendItem(src, random.options, reindent(choiceText(left).slice(4), -4));
+}
+/* Name of an option; '' removes it. It is written before the steps, where it is easy to find. */
+export function nameChoice(src, choice, name) {
+  const { object } = choice, it = object.items.find((x) => x.key === 'name'), percent = object.items.find((x) => x.key === 'percent');
+  if (it || !name || !percent) return setProp(src, object, 'name', name ? writeText(name) : null);
+  return `${src.slice(0, percent.end)}, name: ${writeText(name)}${src.slice(percent.end)}`;
+}
+export const copyChoice = (src, random, index) => appendItem(src, random.options, nodeText(src, random.children[index]));
+
+/* Put a step inside a new if, loop, or random step at the same place. */
+export function wrapNode(src, doc, path, kind, variable) {
+  const node = findNode(doc, path), box = findNode(doc, parentPath(path)), i = Number(path.split('.').at(-1));
+  const text = logicText(kind, nodeText(src, node), loopsAround(doc, path), variable), code = removeNode(src, node);
+  return { code: insertNode(code, findNode(parseScript(code), box.path), i, text), path };
+}
+
+/* Transactions of one iteration → { count, exact }. exact = false when it depends on the data
+   (if, while, an unusual loop). Loops and random steps count with their average. */
+export function transactionsPerIteration(src) {
+  const helpers = helperNames(src);
+  let exact = true;
+  const count = (nodes) => nodes.reduce((n, node) => {
+    if (node.kind === 'transaction') return n + 1;
+    if (node.kind === 'code') return n + (helpers.length ? (src.slice(node.start, node.end).match(new RegExp(`(?<![\\w$.])(?:${helpers.join('|')})\\(`, 'g')) || []).length : 0);
+    if (node.kind === 'random') {
+      const shares = choiceShares(node), each = node.children.map((c) => count(c.children));
+      if (!shares && each.some(Boolean)) exact = false;
+      return n + each.reduce((sum, c, i) => sum + (shares ? (c * shares[i]) / 100 : 0), 0);
+    }
+    if (node.kind !== 'block') return n;
+    const inside = count(node.children), loop = node.keyword === 'for' ? readLoop(node.condition.source) : null;
+    if (!inside) return n;
+    const times = loop && !loop.until ? (Number(loop.times) + Number(loop.to || loop.times)) / 2 : NaN;
+    if (!(times > 0)) exact = false;
+    return n + inside * (times > 0 ? times : 1);
+  }, 0);
+  const root = parseScript(src).roots[0];
+  return { count: root ? count(root.children.find((c) => c.kind === 'fn').children) : 0, exact };
 }
 
 /* Make sure a name is imported from framework/index.js (sleep: from k6). */

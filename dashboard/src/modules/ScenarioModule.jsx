@@ -1,8 +1,8 @@
 import React from 'react';
 import { cleanScenarioName, generateScenarioSource, loadPlan, parseScenarioSource } from '../../shared/scenario.js';
 import { getJson, postJson } from '../lib/api.js';
-import { fmtClock, fmtMinutes, fmtN, plural } from '../lib/format.js';
-import { addBp, emptyForm, folderOf, formFromDetail, setOwn, sum, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
+import { fmt2, fmtClock, fmtMinutes, fmtN, fmtRate, plural } from '../lib/format.js';
+import { addBp, emptyForm, folderOf, formFromDetail, RATE_UNITS, setByRate, setOwn, sum, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
 import { moduleError } from '../lib/scriptTemplate.js';
 import { createStore, useStore } from '../lib/store.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx, INPUT, LABEL, SELECT } from '../lib/ui.js';
@@ -73,6 +73,13 @@ export function ScenarioModule({ active, path, go }) {
   );
 }
 
+const short = (v) => String(+v.toFixed(2)), fmtSeconds = (s) => `${short(s)} s`;
+/* The time an iteration may take: one figure, or the range over the BPs with a target rate. */
+function pacingText({ bps }) {
+  const all = bps.filter((b) => b.rate > 0).map((b) => b.pacing), low = Math.min(...all), high = Math.max(...all);
+  return short(low) === short(high) ? fmtSeconds(low) : `${short(low)} to ${fmtSeconds(high)}, depending on the BP`;
+}
+
 /* The scenario is written as code; the form is just another way to edit the same code. */
 function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDirty, onCopy }) {
   const [view, setView] = React.useState('form');
@@ -118,9 +125,12 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
   React.useEffect(() => { if (active) getJson('/api/bp-catalog').then((d) => setCatalog(d.catalog)).catch(() => {}); }, [active]);
   const toRun = async () => { if (!doc.dirty || await save()) go(`run/${name}`); };
 
-  const percent = form.mode === 'percent', { loadConfig: lc, own } = form, turn = Math.min(picked, form.bps.length - 1);
+  const percent = form.mode === 'percent', { loadConfig: lc, own, byRate } = form, turn = Math.min(picked, form.bps.length - 1);
   const limits = Object.keys(form.sla).length;
   const plan = loadPlan(detail, 'loadtest');
+  // Transactions per second at the target rate. about = depends on the data, or a script cannot be read.
+  const tpsOf = (b, i) => { const per = catalog.find((c) => c.fn === b.fn && c.importPath === b.importPath)?.perIteration, rate = plan.bps[i]?.rate; return rate && per ? { value: rate * per.count, about: !per.exact } : null; };
+  const tps = byRate ? form.bps.map(tpsOf) : [], known = tps.filter(Boolean);
   const total = percent ? sum(form.bps.map((b) => b.value)) : 0;
   const readable = detail.bps.length > 0 || detail.generated;
   const [head, tail] = code.split(/\n(?=const loadConfig = \{)/);
@@ -155,12 +165,16 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
           <Panel title="BPs to run" bodyClass="overflow-auto scroll-thin max-h-[34vh]" actions={(
             <>
               {percent && form.bps.length > 0 && <span className={cx('tabular-nums whitespace-nowrap', total === 100 ? 'text-good' : 'text-warn')}>Total {total}%{total !== 100 && ', split as a ratio'}</span>}
+              <span className="text-muted whitespace-nowrap">Pace</span>
+              <Segmented label="Pace" value={byRate} options={[[false, 'Pacing', 'Time between two iterations of one VU'], [true, 'Target rate', 'Iterations of all VUs of a BP together, for example 300 per minute']]} onChange={(v) => update('', setByRate(form, v, plan.bps.map((b) => b.vus)))} />
               <span className="text-muted whitespace-nowrap">VU allocation</span>
               <Segmented label="VU allocation" value={form.mode} options={[['percent', 'Percentage', 'Share of the total VUs'], ['users', 'Fixed number', 'Number of VUs per BP']]} onChange={(m) => update('', switchMode(form, m))} />
             </>
           )}>
             <table className="grid-table">
-              <thead><tr><th className="l">BP</th><th className="l">Channel</th><th className="l w-[150px]">{percent ? 'Share' : 'Count'}</th><th>VUs</th><th className="l w-[150px]" title="Pause after the BP finishes">Think time</th><th className="l w-[150px]" title="From the start of one iteration to the start of the next, in loadtest and stress modes. Empty = the next iteration starts right away.">Pacing</th>{own && <th className="l w-[140px]">Schedule</th>}<th className="w-12"><span className="sr-only">Delete</span></th></tr></thead>
+              <thead><tr><th className="l">BP</th><th className="l">Channel</th><th className="l w-[150px]">{percent ? 'Share' : 'Count'}</th><th>VUs</th><th className="l w-[150px]" title="Pause after the BP finishes">Think time</th>{byRate
+                ? <><th className="l w-[225px]" title="Iterations of all VUs of this BP together, in loadtest and stress modes. Empty = as fast as possible.">Target rate</th><th title="Transactions per second at the target rate">TPS</th></>
+                : <th className="l w-[150px]" title="From the start of one iteration to the start of the next, in loadtest and stress modes. Empty = the next iteration starts right away.">Pacing</th>}{own && <th className="l w-[140px]">Schedule</th>}<th className="w-12"><span className="sr-only">Delete</span></th></tr></thead>
               <tbody>
                 {form.bps.map((b, i) => {
                   const folder = folderOf(b.importPath), vus = plan.bps[i]?.vus ?? 0;
@@ -171,13 +185,22 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
                       <td className="l"><UnitInput className="bare" height={30} label={`${percent ? 'Share' : 'Number of VUs'} ${b.name}`} unit={percent ? '%' : 'VU'} step={percent ? 'any' : 1} value={b.value} onChange={(e) => setBp(i, 'value', e.target.value)} /></td>
                       <td className={cx('font-semibold', vus ? 'text-head' : 'text-warn')} title={vus ? undefined : 'This BP gets no VUs'}>{vus}</td>
                       <td className="l"><UnitInput className="bare" height={30} label={`Think time ${b.name}`} unit="seconds" value={b.thinkTime} onChange={(e) => setBp(i, 'thinkTime', e.target.value)} /></td>
-                      <td className="l" title={b.pacing > 0 ? `At most ${fmtN(Math.round((vus * 3600) / b.pacing))} iterations per hour with ${plural(vus, 'VU')}` : undefined}><UnitInput className="bare" height={30} label={`Pacing ${b.name}`} unit="seconds" placeholder="none" value={b.pacing} onChange={(e) => setBp(i, 'pacing', e.target.value)} /></td>
+                      {byRate ? (
+                        <>
+                          <td className="l" title={plan.bps[i]?.rate ? `Each of the ${vus} VUs starts an iteration every ${fmtSeconds(plan.bps[i].pacing)}. An iteration that takes longer needs more VUs.` : undefined}>
+                            <span className="flex gap-1.5"><input type="number" min="0" step="any" aria-label={`Target rate ${b.name}`} placeholder="none" className={cx(INPUT, '!h-[30px] !w-[84px] tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none')} value={b.rate} onChange={(e) => setBp(i, 'rate', e.target.value)} />
+                              <select aria-label={`Unit of the target rate ${b.name}`} className={cx(SELECT, '!h-[30px] !w-[112px] shrink-0 !px-1.5')} value={b.rateUnit} onChange={(e) => setBp(i, 'rateUnit', e.target.value)}>{RATE_UNITS.map(([v, text]) => <option key={v} value={v}>{text}</option>)}</select></span>
+                          </td>
+                          <td className="text-muted">{tps[i] ? `${tps[i].about ? '±' : ''}${fmt2(tps[i].value)}` : '-'}</td>
+                        </>
+                      ) : <td className="l" title={b.pacing > 0 ? `At most ${fmtN(Math.round((vus * 3600) / b.pacing))} iterations per hour with ${plural(vus, 'VU')}` : undefined}><UnitInput className="bare" height={30} label={`Pacing ${b.name}`} unit="seconds" placeholder="none" value={b.pacing} onChange={(e) => setBp(i, 'pacing', e.target.value)} /></td>}
                       {own && <td className="l"><button type="button" aria-pressed={i === turn} title={`Edit the schedule of ${b.name}`} className={cx('h-[30px] px-2.5 rounded border tabular-nums', i === turn && lower === 'load' ? 'border-accent bg-accent-soft text-head font-semibold' : 'border-border bg-transparent text-text hover:bg-surface-2')} onClick={() => { setPicked(i); setLower('load'); }}>{vus ? `${fmtClock(plan.bps[i].start * 60)} to ${fmtClock((plan.bps[i].start + plan.bps[i].minutes) * 60)}` : 'No VUs'}</button></td>}
                       <td><button type="button" className={cx(BTN_ICON, 'hover:!text-bad')} aria-label={`Delete ${b.name}`} title={`Delete ${b.name}`} onClick={() => update('', { ...form, bps: form.bps.filter((x) => x !== b) })}><Icon name="trash" /></button></td>
                     </tr>
                   );
                 })}
-                <tr><td colSpan="8" className="l !py-2.5"><button type="button" className={BTN_OUTLINE} onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add BP</button></td></tr>
+                <tr><td colSpan="9" className="l !py-2.5"><span className="flex items-center gap-4"><button type="button" className={BTN_OUTLINE} onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add BP</button>
+                  {plan.rate > 0 && <span className="text-muted">Target at the peak: {fmtRate(plan.rate)}{known.length > 0 && <>, {known.some((t) => t.about) && 'about '}<strong className="font-semibold text-head">{fmt2(known.reduce((n, t) => n + t.value, 0))} TPS</strong></>}. An iteration must finish within {pacingText(plan)}, otherwise add VUs.</span>}</span></td></tr>
               </tbody>
             </table>
           </Panel>

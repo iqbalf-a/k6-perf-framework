@@ -1,4 +1,5 @@
 import React from 'react';
+import { targetReached, targetTone } from '../../shared/scenario.js';
 import { judgeSla, SLA_LABEL, verdictOf } from '../../shared/sla.js';
 import { change, MIN_DIFF_MS, MIN_SAMPLE } from '../lib/compare.js';
 import { useElapsed } from '../lib/clock.js';
@@ -46,12 +47,13 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
   const chart = (title, series, props) => <ChartPanel title={title} times={lines.times} origin={info.startedAt} series={series} {...props} />;
   const peak = points.reduce((m, x) => (x.eps > m.eps ? x : m), { eps: 0 });
   const sla = React.useMemo(() => judgeSla(info.sla, tx), [info, tx]);
+  const target = targetReached(info.plan, p);
   const errorPct = p ? share(p.errors, p.reqs) : 0;
 
   return (
     <Main tabs={tabs} className="grid grid-rows-[auto_minmax(0,1fr)_auto] gap-px" actions={(
       <>
-        <span className={cx('whitespace-nowrap', busy ? 'text-muted' : RUN_STATUS[status].color)}>{info.mode}, {busy ? `started ${new Date(info.startedAt).toLocaleTimeString('en-GB')}` : RUN_STATUS[status].label.toLowerCase()}{owner}</span>
+        <span className={cx('whitespace-nowrap', busy ? 'text-muted' : RUN_STATUS[status].color)}>{info.mode}, {busy ? `started ${new Date(info.startedAt).toLocaleTimeString('en-GB')}` : RUN_STATUS[status].label.toLowerCase()}{owner}{info.bySchedule && ', scheduled'}</span>
         {busy && info.webdash && <a className={BTN_OUTLINE} href={`http://${window.location.hostname}:5665`} target="_blank" rel="noreferrer">k6 web dashboard</a>}
         {!busy && onAgain && <button type="button" className={BTN_OUTLINE} onClick={onAgain}><Icon name="undo" />Set up again</button>}
         {csv && p && <button type="button" className={busy ? BTN_OUTLINE : BTN} onClick={() => go(`analysis/${csv.replace(/\.csv$/i, '')}`)}><Icon name="chart" />{busy ? 'Analyze data so far' : 'Analyze results'}</button>}
@@ -63,6 +65,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
         <Kpis items={[
           { label: busy ? 'Active VUs' : 'Max VUs', value: fmtN(busy ? p?.vus : points.reduce((m, x) => Math.max(m, x.vus ?? 0), 0)), sub: plural(p?.iterations ?? 0, 'iteration') },
           { label: 'Transactions/s', value: n1(p && (busy ? p.tps : p.trx / Math.max(p.t, 1))), sub: `${plural(p?.trx ?? 0, 'transaction')}${p?.trxFail ? `, ${fmtN(p.trxFail)} failed` : ''}` },
+          ...(target ? [{ label: 'Target rate', value: target.enough ? fmtPct(target.percent) : '-', sub: `${fmtN(target.done)} of ${plural(target.planned, 'iteration')}`, tone: target.enough ? targetTone(target.percent) : null }] : []),
           { label: 'Requests/s', value: n1(p && (busy ? p.rps : p.reqs / Math.max(p.t, 1))), sub: plural(p?.reqs ?? 0, 'request') },
           { label: 'Response time p95', value: fmtMs(p?.p95), sub: `average ${fmtMs(p?.avg)}` },
           { label: 'Failed requests', value: p ? fmtPct(errorPct) : '-', sub: plural(p?.errors ?? 0, 'request'), tone: errorPct >= 1 ? 'bad' : errorPct > 0 ? 'warn' : null },

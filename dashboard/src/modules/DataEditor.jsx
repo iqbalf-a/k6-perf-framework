@@ -45,7 +45,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
       const i = s.bps.findIndex((b) => b.importPath?.includes(`/scripts/${folder}/`));
       if (i < 0) return [];
       const plan = loadPlan(s, 'loadtest');
-      return [{ name: s.name, vus: plan.bps[i].vus, minutes: plan.bps[i].minutes, pacing: s.bps[i].pacing }];
+      return [{ name: s.name, vus: plan.bps[i].vus, minutes: plan.bps[i].minutes, pacing: plan.bps[i].pacing }];
     }).sort((a, b) => b.vus - a.vus))).catch(() => {});
   }, [active, folder]);
 
