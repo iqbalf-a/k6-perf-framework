@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-    addExtract, addHeaderRow, appendScript, checkEdit, dataColumns, readExpect, writeExpect, addInit, ensureImport, findNode, insertNode, moveNode, nodeText, parseScript, readExpression, readExtract, readText,
+    addExtract, addHeaderRow, appendScript, checkEdit, dataNames, readExpect, writeExpect, addInit, ensureImport, findNode, insertNode, moveNode, nodeText, parseScript, readExpression, readExtract, readText,
     removeItem, removeNode, renameBp, replace, setCsv, setProp, statusText, turnOff, turnOn, walk, writeExpression, writeExtract, writeStatus, writeText,
 } from '../dashboard/src/lib/scriptTree.js';
 import { buildScript, moduleError } from '../dashboard/src/lib/scriptTemplate.js';
@@ -159,7 +159,7 @@ test('tree: hasil import ditambahkan, kolom data, cek validitas', () => {
     valid(out);
     assert.deepEqual(shape(out).slice(2, 8), ['0.fn.0:header', '0.fn.1:transaction', '0.fn.1.0:api', '0.fn.1.1:api', '0.fn.2:delay', '0.fn.3:header']);
     assert.match(out, /^import \{ sleep \} from 'k6';\nimport \{ runScript, addAutoHeader, transaction, api \}/);
-    assert.deepEqual(dataColumns(`${out}\n// data.komentar\nconst u = '/files/data.json';`), ['id', 'no hp']);
+    assert.deepEqual(dataNames(`${out}\n// data.komentar\nconst u = '/files/data.json';`), ['id', 'no hp']);
     assert.throws(() => checkEdit(src, `${src}\nconst a = ;`), /tidak valid/);
     for (const [text, source] of [['"status":"00"', '\'"status":"00"\''], ['/a/i', '/a/i'], ['(j) => j.ok', '(j) => j.ok']]) assert.deepEqual([writeExpect(text), readExpect(source)], [source, text]);
 });

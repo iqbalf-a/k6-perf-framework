@@ -48,22 +48,23 @@ export const DATE_FORMATS = ['YYYY-MM-DD', 'YYYY/MM/DD', 'DD/MM/YYYY', 'DD-MM-YY
 const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const int = (v, min) => { const n = Math.floor(Number(v)); if (!String(v).trim() || !Number.isFinite(n) || n < min) throw new Error(`Isi angka bulat, minimal ${min}.`); return n; };
 
-/* fields: [nama, label, nilai awal, pilihan?]. make(isian) → { code, sample } */
+/* fields: [nama, label, nilai awal, pilihan?]. make(isian) → { code, sample, param }; param = bentuknya
+   sebagai parameter BP (lihat params.js), dipakai bila nilainya disimpan dengan nama. */
 export const VALUES = [
   { id: 'date', label: 'Tanggal dan jam', hint: 'Dihitung saat request dikirim.', fields: [['format', 'Format', 'YYYY-MM-DD', DATE_FORMATS], ['shift', 'Geser hari (−7 = minggu lalu)', '0']],
-    make: ({ format, shift }) => { const n = int(shift, -36500), [fn, args] = n ? [n > 0 ? 'daysAhead' : 'daysAgo', [Math.abs(n), format]] : ['today', [format]]; return { code: `${fn}(${args.map((a) => (typeof a === 'number' ? a : q(a))).join(', ')})`, sample: dates[fn](...args) }; } },
-  { id: 'epoch', label: 'Waktu dalam milidetik', hint: 'Timestamp angka, dihitung sejak 1970.', fields: [], make: () => ({ code: 'Date.now()', sample: Date.now() }) },
+    make: ({ format, shift }) => { const n = int(shift, -36500), [fn, args] = n ? [n > 0 ? 'daysAhead' : 'daysAgo', [Math.abs(n), format]] : ['today', [format]]; return { code: `${fn}(${args.map((a) => (typeof a === 'number' ? a : q(a))).join(', ')})`, sample: dates[fn](...args), param: { type: 'time', format, ...(n && { offset: n, unit: 'day' }) } }; } },
+  { id: 'epoch', label: 'Waktu dalam milidetik', hint: 'Timestamp angka, dihitung sejak 1970.', fields: [], make: () => ({ code: 'Date.now()', sample: Date.now(), param: { type: 'time', format: 'EPOCH_MS' } }) },
   { id: 'unique', label: 'Nomor unik', hint: 'Tidak pernah berulang, di semua VU dan di run berikutnya. Untuk nomor referensi atau order.', fields: [['prefix', 'Awalan (opsional)', '']],
-    make: ({ prefix }) => ({ code: `uniqueNumber(${prefix ? q(prefix) : ''})`, sample: random.uniqueNumber(prefix) }) },
+    make: ({ prefix }) => ({ code: `uniqueNumber(${prefix ? q(prefix) : ''})`, sample: random.uniqueNumber(prefix), param: { type: 'unique', prefix } }) },
   { id: 'int', label: 'Angka acak', hint: 'Bisa berulang.', fields: [['min', 'Dari', '1'], ['max', 'Sampai', '100']],
-    make: ({ min, max }) => { const a = int(min, -1e15), b = int(max, a); return { code: `randomInt(${a}, ${b})`, sample: random.randomInt(a, b) }; } },
+    make: ({ min, max }) => { const a = int(min, -1e15), b = int(max, a); return { code: `randomInt(${a}, ${b})`, sample: random.randomInt(a, b), param: { type: 'number', min: a, max: b } }; } },
   { id: 'item', label: 'Pilihan acak', hint: 'Satu isi diambil acak setiap kali.', fields: [['list', 'Daftar, dipisah koma', 'BCA, BNI, BRI']],
-    make: ({ list }) => { const items = list.split(',').map((s) => s.trim()).filter(Boolean); if (!items.length) throw new Error('Isi minimal satu pilihan.'); return { code: `randomItem([${items.map(q).join(', ')}])`, sample: random.randomItem(items) }; } },
+    make: ({ list }) => { const items = list.split(',').map((s) => s.trim()).filter(Boolean); if (!items.length) throw new Error('Isi minimal satu pilihan.'); return { code: `randomItem([${items.map(q).join(', ')}])`, sample: random.randomItem(items), param: { type: 'list', values: items } }; } },
   { id: 'text', label: 'Teks acak', hint: 'Bisa berulang.', fields: [['size', 'Panjang', '8'], ['chars', 'Isi', 'Huruf dan angka', ['Huruf dan angka', 'Angka saja', 'Huruf besar']]],
-    make: ({ size, chars }) => { const n = int(size, 1), set = { 'Angka saja': '0123456789', 'Huruf besar': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' }[chars]; return { code: `randomString(${n}${set ? `, ${q(set)}` : ''})`, sample: random.randomString(Math.min(n, 60), set) }; } },
-  { id: 'uuid', label: 'UUID', hint: 'Untuk id request atau idempotency key.', fields: [], make: () => ({ code: 'uuid()', sample: random.uuid() }) },
-  { id: 'vu', label: 'Nomor VU', hint: 'Mulai dari 1.', fields: [], make: () => ({ code: '__VU', sample: 1 }) },
-  { id: 'iter', label: 'Nomor iterasi', hint: 'Mulai dari 1, dihitung sendiri oleh tiap VU.', fields: [], make: () => ({ code: '__ITER + 1', sample: 1 }) },
+    make: ({ size, chars }) => { const n = int(size, 1), set = { 'Angka saja': '0123456789', 'Huruf besar': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' }[chars]; return { code: `randomString(${n}${set ? `, ${q(set)}` : ''})`, sample: random.randomString(Math.min(n, 60), set), param: { type: 'randomText', length: n, chars: { 'Angka saja': 'digits', 'Huruf besar': 'upper' }[chars] } }; } },
+  { id: 'uuid', label: 'UUID', hint: 'Untuk id request atau idempotency key.', fields: [], make: () => ({ code: 'uuid()', sample: random.uuid(), param: { type: 'uuid' } }) },
+  { id: 'vu', label: 'Nomor VU', hint: 'Mulai dari 1.', fields: [], make: () => ({ code: '__VU', sample: 1, param: { type: 'vuser' } }) },
+  { id: 'iter', label: 'Nomor iterasi', hint: 'Mulai dari 1, dihitung sendiri oleh tiap VU.', fields: [], make: () => ({ code: '__ITER + 1', sample: 1, param: { type: 'iteration' } }) },
 ];
 
 const AUTO = [...Object.keys(GROUPS[1][1]), ...Object.keys(GROUPS[2][1]), 'basicAuth'];

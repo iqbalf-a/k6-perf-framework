@@ -278,7 +278,7 @@ export const parentPath = (path) => path.split('.').slice(0, -1).join('.');
 export function walk(nodes, visit) { for (const n of nodes) { visit(n); if (n.children) walk(n.children, visit); } }
 
 // ── Nilai ↔ isian ────────────────────────────────────────────────────────────
-const literal = (source) => new Function(`return ${source}`)(); // hanya untuk token string
+export const literal = (source) => new Function(`return ${source}`)(); // hanya untuk token string
 const single = (source) => { const { tokens } = lex(source); return tokens.length === 1 ? tokens[0].t : null; };
 
 /* Isian teks: 'abc' → abc, `a/${x}` → a/${x}, ekspresi lain → ${ekspresi} */
@@ -341,36 +341,41 @@ export function writeExpect(text) {
   return text;
 }
 
-/* Kolom CSV yang dibaca script (data.nama / data['nama']); komentar tidak dihitung. */
-export function dataColumns(src) {
-  const names = new Set();
+/* Semua tempat script membaca data.nama / data['nama'] (base: data, session, atau parameter),
+   termasuk di dalam `…${}`; komentar tidak dihitung. → [{ name, start, end, quoted }] posisi namanya. */
+export function references(src, base) {
+  const found = [];
   const scan = (from, nested) => {
     const { tokens, end } = lex(src, from, nested);
     const T = tokens.filter((t) => t.t !== 'comment');
     T.forEach((tok, i) => {
       if (tok.t === 'tpl') for (let k = tok.s + 1; k < tok.e - 1; k++) { if (src[k] === '\\') k++; else if (src[k] === '$' && src[k + 1] === '{') k = scan(k + 2, true); }
-      if (tok.t !== 'id' || tok.v !== 'data' || T[i - 1]?.v === '.') return;
-      if (T[i + 1]?.v === '.' && T[i + 2]?.t === 'id') names.add(T[i + 2].v);
-      else if (T[i + 1]?.v === '[' && T[i + 2]?.t === 'str') names.add(literal(T[i + 2].v));
+      if (tok.t !== 'id' || tok.v !== base || T[i - 1]?.v === '.') return;
+      const name = T[i + 2];
+      if (T[i + 1]?.v === '.' && name?.t === 'id') found.push({ name: name.v, start: name.s, end: name.e, quoted: false });
+      else if (T[i + 1]?.v === '[' && name?.t === 'str') found.push({ name: literal(name.v), start: name.s, end: name.e, quoted: true });
     });
     return end;
   };
   try { scan(0, false); } catch { /* kode belum lengkap */ }
-  return [...names];
+  return found;
 }
+/* Nama yang dibaca script lewat data.nama. Yang bukan parameter BP adalah kolom CSV, lihat params.js. */
+export const dataNames = (src) => [...new Set(references(src, 'data').map((r) => r.name))];
 
 const codeTokens = (src) => lex(src).tokens.filter((t) => t.t !== 'comment');
 
-/* File CSV yang dimuat script: loadCSV(import.meta.resolve('./x.csv')) → ['x.csv'] */
-export function csvFiles(src) {
+/* File CSV yang dimuat script: const stok = loadCSV(import.meta.resolve('./stok.csv')) → [{ id: 'stok', file: 'stok.csv' }] */
+export function csvSources(src) {
   let T;
   try { T = codeTokens(src); } catch { return []; }
-  return [...new Set(T.flatMap((tok, i) => {
+  return T.flatMap((tok, i) => {
     if (tok.v !== 'loadCSV' || T[i + 1]?.v !== '(') return [];
     const file = T.slice(i + 2, i + 10).find((t) => t.t === 'str');
-    return file ? [literal(file.v).replace(/^\.\//, '')] : [];
-  }))];
+    return file ? [{ id: T[i - 1]?.v === '=' && T[i - 2]?.t === 'id' ? T[i - 2].v : null, file: literal(file.v).replace(/^\.\//, '') }] : [];
+  });
 }
+export const csvFiles = (src) => [...new Set(csvSources(src).map((s) => s.file))];
 
 /* Ada api({ url: '/…' }) yang memakai BASE_URL channel? */
 export function usesBaseUrl(src) {
@@ -402,10 +407,22 @@ export function parseConfig(src) {
   } catch (e) { return { object: null, error: e.message }; }
 }
 
+/* Object { … } yang dimulai tepat di posisi `start` → bentuk yang sama dengan node.object, atau null. */
+export function objectAt(src, start) {
+  const T = tokenize(src), at = T.findIndex((t) => t.s === start && t.v === '{');
+  return at < 0 ? null : parser(src, T).object(at);
+}
+/* Nilai tetap: teks, angka, true/false, atau daftar isinya. Selain itu (variabel, rumus) → undefined. */
+export function readLiteral(source) {
+  const { tokens } = lex(source);
+  const plain = tokens.every((t) => t.t === 'str' || t.t === 'num' || (t.t === 'tpl' && !t.v.includes('${')) || (t.t === 'id' ? ['true', 'false'].includes(t.v) : t.t === 'p' && '[],-'.includes(t.v)));
+  return plain && tokens.length ? literal(source) : undefined;
+}
+
 // ── Mengubah kode ────────────────────────────────────────────────────────────
 export const replace = (src, { start, end }, text) => src.slice(0, start) + text + src.slice(end);
 
-const indentAt = (src, at) => /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', at - 1) + 1))[0];
+export const indentAt = (src, at) => /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', at - 1) + 1))[0];
 const ownLine  = (src, at) => /^[ \t]*$/.test(src.slice(src.lastIndexOf('\n', at - 1) + 1, at));
 
 // Geser indentasi baris ke-2 dst. Baris di dalam template literal adalah isi, jangan diubah.
@@ -419,10 +436,10 @@ function reindent(text, by) {
   });
 }
 
-const keySource = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k));
+export const keySource = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k));
 
 // Tambah item di akhir { … } atau [ … ].
-function appendItem(src, list, text) {
+export function appendItem(src, list, text) {
   const last = list.items.at(-1);
   if (!last) return replace(src, { start: list.open + 1, end: list.close }, src[list.open] === '{' ? ` ${text} ` : text);
   const at = last.comma ?? last.end;
@@ -571,17 +588,30 @@ export function setCsv(src, root, on, file) {
     const rule = root.object.items.findIndex((it) => it.key === 'dataRule');
     let code = rule < 0 ? src : removeItem(src, root.object, rule);
     code = setProp(code, rule < 0 ? root.object : parseScript(code).roots.find((r) => r.path === root.path).object, 'dataset', null);
-    if (!/\bdataset\b/.test(code.replace(/^const dataset = .*$/m, '').replace(/\/\/.*$/gm, ''))) code = code.replace(/\n?^const dataset = .*\r?\n/m, '');
-    return code;
+    return dropCsvSource(code, 'dataset');
   }
   const open = root.object.open + 1;
   let code = `${src.slice(0, open)}${/^\s*\n/.test(src.slice(open)) ? `\n${indentAt(src, root.object.items[0].start)}dataset,` : ' dataset,'}${src.slice(open)}`;
-  if (!/^const dataset\b/m.test(code)) {
-    const imports = [...code.matchAll(/^import\b[\s\S]*?(['"])[^'"\n]*\1;?[ \t]*\r?$/gm)].at(-1);
-    const at = imports ? imports.index + imports[0].length : 0;
-    code = `${code.slice(0, at)}\n\nconst dataset = loadCSV(import.meta.resolve('./${file}'));${code.slice(at)}`;
+  return addCsvSource(code, 'dataset', file);
+}
+/* Baris `const id = loadCSV(…)` sesudah import, bila belum ada. */
+export function addCsvSource(src, id, file) {
+  let code = src;
+  if (!new RegExp(`^const ${id.replace(/\$/g, '\\$')}\\s*=`, 'm').test(code)) {
+    // Di bawah loadCSV terakhir, atau sesudah import.
+    const other = [...code.matchAll(/^const [\w$]+\s*=\s*loadCSV\(.*$/gm)].at(-1);
+    const after = other || [...code.matchAll(/^import\b[\s\S]*?(['"])[^'"\n]*\1;?[ \t]*\r?$/gm)].at(-1);
+    const at = after ? after.index + after[0].length : 0;
+    code = `${code.slice(0, at)}${other ? '\n' : '\n\n'}const ${id} = loadCSV(import.meta.resolve(${quote(`./${file}`)}));${code.slice(at)}`;
   }
   return ensureImport(code, ['loadCSV']);
+}
+/* Buang `const id = loadCSV(…)` yang tidak dipakai lagi. */
+export function dropCsvSource(src, id) {
+  const name = id.replace(/\$/g, '\\$');
+  const rest = src.replace(new RegExp(`^const ${name}\\s*=.*$`, 'm'), '').replace(/\/\/.*$/gm, '');
+  if (new RegExp(`(?<![\\w$.])${name}(?![\\w$])`).test(rest)) return src;
+  return src.replace(new RegExp(`\\n?^const ${name}\\s*=.*\\r?\\n`, 'm'), '');
 }
 
 /* Tambah init kosong sebelum fn. */

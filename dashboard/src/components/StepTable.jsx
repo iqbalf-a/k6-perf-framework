@@ -11,7 +11,7 @@ export const countOf = (node, kind) => { let n = 0; walk(node.children || [], (c
 
 const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', block: 'code', delay: 'clock', header: 'gear', code: 'code' };
 
-function describe(node, src) {
+export function describe(node, src) {
   switch (node.kind) {
     case 'off':         return node.inner.node ? describe(node.inner.node, node.inner.src) : short(node.inner.text);
     case 'bp':          return prop(node, 'name') ? readText(prop(node, 'name')) : 'Business Process';
@@ -100,7 +100,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
                     : (off ? 'power' : ICON[node.kind]) && <span className="flex text-muted"><Icon name={off ? 'power' : ICON[node.kind]} size={14} /></span>}
                   {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
                   <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', off && 'text-muted line-through')}>{describe(node, src)}</span>
-                  {node.kind === 'bp' && <span className="text-muted">nama, data CSV</span>}
+                  {node.kind === 'bp' && <span className="text-muted">nama, parameter</span>}
                 </span>
               </th>
               <td className="l text-muted">{method && !off && saves(node)}</td>

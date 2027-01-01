@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { isDefaultRule, pickRow, rowsPerVu, toRule } from '../framework/data/dataRule.js';
 import { parseCSV } from '../framework/utils/csv.js';
-import { coverage, ruleOf, writeRule } from '../dashboard/src/lib/dataRule.js';
+import { coverage, writeRule } from '../dashboard/src/lib/dataRule.js';
+import { csvUses } from '../dashboard/src/lib/params.js';
 import { parseScript, setCsv } from '../dashboard/src/lib/scriptTree.js';
 
 // Baris (mulai 1) yang dipakai tiap VU selama beberapa iterasi.
@@ -65,6 +66,7 @@ test('file .dat dengan pemisah tab', () => {
     assert.deepEqual(parseCSV('user\tkota\r\nbudi\tBandung, Jabar\r\nani\t\r\n'), [{ user: 'budi', kota: 'Bandung, Jabar' }, { user: 'ani', kota: '' }]);
 });
 
+const ruleOf = (code) => { const { rule, custom } = csvUses(code)[0]; return { rule, custom }; };
 const SCRIPT = `import { runScript, loadCSV } from '../../../../framework/index.js';
 
 const dataset = loadCSV(import.meta.resolve('./A_data.csv'));
@@ -87,7 +89,6 @@ test('aturan dibaca & ditulis di script', () => {
     assert.equal(ruleOf(each.replace("'unique'", 'pilihan')).custom, true);
     assert.equal(ruleOf(each.replace("'unique'", "'acak'")).custom, true);
     assert.ok(!/dataRule|dataset/.test(setCsv(each, root(each), false)));
-    assert.ok(isDefaultRule(ruleOf('export function A() {').rule));
 });
 
 test('cukup tidaknya baris', () => {

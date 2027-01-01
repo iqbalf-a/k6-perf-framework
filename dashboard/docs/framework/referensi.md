@@ -37,6 +37,7 @@ export function BP001_Transfer() {
 | `init(data, session)` | | Dijalankan sekali per VU sebelum iterasi pertama, setara `vuser_init` |
 | `parameter` | | Object dari `parameter.config.js`. `BASE_URL`, `CHANNEL`, dan `TIMEOUT` (batas tunggu tiap request, dalam detik) dibaca dari sini |
 | `dataset` | | Hasil `loadCSV()`. Jangan ditulis bila BP tidak butuh CSV |
+| `params` | | Parameter BP: waktu, teks, CSV, angka acak, nomor VU, dan lainnya, dibaca lewat `data.nama`. Lihat [Parameter BP](./variable-sources#parameter-bp) |
 | `dataRule` | | Cara memilih baris CSV. Lihat [Aturan baris CSV](./variable-sources#aturan-baris-csv). Tanpa ini tiap VU memakai satu baris terus |
 
 ### Login sekali dengan init
@@ -93,5 +94,5 @@ Kegagalannya terlihat di tabel **Transactions** dan **Checks** ("isi response se
 | `randomInt(1, 10)` | Bilangan bulat acak, 10 ikut |
 | `randomItem(['a', 'b'])` | Satu isi array secara acak |
 | `randomString(8)` | Huruf kecil dan angka acak |
-| `today()`, `yesterday()`, `daysAgo(n)`, `daysAhead(n)`, … | Tanggal, lihat `framework/utils/dateHelper.js` |
+| `today()`, `yesterday()`, `daysAgo(n)`, `daysAhead(n)`, … | Tanggal dengan [format bebas](./variable-sources#format-waktu), lihat `framework/utils/dateHelper.js` |
 | `throw new IterationAbortError('alasan')` | Hentikan iterasi ini |

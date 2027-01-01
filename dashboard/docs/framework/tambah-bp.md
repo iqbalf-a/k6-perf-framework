@@ -59,6 +59,7 @@ export function BPxxx_NamaBP() {
 | Script membaca kolom yang tidak ada di CSV (mis. salah ketik) | Peringatan di log, sekali per VU untuk tiap kolom; test tetap jalan dan nilainya `undefined` |
 | File CSV kosong / hanya header | Test tidak dimulai |
 | Baris CSV kurang dari VU (`loadtest`/`stress`) | Test dihentikan |
+| Butuh tanggal, nomor referensi, atau nilai acak | Tambahkan [`params`](./variable-sources#parameter-bp), tanpa CSV |
 | Butuh baris baru tiap iterasi, atau data sekali pakai | Tambahkan [`dataRule`](./variable-sources#aturan-baris-csv) |
 
 Untuk kolom yang memang opsional, cek dulu dengan `'kodePromo' in data` supaya peringatannya tidak muncul.

@@ -48,7 +48,7 @@ export function Field({ label, hint, value, commit, multiline, bare, mono = true
       onChange={(e) => setDraft(e.target.value)} onBlur={save}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
-        if (e.key === 'Escape') { e.stopPropagation(); reset(); }
+        if (e.key === 'Escape') { e.stopPropagation(); if (draft !== null) e.preventDefault(); reset(); }   // dialog di luarnya tetap terbuka
       }} />
   );
   const input = withValues ? (

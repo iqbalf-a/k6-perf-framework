@@ -175,4 +175,4 @@
 
 /* Panel yang disempitkan: tombol yang ikonnya sudah jelas tinggal ikonnya. */
 .tools { container-type: inline-size; }
-@container (max-width: 660px) { .tool-text { display: none; } }
+@container (max-width: 820px) { .tool-text { display: none; } }

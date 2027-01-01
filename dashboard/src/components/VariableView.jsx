@@ -3,12 +3,13 @@ import { variablesAt } from '../lib/testResults.js';
 import { cx } from '../lib/ui.js';
 
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v));
+const LIVE = Symbol('live');
 const short = (call) => `${call.method} ${call.url.replace(/^https?:\/\/[^/]+/, '').split('?')[0]}`;
 
 /* Isi session sesudah request ke-`at`, dan baris data CSV yang dipakai iterasi itu.
    start = { row, data } iterasi itu · onOpen(indeks): buka request yang mengisi nilainya */
 export function VariableView({ calls, at, start, onOpen }) {
-  const vars = variablesAt(calls, at), data = Object.entries(start?.data || {});
+  const vars = variablesAt(calls, at), data = Object.entries({ ...start?.data, ...Object.fromEntries((start?.live || []).map((n) => [n, LIVE])) });
   const name = (n) => <td className="py-1 pr-4 font-mono text-[12.5px] text-head whitespace-nowrap">{n}</td>;
   const head = 'sticky top-0 bg-surface py-1 pr-4 text-left text-[12.5px] font-normal text-muted';
   return (
@@ -35,8 +36,8 @@ export function VariableView({ calls, at, start, onOpen }) {
         <table className="w-full border-collapse">
           <thead><tr><th scope="col" className={head}>data</th><th scope="col" className={cx(head, 'w-3/5')}>{start?.row ? `Baris ${start.row} di file CSV` : 'Nilai'}</th></tr></thead>
           <tbody>
-            {data.length === 0 && <tr><td colSpan="2" className="py-1 text-muted">Script ini tidak memakai data CSV.</td></tr>}
-            {data.map(([k, v]) => <tr key={k} className="align-top border-b border-border-soft last:border-0">{name(k)}<td className="py-1 font-mono text-[12.5px] text-head break-all">{text(v)}</td></tr>)}
+            {data.length === 0 && <tr><td colSpan="2" className="py-1 text-muted">Script ini tidak memakai parameter atau data CSV.</td></tr>}
+            {data.map(([k, v]) => <tr key={k} className="align-top border-b border-border-soft last:border-0">{name(k)}<td className="py-1 font-mono text-[12.5px] text-head break-all">{v === LIVE ? <span className="font-sans text-muted">berganti setiap dipakai</span> : text(v)}</td></tr>)}
           </tbody>
         </table>
       </div>

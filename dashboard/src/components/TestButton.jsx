@@ -15,7 +15,7 @@ const OPTIONS = [
 /* Tombol uji + pengaturannya. rule = aturan baris CSV-nya. plan = { iterations, row, noThink, keepGoing, delay }; csv = script memakai data CSV. */
 export function TestButton({ plan, setPlan, csv: used, rule, dirty, disabled, title, onRun }) {
   const [open, setOpen] = React.useState(false);
-  const csv = used && rule.next !== 'random', each = rule.update === 'iteration';
+  const csv = used && rule.next !== 'random', each = rule?.update === 'iteration';
   const box = React.useRef(null);
   React.useEffect(() => {
     if (!open) return undefined;

@@ -99,7 +99,7 @@ export function ScriptModule({ active, path, go }) {
           <div key={t.id} hidden={t !== current} className="h-full">
             {t.path === TRX ? <TransactionList {...props} />
               : f.file ? <DataEditor {...props} bp={f.bp} file={f.file} />
-              : f.bp ? <BpEditor {...props} bp={f.bp} fresh={t.fresh} onCopy={(code) => setCreating({ channel: from, copy: { code, bp: f.bp } })} onRename={(name) => rename(t, `${f.channel}/${name}`)} />
+              : f.bp ? <BpEditor {...props} bp={f.bp} fresh={t.fresh} files={channels?.find((c) => c.channel === f.channel)?.bps.find((b) => b.bp === f.bp)?.data} onCopy={(code) => setCreating({ channel: from, copy: { code, bp: f.bp } })} onRename={(name) => rename(t, `${f.channel}/${name}`)} />
                 : <ChannelEditor {...props} onNew={(importing) => setCreating({ channel: f.channel, importing })} />}
           </div>
         );

@@ -27,10 +27,27 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 ## Mengisi Nilai
 
 - Isian ditulis ke kode saat menekan Enter atau pindah isian (Body: Ctrl+Enter). Esc mengembalikan nilai semula.
-- Nilai dinamis ditulis `${session.nama}` untuk hasil extract, atau `${data.kolom}` untuk [data CSV](./variable-sources).
+- Nilai dinamis ditulis `${session.nama}` untuk hasil extract, atau `${data.nama}` untuk [parameter dan kolom CSV](./variable-sources).
 - **Body** berisi object atau JSON, tanpa `${ }`: `{ id: session.orderId, qty: 2 }`.
 - Klik **{ }** di isian URL, nilai header, atau Body untuk memilih nilainya tanpa menulis kode: tanggal, nomor unik, angka atau teks acak, UUID, hasil extract, kolom CSV, dan parameter. Contoh hasilnya langsung tampil, dan import-nya ditambahkan sendiri. Di Body, letakkan kursor di nilai yang mau diganti dulu.
 - Nama BP, data CSV, dan bagian **Sekali per VU** (`init`) diatur di baris teratas.
+
+## Parameter
+
+Tab **Parameter** di atas daftar langkah berisi semua nilai yang dipakai script, dipisah menurut asalnya:
+
+- **Dideklarasikan**: waktu, teks, CSV, angka acak, nomor VU, dan lainnya. Dibaca lewat `data.nama`.
+- **Dari respons**: nilai hasil extract, berikut request asalnya. Dibaca lewat `session.nama`.
+- **Milik channel**: isi `parameter.config.js`. Dibaca lewat `parameter.nama`.
+
+Klik **Tambah parameter**, pilih jenisnya, lalu isi. Contoh nilainya langsung tampil. Waktu boleh memakai format sendiri, misalnya `uniqHHMMSS` menjadi `uniq070957`.
+
+- Sesudah script diuji, kolom **Nilai saat uji** menunjukkan nilai yang dipakai di iterasi itu.
+- **Dipakai** menunjukkan berapa kali nilainya dibaca. Klik barisnya untuk melihat di langkah mana.
+- Mengganti nama parameter ikut mengganti semua pemakaiannya di script.
+- Dari tombol **{ }**, centang **Simpan sebagai parameter** supaya nilai yang sama bisa dipakai di beberapa request.
+
+Daftar jenis dan aturannya ada di [Parameter BP](./variable-sources#parameter-bp).
 
 ## Menonaktifkan Langkah
 

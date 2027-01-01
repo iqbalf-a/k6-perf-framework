@@ -1,16 +1,17 @@
 import React from 'react';
 import {
-  addExtract, addHeaderRow, addInit, dataColumns, ensureImport, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
+  addExtract, addHeaderRow, addInit, dataNames, ensureImport, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
   replace, setCsv, setProp, statusText, writeExpect, writeExpression, writeExtract, writeStatus, writeText,
 } from '../lib/scriptTree.js';
-import { RULE_VALUES } from '../../../framework/data/dataRule.js';
 import { toTimeout } from '../../../framework/utils/timeout.js';
-import { describeRule, readRule, runsOut, writeRule } from '../lib/dataRule.js';
+import { readRule, writeRule } from '../lib/dataRule.js';
+import { allParams } from '../lib/params.js';
 import { hasBody, quote } from '../lib/scriptTemplate.js';
 import { nameFor, tryExtract } from '../lib/testResults.js';
 import { BTN_ICON, BTN_OUTLINE, CHECKBOX, cx, LABEL, LINK, METHOD_COLOR, SELECT } from '../lib/ui.js';
 import { Field } from './Field.jsx';
 import { Icon } from './Icon.jsx';
+import { RuleFields } from './RuleFields.jsx';
 import { countOf, methodOf } from './StepTable.jsx';
 import { Notice, Tabs } from './common.jsx';
 
@@ -239,33 +240,21 @@ function HeaderPanel({ node, src, apply }) {
   );
 }
 
-const RULE_TEXT = {
-  next:   ['Ambil baris', { unique: 'Unik per VU (Unique)', sequential: 'Berurutan (Sequential)', random: 'Acak (Random)' }],
-  update: ['Ganti baris', { once: 'Tidak, satu baris terus (Once)', iteration: 'Tiap iterasi (Each iteration)' }],
-  end:    ['Bila baris habis', { abort: 'Hentikan VU itu (Abort)', cycle: 'Ulang dari awal (Cycle)', last: 'Pakai baris terakhir (Last)' }],
-};
-/* Cara memilih baris CSV, setara jendela Parameter di VuGen. */
+/* Cara memilih baris CSV untuk seluruh dataset BP ini. */
 function DataRule({ node, src, apply }) {
   const { rule, custom } = readRule(node.object);
   if (custom) return <Hint>Aturan barisnya (dataRule) ditulis dengan kode. Ubah di tampilan Kode.</Hint>;
   return (
-    <div className="grid gap-2.5">
-      {Object.entries(RULE_TEXT).filter(([key]) => key !== 'end' || runsOut(rule)).map(([key, [label, text]]) => (
-        <label key={key} className={LABEL}>{label}
-          <select aria-label={label} className={SELECT} value={rule[key]} onChange={(e) => apply(writeRule(src, node.object, key === 'next' ? { next: e.target.value, update: rule.update } : { ...rule, [key]: e.target.value }))}>
-            {RULE_VALUES[key].map((v) => <option key={v} value={v}>{key === 'end' && v === 'abort' && rule.update === 'once' ? 'Hentikan test (Abort)' : text[v]}</option>)}
-          </select>
-        </label>
-      ))}
-      <Hint>{describeRule(rule)}</Hint>
+    <>
+      <RuleFields rule={rule} onChange={(r) => apply(writeRule(src, node.object, r))} />
       {rule.update === 'iteration' && node.children.some((c) => c.kind === 'init' && /\bdata\s*\./.test(src.slice(c.start, c.end))) && <Notice tone="warn">Bagian sekali per VU membaca data, jadi login-nya tetap memakai baris pertama VU itu walau barisnya berganti tiap iterasi.</Notice>}
-    </div>
+    </>
   );
 }
 
 function BpPanel({ node, src, apply, bp }) {
   const csv = node.object.items.some((it) => it.key === 'dataset');
-  const columns = dataColumns(src);
+  const params = allParams(src).map((p) => p.name), columns = dataNames(src).filter((c) => !params.includes(c));
   return (
     <>
       <Field label="Nama BP" value={bp.name} commit={bp.rename} readOnly={!bp.rename} hint={bp.rename ? 'Jadi nama file dan function. Contoh: BP001_LoginInquiry' : 'Untuk memakai nama lain, salin ke script baru.'} />
@@ -280,7 +269,8 @@ function BpPanel({ node, src, apply, bp }) {
           <button type="button" className={LINK} onClick={bp.openData}>Buka data CSV</button>
         </Hint>
       )}
-      {!csv && columns.length > 0 && <Notice>Script membaca {columns.map((c) => `data.${c}`).join(', ')}, tapi data CSV tidak dipakai. Centang pilihan di atas, atau ganti nilainya.</Notice>}
+      {!csv && columns.length > 0 && <Notice>Script membaca {columns.map((c) => `data.${c}`).join(', ')}, tapi belum ada parameter dengan nama itu. Tambahkan di tab Parameter, atau centang data CSV di atas.</Notice>}
+      <Hint>{params.length > 0 ? <>Parameter: <span className="font-mono text-head">{params.join(', ')}</span>. </> : 'Butuh tanggal, nomor acak, atau nilai lain yang berganti? '}<button type="button" className={LINK} onClick={bp.openParams}>{params.length > 0 ? 'Atur parameter' : 'Tambah parameter'}</button></Hint>
       {!node.children.some((c) => c.kind === 'init') && (
         <div className="grid gap-1.5 border-t border-border-soft pt-3">
           <Hint>Ada login yang cukup sekali per VU? Pisahkan dari langkah yang diulang.</Hint>

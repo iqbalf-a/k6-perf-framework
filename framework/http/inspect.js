@@ -22,9 +22,12 @@ export function clipBody(raw) {
         : { body: str, truncated: false, size: str.length };
 }
 
-// Awal satu iterasi: data CSV yang dipakai dan nomor barisnya (null = tanpa CSV).
-export function emitIteration(data, row) {
-    write('@@ITER ', { iter: __ITER + 1, row, data });
+// Awal satu iterasi: isi data (baris CSV & parameter) dan nomor barisnya (null = tanpa CSV).
+// live = parameter yang nilainya berganti setiap dibaca, jadi tidak ada satu nilai untuk iterasi ini.
+export function emitIteration(data, row, live = []) {
+    const values = {};
+    for (const key of Object.keys(data)) if (!live.includes(key)) values[key] = data[key];
+    write('@@ITER ', { iter: __ITER + 1, row, data: values, ...(live.length && { live }) });
 }
 
 // Satu transaksi selesai: { name, ok, duration, init }

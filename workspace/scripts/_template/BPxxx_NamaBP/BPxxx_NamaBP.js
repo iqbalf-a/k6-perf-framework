@@ -22,6 +22,12 @@ import { parameter } from '../parameter.config.js';
 
 export function BPxxx_NamaBP() {
     runScript({ /* dataset, */ name: 'BPxxx', parameter,
+    // ── params (OPSIONAL) — nilai yang berganti, dibaca lewat data.nama. Tanpa CSV pun bisa.
+    // params: {
+    //     tanggal: { type: 'time', format: 'YYYY-MM-DD' },
+    //     noRef  : { type: 'time', format: 'uniqHHMMSS' },   // uniq070957
+    //     jumlah : { type: 'number', min: 1, max: 10 },
+    // },
     // ── init (OPSIONAL) — sekali per VU sebelum iterasi pertama, setara vuser_init.
     // Cocok untuk login: session, auto-header, dan cookie hasilnya berlaku di semua
     // iterasi. Hapus bila login memang bagian dari flow yang diukur tiap iterasi.

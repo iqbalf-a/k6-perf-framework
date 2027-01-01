@@ -3,8 +3,8 @@ import { parsePasted, parseTable, tableProblem, tableText } from '../../shared/c
 import { loadPlan } from '../../shared/scenario.js';
 import { getJson, postJson } from '../lib/api.js';
 import { fmtMinutes, fmtN } from '../lib/format.js';
-import { coverage, describeRule, ruleOf } from '../lib/dataRule.js';
-import { dataColumns } from '../lib/scriptTree.js';
+import { coverage, describeRule } from '../lib/dataRule.js';
+import { csvUses } from '../lib/params.js';
 import { BTN, BTN_GHOST, BTN_OUTLINE, CHECKBOX, cx, LINK, TEXTAREA } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { CodeArea } from '../components/CodeEditor.jsx';
@@ -12,6 +12,8 @@ import { Icon } from '../components/Icon.jsx';
 import { Empty, FormDialog, Link, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
 
 const ROW = 30, SPARE = 12;
+const DEFAULT = { next: 'unique', update: 'once', end: 'abort' };
+const useOf = (code, file) => csvUses(code || '').find((u) => u.file === file) || { rule: DEFAULT, columns: [] };
 const SECRET = /pass|pwd|pin$|^pin|secret|token|sandi|otp/i;
 
 /* Data CSV satu BP sebagai tabel. Hanya baris yang terlihat yang digambar, jadi file
@@ -31,7 +33,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
       const r = await getJson(`/api/scripts/data?${new URLSearchParams({ channel, bp, file })}`);
       setScript({ code: r.script || '', used: r.used });
       if (r.text !== null) return r.text;
-      const columns = dataColumns(r.script || '');   // file belum ada: siapkan kolom yang dibaca script
+      const { columns } = useOf(r.script, file);   // file belum ada: siapkan kolom yang dibaca script
       return tableText({ columns: columns.length ? columns : ['username'], rows: [] });
     },
     check: (text) => tableProblem(parseTable(text)),
@@ -122,9 +124,8 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
   React.useEffect(() => { if (active && box.current) onScroll(); }, [active, view]);
   const from = Math.min(range[0], Math.max(0, rows.length - 1)), to = Math.min(rows.length, range[1]);
 
-  const used = React.useMemo(() => dataColumns(script.code), [script.code]);
+  const { rule, columns: used } = React.useMemo(() => useOf(script.code, file), [script.code, file]);
   const missing = used.filter((c) => !columns.includes(c));
-  const { rule } = React.useMemo(() => ruleOf(script.code), [script.code]);
   const top = usage[0], fit = top && top.vus > 0 ? coverage(rule, { rows: rows.length, vus: top.vus, minutes: top.minutes }) : null;
   const secret = columns.some((c) => SECRET.test(c));
   if (doc.missing) return <Main tabs={tabs}><Empty title={`${file} tidak bisa dibuka`}>{doc.missing}</Empty></Main>;
@@ -202,7 +203,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
             <Panel title="Dipakai di script" actions={used.length > 0 && (missing.length ? <span className="text-bad font-medium">{missing.length} kolom belum ada</span> : <span className="text-good font-medium">semua kolom ada</span>)}>
               {used.map((c) => (
                 <div key={c} className="flex items-center gap-2 min-h-[38px] px-3.5 border-b border-border-soft">
-                  <span className="font-mono text-[13px] text-head flex-1 truncate">data.{c}</span>
+                  <span className="font-mono text-[13px] text-head flex-1 truncate">{c}</span>
                   {columns.includes(c) ? <span className="flex text-good"><Icon name="check" /></span> : <button type="button" className={cx(LINK, 'font-medium')} onClick={() => addColumn(c)}>Tambah kolom</button>}
                 </div>
               ))}

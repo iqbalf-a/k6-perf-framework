@@ -46,14 +46,14 @@ function buildChecks({ check, detail, plan, mode }) {
       : { ok: true, title: 'Uji script berhasil', text: tested.length === 1 ? `${tested[0].b.name}, ${tested[0].label[0].split(', ')[1]}` : `${tested.length} BP` });
   }
 
-  const withCsv = bps.map((b, i) => ({ ...b, vus: plan.bps[i]?.vus || 0 })).filter((b) => b.csv);
+  const withCsv = bps.flatMap((b, i) => b.csvs.map((csv) => ({ ...b, csv, vus: plan.bps[i]?.vus || 0 })));
   if (withCsv.length) {
     const seen = withCsv.map((b) => ({ ...b, fit: coverage(b.csv.rule, { rows: b.csv.rows, vus: b.vus, minutes: plan.minutes, iterations: plan.iterations, wraps }) }));
-    const bad = seen.find((b) => !b.csv.found || b.missing.length || b.fit.ok === false), tight = seen.find((b) => b.fit.ok === null);
+    const bad = seen.find((b) => !b.csv.found || b.csv.missing.length || b.fit.ok === false), tight = seen.find((b) => b.fit.ok === null);
     const to = (b) => `${script(b)}/${b.csv.file}`;
     out.push(bad ? {
       ok: false, title: 'Data CSV belum siap', to: to(bad),
-      text: !bad.csv.found ? `${bad.csv.file} tidak ditemukan` : bad.missing.length ? `${bad.csv.file} tidak punya kolom ${bad.missing.join(', ')}` : `${bad.csv.file} ${bad.fit.text}`,
+      text: !bad.csv.found ? `${bad.csv.file} tidak ditemukan` : bad.csv.missing.length ? `${bad.csv.file} tidak punya kolom ${bad.csv.missing.join(', ')}` : `${bad.csv.file} ${bad.fit.text}`,
     } : tight ? { ok: null, title: 'Data CSV mungkin habis', text: `${tight.csv.file}: ${[tight.fit.text, tight.fit.note].filter(Boolean).join('. ')}`, to: to(tight) } : { ok: true, title: 'Data CSV cukup', text: seen.length === 1 ? [seen[0].fit.text, seen[0].fit.note].filter(Boolean).join('. ') : `${seen.length} file`, to: to(seen[0]) });
   }
 

@@ -2,7 +2,7 @@
    cukup tidaknya baris. Aturannya sendiri ada di framework/data/dataRule.js. */
 import { isDefaultRule, rowsPerVu, toRule } from '../../../framework/data/dataRule.js';
 import { fmtN } from './format.js';
-import { parseScript, setProp } from './scriptTree.js';
+import { setProp } from './scriptTree.js';
 
 /* Aturan satu runScript. custom = ditulis sebagai kode, tidak bisa diubah lewat isian. */
 export function readRule(object) {
@@ -13,11 +13,6 @@ export function readRule(object) {
     const given = Object.fromEntries(inner.map((p) => { const m = /^(\w+)\s*:\s*((['"`])\w+\3)$/.exec(p); if (!m) throw new Error(); return [m[1], m[2].slice(1, -1)]; }));
     return { rule: toRule(given), custom: false };
   } catch { return { rule: toRule(), custom: true }; }
-}
-/* Aturan runScript pertama di sebuah file. */
-export function ruleOf(code) {
-  const root = parseScript(code).roots.find((r) => r.object?.items.some((i) => i.key === 'dataset'));
-  return root ? readRule(root.object) : { rule: toRule(), custom: false };
 }
 /* end hanya ditulis bila memang berlaku; aturan bawaan = tanpa dataRule. */
 export const writeRule = (src, object, rule) => {

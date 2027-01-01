@@ -1,4 +1,4 @@
-import { noData, takeRow } from '../data/userProvider.js';
+import { takeData } from '../data/userProvider.js';
 import http from 'k6/http';
 import { sleep } from 'k6';
 import { getSession } from './session.js';
@@ -20,6 +20,10 @@ import { inspectActive, emitIteration } from '../http/inspect.js';
 //               { next: 'unique' | 'sequential' | 'random', update: 'once' | 'iteration',
 //                 end: 'abort' | 'cycle' | 'last' }. Lihat framework/data/dataRule.js.
 //               Default: satu baris tetap untuk tiap VU
+//   params    — [opsional] parameter BP, setara Parameter List di VuGen: waktu, teks, CSV,
+//               angka acak, daftar, nomor VU, dan lainnya. Dibaca lewat data.nama.
+//               mis. { tanggal: { type: 'time', format: 'YYYY-MM-DD' } }. Lihat
+//               framework/data/params.js
 //   name      — nama BP untuk pesan error (biasanya nama fungsi BP)
 //   parameter — [opsional] object dari parameter.config.js; parameter.CHANNEL dipakai
 //               sebagai label group Grafana (tag: ::CHANNEL); default: 'default'
@@ -37,13 +41,11 @@ import { inspectActive, emitIteration } from '../http/inspect.js';
 //   → output: [NamaBP] iterasi dibatalkan — transaksi gagal: alasan custom
 export function runScript(options) {
     const { name, parameter, init, fn } = options;
-    // Cek key-nya, bukan nilainya: `dataset` yang ditulis tapi undefined adalah
-    // kesalahan script, bukan BP tanpa CSV.
-    const taken = 'dataset' in options ? takeRow(options.dataset, name, options.dataRule) : { data: noData(name), row: null };
+    const taken = takeData(options);
     // Jatah baris VU ini habis (end: 'abort'). k6 tidak bisa menghentikan satu VU, jadi
     // VU ini menunggu tanpa mengirim request sampai test selesai.
     if (!taken) { sleep(1); return; }
-    const { data, row } = taken;
+    const { data, row, live } = taken;
     const session = getSession();
     session.channel = parameter?.CHANNEL;   // jika tidak di-set → transaction() pakai 'default'
 
@@ -51,7 +53,7 @@ export function runScript(options) {
     runState.timeout = toTimeout(parameter?.TIMEOUT);
     runState.unauthorized = false;
     if (inspectActive && __ITER > 0 && Number(__ENV.ITER_DELAY) > 0) sleep(Number(__ENV.ITER_DELAY));
-    if (inspectActive) emitIteration({ ...data }, row);
+    if (inspectActive) emitIteration(data, row, live);
 
     try {
         if (init) startFromInit(name, session, () => init(data, session));
