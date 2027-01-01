@@ -22,6 +22,8 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 | **Paralel** | `batch()` | API di dalamnya dikirim bersamaan |
 | **Kode** | selain di atas | JavaScript bebas |
 
+Garis di kiri menghubungkan request dengan transaksinya. Tombol di samping judul **Transaksi dan request** menutup atau membuka semua transaksi sekaligus. Setelah diuji, transaksi yang isinya bermasalah menampilkan jumlah request yang gagal, juga saat ditutup.
+
 `if`, `for`, dan `while` di script yang ditulis manual tampil sebagai **Blok** beserta isinya. Bentuk lain, termasuk `if … else`, tampil sebagai **Kode**.
 
 ## Mengisi Nilai

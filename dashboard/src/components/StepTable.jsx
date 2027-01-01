@@ -1,7 +1,7 @@
 import React from 'react';
 import { fmtMs } from '../lib/format.js';
 import { readExtract, readText, walk } from '../lib/scriptTree.js';
-import { cx, METHOD_COLOR } from '../lib/ui.js';
+import { BTN_ICON, cx, METHOD_COLOR } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 
 const prop = (node, key) => node.object.items.find((it) => it.key === key)?.value?.source;
@@ -34,20 +34,36 @@ const saves = (node) => {
   return names.length === 1 && list.length === 1 ? names[0] : `${list.length} variabel`;
 };
 
-/* Baris yang tampil: "Tiap iterasi" hanya perlu disebut bila ada bagian "Sekali per VU". */
+/* Baris yang tampil: "Tiap iterasi" hanya perlu disebut bila ada bagian "Sekali per VU".
+   lines: untuk tiap induk, apakah garis cabangnya masih berlanjut ke bawah baris ini. */
 export function visibleRows(roots, closed) {
   const rows = [];
-  const collect = (nodes, level) => nodes.forEach((node) => {
-    const open = node.children && !closed.has(node.path);
-    rows.push({ node, level, open });
-    if (open) collect(node.children, level + 1);
+  const collect = (nodes, level, parents = []) => nodes.forEach((node, i) => {
+    const open = node.children && !closed.has(node.path), lines = level > 1 ? [...parents, i < nodes.length - 1] : [];
+    rows.push({ node, level, open, lines });
+    if (open) collect(node.children, level + 1, lines);
   });
   for (const root of roots) {
-    rows.push({ node: root, level: 1 });
+    rows.push({ node: root, level: 1, lines: [] });
     if (root.children.some((c) => c.kind === 'init')) collect(root.children, 1);
     else collect(root.children[0].children, 1);
   }
   return rows;
+}
+
+const START = 14, STEP = 24;   // px: tepi kiri tabel, dan lebar satu tingkat
+
+/* Garis cabang dari induk ke langkah ini. */
+function Branch({ lines, wide }) {
+  return lines.map((more, i) => {
+    const own = i === lines.length - 1, left = START + i * STEP + 7;
+    return (
+      <React.Fragment key={i}>
+        {(own || more) && <span aria-hidden="true" className="absolute top-0 w-px bg-branch" style={{ left, height: more ? '100%' : '50%' }} />}
+        {own && <span aria-hidden="true" className="absolute top-1/2 h-px bg-branch" style={{ left, width: wide ? 32 : 14 }} />}
+      </React.Fragment>
+    );
+  });
 }
 
 /* Langkah test. Keyboard: panah, Home/End; Alt+↑/↓ menggeser; Ctrl+/ menonaktifkan; Delete menghapus.
@@ -57,6 +73,13 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   const ref = React.useRef(null);
   const toggle = (path, close) => setClosed((s) => { const next = new Set(s); if (close ?? !s.has(path)) next.add(path); else next.delete(path); return next; });
   const rows = visibleRows(roots, closed);
+  const branches = []; walk(roots, (n) => { if (n.kind === 'transaction') branches.push(n.path); });
+  const allClosed = branches.length > 0 && branches.every((p) => closed.has(p));
+  const closeAll = () => {
+    const parent = branches.find((p) => selected.startsWith(`${p}.`));   // pilihan tidak boleh tersembunyi
+    if (!allClosed && parent && !onSelect(parent)) return;
+    setClosed(new Set(allClosed ? [] : branches));
+  };
 
   // Baris terpilih yang tersembunyi di dalam cabang tertutup: buka cabangnya.
   React.useEffect(() => {
@@ -64,6 +87,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   }, [selected]);
   React.useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' }); }, [selected, src]);
 
+  const failsIn = (tx) => { let n = 0; walk(tx.children, (c) => { if ((matches.get(c.path) || []).some((i) => !calls[i].ok)) n++; }); return n; };
   const focus = (row) => { if (row && onSelect(row.node.path)) requestAnimationFrame(() => ref.current?.querySelector('[aria-selected="true"]')?.focus()); };
   const onKeyDown = (e) => {
     const at = rows.findIndex((r) => r.node.path === selected);
@@ -81,32 +105,35 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   };
 
   return (
-    <table ref={ref} role="treegrid" aria-label="Langkah test" onKeyDown={onKeyDown} className="grid-table">
-      <thead><tr><th scope="col" className="l">Transaksi dan request</th><th scope="col" className="l w-[20%]">Menyimpan</th><th scope="col" className="w-[13%]">Uji terakhir</th><th scope="col" className="w-[12%]">Status</th></tr></thead>
+    <table ref={ref} role="treegrid" aria-label="Langkah test" onKeyDown={onKeyDown} className="grid-table step-table">
+      <thead><tr><th scope="col" className="l !py-0"><span className="flex items-center gap-1">Transaksi dan request
+        {branches.length > 1 && <button type="button" onClick={closeAll} className={cx(BTN_ICON, '!h-[26px]')} title={allClosed ? 'Buka semua transaksi' : 'Tutup semua transaksi'} aria-label={allClosed ? 'Buka semua transaksi' : 'Tutup semua transaksi'}><Icon name={allClosed ? 'expand' : 'collapse'} size={14} /></button>}</span></th><th scope="col" className="l w-[20%]">Menyimpan</th><th scope="col" className="w-[13%]">Uji terakhir</th><th scope="col" className="w-[12%]">Status</th></tr></thead>
       <tbody>
-        {rows.map(({ node, level, open }) => {
+        {rows.map(({ node, level, open, lines }) => {
           const off = node.kind === 'off', real = off ? node.inner.node || { kind: 'code' } : node;
           const on = node.path === selected, method = real.kind === 'api' && methodOf(real);
-          const group = node.kind === 'transaction' || node.kind === 'init' || node.kind === 'fn';
+          const part = node.kind === 'init' || node.kind === 'fn', tx = node.kind === 'transaction';
+          const quiet = ['delay', 'header', 'code'].includes(real.kind), failed = tx ? failsIn(node) : 0;
           const hits = (matches.get(node.path) || []).map((i) => calls[i]);
           const bad = hits.find((c) => !c.ok), shown = bad || hits[0];
           return (
             <tr key={node.path} role="row" aria-level={level} aria-selected={on} aria-expanded={open} tabIndex={on ? 0 : -1} onClick={() => onSelect(node.path)}
-              className={cx('cursor-pointer -outline-offset-2', on ? 'bg-accent-soft' : group ? 'bg-surface-2' : 'hover:bg-surface-2')}>
-              <th scope="row" className={cx('max-w-0 w-[55%]', group ? '!font-semibold' : '!font-normal')} style={{ paddingLeft: 12 + (level - 1) * 22 }}>
+              className={cx('cursor-pointer -outline-offset-2', part ? 'step-part' : tx ? 'step-tx' : quiet && 'step-quiet', on ? 'bg-accent-soft' : part ? 'bg-bg' : tx ? 'bg-surface-2' : 'hover:bg-surface-2')}>
+              <th scope="row" className={cx('relative max-w-0 w-[55%]', part || tx ? '!font-semibold' : '!font-normal')} style={{ paddingLeft: START + (level - 1) * STEP }}>
+                <Branch lines={lines} wide={!!method && !off} />
                 <span className="flex items-center gap-2 min-h-[19px]">
                   {open !== undefined
                     ? <span aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(node.path); }} className={cx('flex text-muted', !open && '-rotate-90')}><Icon name="down" size={14} /></span>
-                    : (off ? 'power' : ICON[node.kind]) && <span className="flex text-muted"><Icon name={off ? 'power' : ICON[node.kind]} size={14} /></span>}
+                    : <span className="flex justify-center w-[14px] shrink-0 text-muted">{(off || ICON[node.kind]) && <Icon name={off ? 'power' : ICON[node.kind]} size={14} />}</span>}
                   {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
-                  <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', off && 'text-muted line-through')}>{describe(node, src)}</span>
+                  <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', quiet && 'text-muted', off && 'text-muted line-through')}>{describe(node, src)}</span>
                   {node.kind === 'bp' && <span className="text-muted">nama, parameter</span>}
                 </span>
               </th>
               <td className="l text-muted">{method && !off && saves(node)}</td>
               <td>{shown && <>{hits.length > 1 && <span className="text-muted">{hits.length}× </span>}{fmtMs(shown.duration)}</>}</td>
               <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'isi salah' : shown.status || 'gagal'}</span>
-                : off ? <span className="text-muted">Nonaktif</span> : node.kind === 'transaction' ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td>
+                : off ? <span className="text-muted">Nonaktif</span> : failed ? <span className="font-medium text-bad">{failed} gagal</span> : tx ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td>
             </tr>
           );
         })}

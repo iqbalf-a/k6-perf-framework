@@ -20,6 +20,7 @@
     --surface-2: #2a3038;
     --border: #39414b;
     --border-soft: #2d343d;
+    --branch: #56616e;        /* garis cabang di daftar langkah */
     --text: #d3d9e0;
     --head: #f3f6f9;
     --muted: #9fa9b5;
@@ -57,6 +58,7 @@
     --surface-2: #f1f4f8;
     --border: #c4ced8;
     --border-soft: #e1e7ed;
+    --branch: #a3b0bd;
     --text: #26323f;
     --head: #0f1c2b;
     --muted: #52606d;
@@ -123,6 +125,12 @@
   .grid-table tbody th { @apply text-left font-medium text-head; }
   .grid-table tbody tr:last-child > * { @apply border-b-0; }
   .grid-table .l { @apply text-left; }
+
+  /* Langkah test: garis hanya memisahkan transaksi; isinya diikat garis cabang (StepTable.jsx). */
+  .step-table tbody th, .step-table tbody td { @apply border-b-0 py-[5px]; }
+  .step-table .step-tx > *, .step-table .step-part > * { @apply border-t border-border-soft py-[7px]; }
+  .step-table .step-quiet > * { @apply py-1 text-[13px]; }
+  .bg-branch { background: var(--branch); }
 
   /* ── Markdown prose (docs are injected via dangerouslySetInnerHTML, so
         descendants can't take inline utilities — styled here) ─────────────── */
