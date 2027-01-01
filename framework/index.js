@@ -1,12 +1,12 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// framework/index.js — BARREL
-// Satu titik import untuk seluruh API framework. Cukup:
+// framework/index.js: BARREL
+// Single import point for the entire framework API. Simply:
 //
 //   import { runScript, transaction, api, batch, addAutoHeader, loadCSV }
-//     from '<relatif>/framework/index.js';
+//     from '<relative>/framework/index.js';
 //
-// Tidak perlu lagi mengimpor dari banyak file lib/... satu per satu.
-// Untuk scenario, import config dari sini juga (MODE, createOptions, dispatchVu).
+// No need to import from individual lib/... files.
+// Scenarios also import their config from here (MODE, createOptions, dispatchVu).
 // ─────────────────────────────────────────────────────────────────────────────
 
 // ── Core / config & runner ────────────────────────────────────────────────────

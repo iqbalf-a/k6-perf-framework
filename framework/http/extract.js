@@ -8,8 +8,8 @@ function saveToSession(name, value) {
     if (value === null || value === undefined) return;
     const session = getSession();
     session[name] = value;
-    // Alias praktis: accessToken, authToken, dll juga tersedia sebagai session.token.
-    // Token non-auth (csrf, refresh, pagination) tidak boleh menimpanya.
+    // Convenience alias: accessToken, authToken, etc. are also available as session.token.
+    // Non-auth tokens (csrf, refresh, pagination) must not overwrite it.
     const lower = name.toLowerCase();
     if (lower.includes('token') && !NON_AUTH_TOKEN.test(lower)) {
         session.token = value;
@@ -23,9 +23,9 @@ function saveAllToSession(name, values) {
     values.forEach((v, i) => { session[`${name}_${i + 1}`] = v; });
 }
 
-// Nilai lama (dari request atau iterasi sebelumnya) tidak boleh terpakai lagi:
-// loop `while (session.nextToken)` tidak akan berhenti, atau request berikutnya
-// memakai id milik data lain.
+// An old value (from an earlier request or iteration) must not be reused: a loop
+// `while (session.nextToken)` would never stop, or a later request would use an id
+// that belongs to other data.
 function forget(name) {
     const session = getSession();
     if (name in session && session.token === session[name]) delete session.token;
@@ -33,19 +33,19 @@ function forget(name) {
     if (`${name}_count` in session) saveAllToSession(name, []);
 }
 
-// notFound: 'warning' (default) — console.warn, lanjut (setara NOTFOUND=WARNING di VuGen)
-//           'error'             — console.error, lanjut
-//           'ignore'            — silent, cocok untuk loop/pagination yang memang boleh kosong
+// notFound: 'warning' (default): console.warn, continue (equivalent to NOTFOUND=WARNING in VuGen)
+//           'error'            : console.error, continue
+//           'ignore'           : silent, for loops/pagination that may legitimately be empty
 function handleNotFound(name, path, notFound) {
     forget(name);
     if (notFound === 'ignore') return;
-    const msg = `[extract] NOTFOUND "${path}" → session.${name} tidak diset`;
+    const msg = `[extract] NOTFOUND "${path}" → session.${name} was not set`;
     if (notFound === 'error') console.error(msg);
     else                      console.warn(msg);
 }
 
 export function extractHeader(res, header, name, notFound = 'warning') {
-    // Nama header tidak case-sensitive; k6 menormalkannya jadi 'X-Session-Id'.
+    // Header names are case-insensitive; k6 normalizes them to 'X-Session-Id'.
     const lower = String(header).toLowerCase();
     const key   = Object.keys(res.headers || {}).find(k => k.toLowerCase() === lower);
     const value = key === undefined ? undefined : res.headers[key];
@@ -57,15 +57,15 @@ export function extractHeader(res, header, name, notFound = 'warning') {
     return value;
 }
 
-// all: false (default) → session[name] = nilai (single atau array apa adanya)
-// all: true            → session[name_1..n] + session[name_count]  (ordinal, setara Select Ordinal: All VuGen)
+// all: false (default) → session[name] = value (single or array as is)
+// all: true            → session[name_1..n] + session[name_count]  (ordinal, equivalent to Select Ordinal: All in VuGen)
 export function extractJsonpath(res, path, name, all = false, notFound = 'warning') {
     let body;
     try {
         body = JSON.parse(res.body);
     } catch (e) {
         forget(name);
-        console.error(`[extract] Gagal parse JSON untuk path "${path}": ${e.message}`);
+        console.error(`[extract] Could not parse JSON for path "${path}": ${e.message}`);
         return null;
     }
     return extractFromJson(body, path, name, all, notFound);
@@ -89,8 +89,8 @@ function extractFromJson(body, path, name, all = false, notFound = 'warning') {
     return result;
 }
 
-// all: false → capture group pertama, match pertama saja
-// all: true  → semua match (ordinal: name_1..n, name_count)
+// all: false → first capture group, first match only
+// all: true  → all matches (ordinal: name_1..n, name_count)
 export function extractRegex(res, pattern, name, all = false, notFound = 'warning') {
     if (!all) {
         const value = res.body?.match(pattern)?.[1];
@@ -112,7 +112,7 @@ export function extractRegex(res, pattern, name, all = false, notFound = 'warnin
     return matches;
 }
 
-// Nilai di antara teks `left` dan `right` (setara LB/RB di web_reg_save_param).
+// Value between the `left` and `right` texts (equivalent to LB/RB in web_reg_save_param).
 export function extractBoundary(res, left, right, name, all = false, notFound = 'warning') {
     const matches = left || right ? between(res.body, left, right) : [];
     if (matches.length === 0) {
@@ -125,8 +125,8 @@ export function extractBoundary(res, left, right, name, all = false, notFound = 
     return value;
 }
 
-// Jalankan semua extract milik satu response. Body JSON di-parse SEKALI walau ada
-// banyak extract jsonpath — response besar × banyak extract terasa di CPU load generator.
+// Runs every extract of one response. The JSON body is parsed ONCE even with many
+// jsonpath extracts: a large response × many extracts is noticeable on the load generator CPU.
 export function runExtract(res, extracts) {
     let body, parsed = false, parseError = null;
     extracts.forEach(e => {
@@ -140,7 +140,7 @@ export function runExtract(res, extracts) {
                 if (parseError) {
                     forget(e.name);
                     if (e.notFound !== 'ignore') {
-                        console.error(`[extract] Response bukan JSON valid — session.${e.name} tidak diset (path "${e.path}"): ${parseError.message}`);
+                        console.error(`[extract] The response is not valid JSON, so session.${e.name} was not set (path "${e.path}"): ${parseError.message}`);
                     }
                 } else {
                     extractFromJson(body, e.path, e.name, e.all, e.notFound);
@@ -149,7 +149,7 @@ export function runExtract(res, extracts) {
             case 'header': extractHeader(res, e.header, e.name, e.notFound); break;
             case 'regex':  extractRegex(res, e.pattern, e.name, e.all, e.notFound); break;
             case 'boundary': extractBoundary(res, e.left, e.right, e.name, e.all, e.notFound); break;
-            default: console.warn(`[extract] type "${e.type}" tidak dikenal untuk "${e.name}" — pakai jsonpath, header, regex, atau boundary.`);
+            default: console.warn(`[extract] unknown type "${e.type}" for "${e.name}": use jsonpath, header, regex, or boundary.`);
         }
     });
 }

@@ -16,9 +16,9 @@ export function DocsModule({ active, path, go }) {
   const box = React.useRef(null);
   const doc = path.join('/');
 
-  React.useEffect(() => { if (active) system.set({ path: 'Panduan' }); }, [active]);
+  React.useEffect(() => { if (active) system.set({ path: 'Guide' }); }, [active]);
   React.useEffect(() => {
-    let alive = true; // pindah halaman cepat: respons lama tidak boleh menimpa yang baru
+    let alive = true; // quick page switches: an old response must not overwrite a newer one
     box.current.scrollTop = 0;
     getJson(`/api/docs/${doc}`)
       .then((d) => alive && setPage({ path: doc, ...renderMarkdown(d.content) }))
@@ -39,7 +39,7 @@ export function DocsModule({ active, path, go }) {
     update();
   }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Link antar halaman docs berupa path file .md, jadi ditangani sendiri.
+  // Links between docs pages are .md file paths, so they are handled here.
   const onClick = (e) => {
     const href = e.target.closest('a')?.getAttribute('href');
     if (!href || /^(https?:|mailto:)/.test(href)) return;
@@ -50,7 +50,7 @@ export function DocsModule({ active, path, go }) {
   };
 
   return (
-    <Workspace label="Daftar panduan" side={(
+    <Workspace label="Guide contents" side={(
       <div className="overflow-auto scroll-thin pb-3">
         {DOCS_NAV.map((s) => (
           <React.Fragment key={s.title}>
@@ -61,12 +61,12 @@ export function DocsModule({ active, path, go }) {
       </div>
     )}>
       <div ref={box} onScroll={update} className="flex gap-12 items-start h-full overflow-auto scroll-thin bg-surface py-9 px-10">
-        {!ready && <p className="m-0 text-muted">Memuat…</p>}
+        {!ready && <p className="m-0 text-muted">Loading…</p>}
         {ready?.error && <Notice>{ready.error}</Notice>}
         {ready?.html && <article className="prose-doc flex-1 min-w-0 max-w-[760px] pb-16" onClick={onClick} dangerouslySetInnerHTML={{ __html: ready.html }} />}
         {toc.length > 0 && (
-          <nav aria-label="Daftar isi" className="docs-toc w-[200px] shrink-0 sticky top-0 max-h-full overflow-y-auto scroll-thin">
-            <h2 className="m-0 mb-2.5 pl-3 text-[12.5px] font-semibold text-head">Di halaman ini</h2>
+          <nav aria-label="Table of contents" className="docs-toc w-[200px] shrink-0 sticky top-0 max-h-full overflow-y-auto scroll-thin">
+            <h2 className="m-0 mb-2.5 pl-3 text-[12.5px] font-semibold text-head">On this page</h2>
             <ul className="list-none grid gap-px m-0 p-0">
               {toc.map((t) => (
                 <li key={t.id} className={cx(t.level === 3 && 'lvl3')}>

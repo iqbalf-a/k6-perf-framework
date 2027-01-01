@@ -5,15 +5,15 @@ import { Panel } from './common.jsx';
 
 const quote = (v) => (typeof v === 'string' ? `"${v.replace(/"/g, '""')}"` : v ?? '');
 
-// BOM supaya Excel membaca UTF-8 dengan benar.
+// BOM so Excel reads UTF-8 correctly.
 const downloadCsv = (lines, filename) => download(['\uFEFF', lines.join('\r\n')], 'text/csv', filename);
 
-/* Tabel dengan sort, pencarian, dan ekspor CSV.
+/* Table with sorting, search, and CSV export.
    columns: [{ key, label, format?(v,row), csv?(v,row), className?(v,row) }]
-     kolom tanpa `format` = teks (rata kiri); kolom dengan `format` = angka (rata kanan)
-   actions: tombol tambahan sebelum kotak cari; children: isi di atas tabel
-   onRow(baris): dipanggil saat baris diklik (kolom pertama jadi tombol)
-   searchKey / filterKey: kolom untuk kotak cari / dropdown (opsional) */
+     columns without `format` = text (left-aligned); columns with `format` = numbers (right-aligned)
+   actions: extra buttons before the search box; children: content above the table
+   onRow(row): called when a row is clicked (the first column becomes a button)
+   searchKey / filterKey: column for the search box / dropdown (optional) */
 export function DataTable({ title, columns, rows, file, initialSort, searchKey, searchHint, filterKey, filterHint, actions, className, onRow, initialDir = 'desc', empty }) {
   const [sort, setSort] = React.useState({ key: initialSort, dir: initialDir });
   const [search, setSearch] = React.useState('');
@@ -28,7 +28,7 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
       .sort((a, b) => cmp(a[sort.key], b[sort.key]) * (sort.dir === 'asc' ? 1 : -1));
   }, [rows, search, filter, sort, searchKey, filterKey]);
 
-  // Klik pertama: teks A→Z, angka terbesar dulu.
+  // First click: text A→Z, numbers largest first.
   const toggle = (c) => setSort((s) => (s.key === c.key
     ? { key: c.key, dir: s.dir === 'asc' ? 'desc' : 'asc' }
     : { key: c.key, dir: c.format ? 'desc' : 'asc' }));
@@ -39,7 +39,7 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
   ], file);
 
   return (
-    <Panel className={className} title={<>{title} <span className="font-normal text-muted tabular-nums">{shown.length === rows.length ? rows.length : `${shown.length} dari ${rows.length}`}</span></>}
+    <Panel className={className} title={<>{title} <span className="font-normal text-muted tabular-nums">{shown.length === rows.length ? rows.length : `${shown.length} of ${rows.length}`}</span></>}
       actions={(
         <>
           {actions}
@@ -53,7 +53,7 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
           <button type="button" className={BTN_GHOST} onClick={exportCsv} disabled={shown.length === 0}><Icon name="downArrow" size={14} />Export CSV</button>
         </>
       )}>
-      <table className="grid-table" aria-label={`Tabel ${title}`}>
+      <table className="grid-table" aria-label={`Table ${title}`}>
         <thead>
           <tr>
             {columns.map((c) => {
@@ -74,7 +74,7 @@ export function DataTable({ title, columns, rows, file, initialSort, searchKey, 
               {columns.map((c, n) => <td key={c.key} title={c.format ? undefined : r[c.key]} className={cx(!c.format && 'l max-w-[360px] truncate', c.className?.(r[c.key], r))}>{c.format ? c.format(r[c.key], r) : onRow && n === 0 ? <button type="button" className="border-0 bg-transparent p-0 text-head font-medium">{r[c.key]}</button> : r[c.key]}</td>)}
             </tr>
           ))}
-          {shown.length === 0 && <tr><td colSpan={columns.length} className="l text-muted">{(!rows.length && empty) || 'Tidak ada baris yang cocok.'}</td></tr>}
+          {shown.length === 0 && <tr><td colSpan={columns.length} className="l text-muted">{(!rows.length && empty) || 'No matching rows.'}</td></tr>}
         </tbody>
       </table>
     </Panel>

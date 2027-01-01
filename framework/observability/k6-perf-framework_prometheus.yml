@@ -7,7 +7,7 @@ scrape_configs:
     static_configs:
       - targets: ["localhost:9090"]
 
-  # k6 HTTP stats endpoint (opsional — aktifkan jika pakai k6 --out statsd/http)
+  # k6 HTTP stats endpoint (optional: enable it when using k6 --out statsd/http)
   # - job_name: "k6"
   #   static_configs:
   #     - targets: ["<k6-host>:6565"]

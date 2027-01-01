@@ -1,5 +1,5 @@
 import React from 'react';
-import { fmtMs } from '../lib/format.js';
+import { fmtMs, plural } from '../lib/format.js';
 import { headerFlow, readExtract, readText, walk } from '../lib/scriptTree.js';
 import { BTN_ICON, cx, METHOD_COLOR } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
@@ -11,30 +11,30 @@ export const countOf = (node, kind) => { let n = 0; walk(node.children || [], (c
 
 const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', block: 'code', delay: 'clock', code: 'code' };
 
-/* Langkah header: [sebutan, ikon]. */
+/* Header steps: [label, icon]. */
 export const HEADER = {
-  addAutoHeader:    ['Header otomatis', 'headerAll'],
-  addHeader:        ['Header sekali pakai', 'headerOnce'],
-  deleteAutoHeader: ['Hentikan header otomatis', 'x'],
-  clearAutoHeaders: ['Hentikan semua header otomatis', 'x'],
+  addAutoHeader:    ['Auto header', 'headerAll'],
+  addHeader:        ['One-time header', 'headerOnce'],
+  deleteAutoHeader: ['Stop auto header', 'x'],
+  clearAutoHeaders: ['Stop all auto headers', 'x'],
 };
 const headerReach = (node, used) => {
-  if (node.fn === 'deleteAutoHeader' || node.fn === 'clearAutoHeaders') return 'Tidak dikirim lagi sesudah ini';
-  if (!used) return 'Tidak dipakai request di Tree ini';
-  return node.fn === 'addHeader' ? 'Hanya 1 request berikutnya' : `Semua request sesudahnya (${used})`;
+  if (node.fn === 'deleteAutoHeader' || node.fn === 'clearAutoHeaders') return 'No longer sent after this';
+  if (!used) return 'Not used by any request in this tree';
+  return node.fn === 'addHeader' ? 'Next request only' : `All following requests (${used})`;
 };
 
 export function describe(node, src) {
   switch (node.kind) {
     case 'off':         return node.inner.node ? describe(node.inner.node, node.inner.src) : short(node.inner.text);
     case 'bp':          return prop(node, 'name') ? readText(prop(node, 'name')) : 'Business Process';
-    case 'init':        return 'Sekali per VU';
-    case 'fn':          return 'Tiap iterasi';
+    case 'init':        return 'Once per VU';
+    case 'fn':          return 'Every iteration';
     case 'transaction': return readText(node.name.source);
-    case 'batch':       return 'Kirim bersamaan';
-    case 'block':       return `${node.keyword === 'if' ? 'Bila' : 'Ulangi'} ${short(node.condition.source, 50)}`;
-    case 'api':         return readText(prop(node, 'url') || prop(node, 'name') || "''") || '(URL kosong)';
-    case 'delay':       return `Jeda ${node.args.map((a) => a.source).join(' sampai ')} detik`;
+    case 'batch':       return 'Send in parallel';
+    case 'block':       return `${node.keyword === 'if' ? 'If' : 'Repeat'} ${short(node.condition.source, 50)}`;
+    case 'api':         return readText(prop(node, 'url') || prop(node, 'name') || "''") || '(empty URL)';
+    case 'delay':       return `Think time ${node.args.map((a) => a.source).join(' to ')} s`;
     case 'header':      return [HEADER[node.fn][0], node.args[0] && readText(node.args[0].source)].filter(Boolean).join(' ');
     default:            return short(src.slice(node.start, node.end));
   }
@@ -44,11 +44,11 @@ const saves = (node) => {
   const list = node.object.items.find((it) => it.key === 'extract')?.array?.items;
   if (!list?.length) return '';
   const names = list.map((e) => readExtract(e)?.name).filter(Boolean);
-  return names.length === 1 && list.length === 1 ? names[0] : `${list.length} variabel`;
+  return names.length === 1 && list.length === 1 ? names[0] : plural(list.length, 'variable');
 };
 
-/* Baris yang tampil: "Tiap iterasi" hanya perlu disebut bila ada bagian "Sekali per VU".
-   lines: untuk tiap induk, apakah garis cabangnya masih berlanjut ke bawah baris ini. */
+/* Visible rows: "Every iteration" is only mentioned when there is a "Once per VU" section.
+   lines: for each parent, whether its branch line continues below this row. */
 export function visibleRows(roots, closed) {
   const rows = [];
   const collect = (nodes, level, parents = []) => nodes.forEach((node, i) => {
@@ -64,9 +64,9 @@ export function visibleRows(roots, closed) {
   return rows;
 }
 
-const START = 14, STEP = 24;   // px: tepi kiri tabel, dan lebar satu tingkat
+const START = 14, STEP = 24;   // px: left edge of the table, and the width of one level
 
-/* Garis cabang dari induk ke langkah ini. */
+/* Branch line from the parent to this step. */
 function Branch({ lines, wide }) {
   return lines.map((more, i) => {
     const own = i === lines.length - 1, left = START + i * STEP + 7;
@@ -79,8 +79,8 @@ function Branch({ lines, wide }) {
   });
 }
 
-/* Langkah test. Keyboard: panah, Home/End; Alt+↑/↓ menggeser; Ctrl+/ menonaktifkan; Delete menghapus.
-   calls & matches: hasil uji terakhir (lihat testResults.js). */
+/* Test steps. Keyboard: arrows, Home/End; Alt+↑/↓ moves; Ctrl+/ disables; Delete deletes.
+   calls & matches: last test results (see testResults.js). */
 export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, onRemove, calls, matches }) {
   const [closed, setClosed] = React.useState(() => new Set());
   const ref = React.useRef(null);
@@ -90,12 +90,12 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   const branches = []; walk(roots, (n) => { if (n.kind === 'transaction') branches.push(n.path); });
   const allClosed = branches.length > 0 && branches.every((p) => closed.has(p));
   const closeAll = () => {
-    const parent = branches.find((p) => selected.startsWith(`${p}.`));   // pilihan tidak boleh tersembunyi
+    const parent = branches.find((p) => selected.startsWith(`${p}.`));   // the selection must not be hidden
     if (!allClosed && parent && !onSelect(parent)) return;
     setClosed(new Set(allClosed ? [] : branches));
   };
 
-  // Baris terpilih yang tersembunyi di dalam cabang tertutup: buka cabangnya.
+  // The selected row is hidden inside a collapsed branch: expand it.
   React.useEffect(() => {
     setClosed((s) => { const next = new Set([...s].filter((p) => !selected.startsWith(`${p}.`))); return next.size === s.size ? s : next; });
   }, [selected]);
@@ -119,9 +119,9 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   };
 
   return (
-    <table ref={ref} role="treegrid" aria-label="Langkah test" onKeyDown={onKeyDown} className="grid-table step-table">
-      <thead><tr><th scope="col" className="l !py-0"><span className="flex items-center gap-1">Transaksi dan request
-        {branches.length > 1 && <button type="button" onClick={closeAll} className={cx(BTN_ICON, '!h-[26px]')} title={allClosed ? 'Buka semua transaksi' : 'Tutup semua transaksi'} aria-label={allClosed ? 'Buka semua transaksi' : 'Tutup semua transaksi'}><Icon name={allClosed ? 'expand' : 'collapse'} size={14} /></button>}</span></th><th scope="col" className="l w-[20%]">Menyimpan</th><th scope="col" className="w-[13%]">Uji terakhir</th><th scope="col" className="w-[12%]">Status</th></tr></thead>
+    <table ref={ref} role="treegrid" aria-label="Test steps" onKeyDown={onKeyDown} className="grid-table step-table">
+      <thead><tr><th scope="col" className="l !py-0"><span className="flex items-center gap-1">Transactions and requests
+        {branches.length > 1 && <button type="button" onClick={closeAll} className={cx(BTN_ICON, '!h-[26px]')} title={allClosed ? 'Expand all transactions' : 'Collapse all transactions'} aria-label={allClosed ? 'Expand all transactions' : 'Collapse all transactions'}><Icon name={allClosed ? 'expand' : 'collapse'} size={14} /></button>}</span></th><th scope="col" className="l w-[20%]">Saves</th><th scope="col" className="w-[13%]">Last test</th><th scope="col" className="w-[12%]">Status</th></tr></thead>
       <tbody>
         {rows.map(({ node, level, open, lines }) => {
           const off = node.kind === 'off', real = off ? node.inner.node || { kind: 'code' } : node;
@@ -142,14 +142,14 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
                     : <span className="flex justify-center w-[14px] shrink-0 text-muted">{icon && <Icon name={icon} size={14} />}</span>}
                   {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
                   <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', quiet && 'text-muted', off && 'text-muted line-through')}>{header ? <>{HEADER[real.fn][0]}{real.args[0] && <span className={cx('ml-2 font-mono text-[12.5px]', !off && 'text-text')}>{readText(real.args[0].source)}</span>}</> : describe(node, src)}</span>
-                  {node.kind === 'bp' && <span className="text-muted">nama, parameter</span>}
+                  {node.kind === 'bp' && <span className="text-muted">name, parameters</span>}
                 </span>
               </th>
               {header && !off ? <td colSpan={3} className="l text-muted">{headerReach(node, uses.get(node.path))}</td> : <>
               <td className="l text-muted">{method && !off && saves(node)}</td>
               <td>{shown && <>{hits.length > 1 && <span className="text-muted">{hits.length}× </span>}{fmtMs(shown.duration)}</>}</td>
-              <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'isi salah' : shown.status || 'gagal'}</span>
-                : off ? <span className="text-muted">Nonaktif</span> : failed ? <span className="font-medium text-bad">{failed} gagal</span> : tx ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td></>}
+              <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'unexpected content' : shown.status || 'failed'}</span>
+                : off ? <span className="text-muted">Disabled</span> : failed ? <span className="font-medium text-bad">{failed} failed</span> : tx ? <span className="text-muted">{plural(countOf(node, 'api'), 'request')}</span> : null}</td></>}
             </tr>
           );
         })}

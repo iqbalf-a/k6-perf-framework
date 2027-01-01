@@ -5,17 +5,17 @@ import { BTN_GHOST, BTN_ICON, cx, INPUT } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 import { Messages, Notice } from './common.jsx';
 
-const LINE = 21, PAD = 12, MAX_RICH = 300_000;   // di atas ini: kotak teks biasa supaya mengetik tetap ringan
+const LINE = 21, PAD = 12, MAX_RICH = 300_000;   // above this: a plain text box so typing stays responsive
 const FONT = 'font-mono text-[13px] leading-[21px] [tab-size:4]';
 
-/* Kode yang bisa diedit penuh. error = pesan di atasnya. Untuk teks non-kode: plain.
-   names  : { session, data, parameter } untuk saran otomatis
-   reveal : { at } → kursor dipindah ke posisi itu saat berubah
-   insert : { name } → fungsi framework disisipkan di kursor saat berubah; { format } → indentasi dirapikan
-   onCaret: (posisi) dipanggil saat kursor pindah                                      */
+/* Fully editable code. error = message shown above it. For non-code text: plain.
+   names  : { session, data, parameter } for suggestions
+   reveal : { at } → the cursor moves to that position when it changes
+   insert : { name } → a framework function is inserted at the cursor when it changes; { format } → formats indentation
+   onCaret: (position) called when the cursor moves                                     */
 export function CodeArea({ error: problem, plain, ...props }) {
-  // Kode yang sedang diketik hampir selalu salah sesaat: tunggu berhenti mengetik dulu,
-  // supaya pesannya tidak muncul-hilang dan menggeser teks.
+  // Code being typed is almost always momentarily wrong: wait for a pause in typing,
+  // so the message does not flicker and shift the text.
   const [error, setError] = React.useState(problem);
   React.useEffect(() => {
     const t = setTimeout(() => setError(problem), problem ? 900 : 0);
@@ -37,7 +37,7 @@ const PlainText = ({ value, onChange, label, readOnly }) => (
 
 const Line = React.memo(({ html }) => <div className="h-[21px]" dangerouslySetInnerHTML={{ __html: html }} />);
 
-// execCommand menjaga Ctrl+Z browser, termasuk untuk perubahan yang dibuat editor ini.
+// execCommand keeps the browser's Ctrl+Z, including for changes made by this editor.
 function put(ta, start, end, text, from, to = from) {
   ta.focus({ preventScroll: true });
   ta.setSelectionRange(start, end);
@@ -45,7 +45,7 @@ function put(ta, start, end, text, from, to = from) {
   ta.setSelectionRange(from, to);
 }
 
-/* Teks yang diketik ada di <textarea> yang transparan; warnanya digambar persis di bawahnya. */
+/* Typed text lives in a transparent <textarea>; its colors are drawn exactly underneath. */
 function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, onCaret }) {
   const box = React.useRef(null), ta = React.useRef(null), ruler = React.useRef(null);
   const [caret, setCaret] = React.useState(0);
@@ -69,7 +69,7 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
 
   React.useEffect(() => {
     if (!insert || readOnly) return undefined;
-    // Ditunda: di dalam effect React mengembalikan isi textarea ke nilai lama.
+    // Deferred: inside an effect React resets the textarea to its old value.
     const t = setTimeout(() => {
       if (insert.format) { format(); return; }
       const el = ta.current, src = el.value, start = el.selectionStart, line = src.slice(src.lastIndexOf('\n', start - 1) + 1, start);
@@ -101,12 +101,12 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
   function format() {
     const el = ta.current, src = el.value, next = formatIndent(src);
     if (next === src) return;
-    // Kursor tetap di baris dan huruf yang sama.
+    // The cursor stays on the same line and character.
     const { line } = placeOf(src, el.selectionStart), past = src.slice(0, el.selectionStart).split('\n')[line].trimStart().length;
     const lines = next.split('\n'), row = lines[line], at = lines.slice(0, line).join('\n').length + (line ? 1 : 0) + Math.min(row.length, row.length - row.trimStart().length + past);
     put(el, 0, src.length, next, at); setHint(null); setCaret(at); show(next, at);
   }
-  // Tulis teks di start (menggantikan pilihan), sekalian import-nya.
+  // Write text at start (replacing the selection), along with its import.
   function place(start, { text, caret: at }, name) {
     const el = ta.current;
     put(el, start, el.selectionEnd, text, start + at);
@@ -117,12 +117,12 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
   const accept = (item) => {
     const el = ta.current, start = hint.from, src = el.value;
     const indent = /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', start - 1) + 1))[0];
-    // Sudah diikuti "(" atau ":" → cukup namanya.
+    // Already followed by "(" or ":" → just the name.
     const what = /^\s*[(:]/.test(src.slice(el.selectionEnd)) ? { text: item.label, caret: item.label.length } : expand(item.insert, indent);
     place(start, what, item.known && item.label);
   };
 
-  // ── Cari & ganti ───────────────────────────────────────────────────────────
+  // ── Find & replace ─────────────────────────────────────────────────────────
   const openFind = (both) => {
     const el = ta.current, picked = el.value.slice(el.selectionStart, el.selectionEnd);
     const query = picked && !picked.includes('\n') ? picked : find?.query || '';
@@ -164,7 +164,7 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
     if (mod && e.code === 'Space') { e.preventDefault(); ask(true); return; }
     const lineEdit = mod && e.key === '/' ? commentLines(src, a, b) : e.key === 'Tab' && !e.shiftKey && src.slice(a, b).includes('\n') ? indentLines(src, a, b) : null;
     if (lineEdit) { e.preventDefault(); put(el, lineEdit.start, lineEdit.end, lineEdit.text, lineEdit.from, lineEdit.to); return; }
-    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); put(el, a, b, '    ', a + 4); return; }   // Shift+Tab tetap untuk pindah fokus
+    if (e.key === 'Tab' && !e.shiftKey) { e.preventDefault(); put(el, a, b, '    ', a + 4); return; }   // Shift+Tab still moves the focus
     if (e.key === 'Enter' && !mod && !e.nativeEvent.isComposing) { e.preventDefault(); const n = newLine(src, a, b); put(el, a, b, n.text, a + n.caret); show(el.value, a + n.caret); }
   };
 
@@ -173,23 +173,23 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
   return (
     <div className="relative row-start-2 grid grid-rows-[auto_minmax(0,1fr)] min-h-0 min-w-0">
       {find ? (
-        <div role="search" aria-label="Cari di kode" className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-border bg-surface-2"
+        <div role="search" aria-label="Find in code" className="flex flex-wrap items-center gap-2 px-3 py-1.5 border-b border-border bg-surface-2"
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); closeFind(); } else if (e.key === 'F3') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }}>
-          <input aria-label="Cari" autoFocus value={find.query} placeholder="Cari" onChange={(e) => search(e.target.value)} onFocus={(e) => e.target.select()}
+          <input aria-label="Find" autoFocus value={find.query} placeholder="Find" onChange={(e) => search(e.target.value)} onFocus={(e) => e.target.select()}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }} className={cx(INPUT, '!w-[220px] !h-7 font-mono text-[13px]')} />
-          <span role="status" className="min-w-[76px] text-[12.5px] text-muted tabular-nums">{find.query ? hits.length ? `${Math.min(find.at, hits.length - 1) + 1} dari ${hits.length}` : 'Tidak ada' : ''}</span>
-          <button type="button" className={BTN_ICON} aria-label="Sebelumnya" title="Sebelumnya (Shift+F3)" disabled={!hits.length} onClick={() => step(-1)}><Icon name="up" /></button>
-          <button type="button" className={BTN_ICON} aria-label="Berikutnya" title="Berikutnya (F3)" disabled={!hits.length} onClick={() => step(1)}><Icon name="downArrow" /></button>
+          <span role="status" className="min-w-[76px] text-[12.5px] text-muted tabular-nums">{find.query ? hits.length ? `${Math.min(find.at, hits.length - 1) + 1} of ${hits.length}` : 'No results' : ''}</span>
+          <button type="button" className={BTN_ICON} aria-label="Previous" title="Previous (Shift+F3)" disabled={!hits.length} onClick={() => step(-1)}><Icon name="up" /></button>
+          <button type="button" className={BTN_ICON} aria-label="Next" title="Next (F3)" disabled={!hits.length} onClick={() => step(1)}><Icon name="downArrow" /></button>
           {find.both ? (
             <>
-              <input aria-label="Ganti dengan" value={find.replace} placeholder="Ganti dengan" onChange={(e) => setFind({ ...find, replace: e.target.value })}
+              <input aria-label="Replace with" value={find.replace} placeholder="Replace with" onChange={(e) => setFind({ ...find, replace: e.target.value })}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); replaceOne(e); } }} className={cx(INPUT, '!w-[200px] !h-7 font-mono text-[13px]')} />
-              <button type="button" className={BTN_GHOST} disabled={!hits.length} onClick={replaceOne}>Ganti</button>
-              <button type="button" className={BTN_GHOST} disabled={!hits.length} onClick={replaceAll}>Ganti semua</button>
+              <button type="button" className={BTN_GHOST} disabled={!hits.length} onClick={replaceOne}>Replace</button>
+              <button type="button" className={BTN_GHOST} disabled={!hits.length} onClick={replaceAll}>Replace all</button>
             </>
-          ) : !readOnly && <button type="button" className={BTN_GHOST} onClick={() => setFind({ ...find, both: true })}>Ganti…</button>}
+          ) : !readOnly && <button type="button" className={BTN_GHOST} onClick={() => setFind({ ...find, both: true })}>Replace…</button>}
           <span className="flex-1" />
-          <button type="button" className={BTN_ICON} aria-label="Tutup pencarian" title="Tutup (Esc)" onClick={closeFind}><Icon name="x" /></button>
+          <button type="button" className={BTN_ICON} aria-label="Close search" title="Close (Esc)" onClick={closeFind}><Icon name="x" /></button>
         </div>
       ) : <span />}
       <div ref={box} className={cx(FONT, 'relative overflow-auto scroll-thin bg-surface')}>
@@ -207,7 +207,7 @@ function CodeEditor({ value, onChange, label, readOnly, names, reveal, insert, o
               onChange={typed} onSelect={moved} onKeyDown={onKeyDown} onBlur={() => setHint(null)}
               className={cx(FONT, 'relative [grid-area:1/1] w-full h-full resize-none overflow-hidden border-0 bg-transparent text-transparent caret-head py-3 pl-4 pr-0 whitespace-pre focus:outline-none selection:bg-accent/30 selection:text-transparent')} />
             {hint && (
-              <ul id={listId} role="listbox" aria-label="Saran" className="absolute z-20 m-0 p-1 list-none w-max min-w-[220px] max-w-[520px] max-h-[224px] overflow-auto scroll-thin bg-surface border border-border rounded shadow-xl"
+              <ul id={listId} role="listbox" aria-label="Suggestions" className="absolute z-20 m-0 p-1 list-none w-max min-w-[220px] max-w-[520px] max-h-[224px] overflow-auto scroll-thin bg-surface border border-border rounded shadow-xl"
                 style={{ left: popup.left, ...(above ? { top: popup.top - 4, transform: 'translateY(-100%)' } : { top: popup.top + LINE + 2 }) }}>
                 {hint.items.map((it, i) => (
                   <li key={it.label} id={`${listId}-${i}`} role="option" aria-selected={i === hint.at} ref={i === hint.at ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}

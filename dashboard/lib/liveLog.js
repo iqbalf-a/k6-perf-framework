@@ -1,37 +1,37 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Saringan log k6 untuk layar live. Satu API yang gagal di loadtest menghasilkan
-// ribuan baris per detik; mengirim semuanya membuat browser macet tanpa menambah
-// informasi. Yang dilakukan:
-//   - baris progres k6 ("running (…)") → angka progres, tidak dicetak
-//   - error/warning yang sama           → dicetak REPEAT kali, sisanya dihitung
-//   - selebihnya                        → dibatasi jumlah karakter per detik
+// k6 log filter for the live view. One failing API in a loadtest produces thousands
+// of lines per second; sending them all freezes the browser without adding any
+// information. What it does:
+//   - k6 progress lines ("running (…)") → progress figures, not printed
+//   - identical errors/warnings         → printed REPEAT times, the rest counted
+//   - everything else                   → limited in characters per second
 // ─────────────────────────────────────────────────────────────────────────────
 const REPEAT     = 10;
 const MAX_GROUPS = 100;
-const BURST      = 300_000;   // karakter: cukup untuk debug testhit secara utuh
+const BURST      = 300_000;   // characters: enough for a complete testhit debug log
 const PER_SECOND = 20_000;
 
 const LOG_LINE = /^time="([^"]*)" level=(\w+) msg="((?:[^"\\]|\\.)*)"/;
 const LEVEL    = { error: 'ERROR', warning: 'WARN ', info: 'INFO ' };
 const ESC      = { n: '\n', r: '', t: '\t' };
-const STOPPED  = 'test run stopped from REST API'; // tombol Stop, bukan error
+const STOPPED  = 'test run stopped from REST API'; // the Stop button, not an error
 const RUNNING  = /^running \(.*\), \d+\/\d+ VUs/;
 const PROGRESS = /^\S+\s.*\[\s*(\d+)%\s*\]/;
-// Threshold yang selalu lolos (trxThresholds di framework) hanya alat hitung per
-// transaksi, bukan aturan milik user: tidak perlu tampil di ringkasan.
+// Thresholds that always pass (trxThresholds in the framework) only make k6 count per
+// transaction. They are not the user's rules, so they stay out of the summary.
 const HELPER = /^ {4}trx_(?:duration|count|count_fail)\{transaction:.*\}$/;
 const HELPER_RESULT = /^ {4}\S+ '(?:p\(95\)|count)>=0' /;
 
-// Inti pesan tanpa bagian yang selalu berbeda, supaya error yang sama terkumpul.
+// The core of a message without the parts that always differ, so identical errors group together.
 const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter \d+/, '')
   .replace(/\/(?:\d{5,}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})(?=[/ ]|$)/gi, '/{id}').slice(0, 240);
 
 export function createLogFilter(now = Date.now) {
   const groups = new Map(); // key → { level, message, count }
   let quota = BURST, last = now(), skipped = 0, blank = false, progress = null;
-  let held = null;   // judul yang baru dicetak bila isinya ternyata bukan milik threshold di atas
+  let held = null;   // heading printed only if its content does not belong to the thresholds above
 
-  // Ringkasan akhir k6 tanpa blok threshold bantu. → baris yang ditampilkan
+  // k6's end summary without the helper threshold block. → line to display
   function summaryLine(line) {
     if (/^\s*█ THRESHOLDS\s*$/.test(line)) { held = [line]; return null; }
     if (held && !line.trim()) return null;
@@ -53,13 +53,13 @@ export function createLogFilter(now = Date.now) {
     g.count++;
     return {
       hidden: g.count > REPEAT,
-      note: g.count === REPEAT ? '\n… pesan yang sama berikutnya hanya dihitung, lihat "Error terbanyak"' : '',
+      note: g.count === REPEAT ? '\n… further identical messages are only counted, see "Top errors"' : '',
     };
   }
 
-  // Baris (tanpa \n) → teks yang ditampilkan, atau null bila disembunyikan.
+  // A line (without \n) → text to display, or null when hidden.
   function push(line, isStderr) {
-    if (!isStderr) { // banner, progres, dan ringkasan akhir: selalu sedikit, jangan dibatasi
+    if (!isStderr) { // banner, progress, and end summary: always short, never limited
       if (RUNNING.test(line)) return null;
       const p = PROGRESS.exec(line);
       if (p) { progress = Number(p[1]); return null; }
@@ -94,7 +94,7 @@ export function createLogFilter(now = Date.now) {
   return {
     push,
     get progress() { return progress; },
-    // Jumlah baris yang dilewati sejak pemanggilan terakhir.
+    // Number of lines skipped since the last call.
     takeSkipped() { const n = skipped; skipped = 0; return n; },
     top: (n = 8) => [...groups.values()].sort((a, b) => b.count - a.count).slice(0, n),
   };

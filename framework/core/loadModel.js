@@ -1,11 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Model beban — fungsi MURNI (tanpa import k6), supaya rumus yang dipakai engine
-// saat run dan yang ditampilkan dashboard selalu sama persis.
-// Dipakai: framework/core/config.js, dashboard (preview Load Profile), unit test.
+// Load model: PURE functions (no k6 import), so the formulas used by the engine
+// during a run and those shown in the dashboard are always identical.
+// Used by: framework/core/config.js, dashboard (Load Profile preview), unit tests.
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Bagi totalVus ke tiap bobot (percent) dengan metode largest-remainder:
-// jumlah hasil SELALU persis = totalVus. Bobot adalah rasio, tidak wajib 100%.
+// Splits totalVus over the weights (percent) with the largest-remainder method:
+// the sum is ALWAYS exactly totalVus. Weights are a ratio and need not total 100%.
 export function allocateVus(weights, totalVus) {
     const total = Math.max(0, Math.floor(Number(totalVus) || 0));
     const w     = weights.map(v => Math.max(0, Number(v) || 0));
@@ -14,20 +14,20 @@ export function allocateVus(weights, totalVus) {
 
     const raw   = w.map(v => v / sum * total);
     const users = raw.map(Math.floor);
-    let sisa    = total - users.reduce((a, b) => a + b, 0);
+    let left    = total - users.reduce((a, b) => a + b, 0);
 
-    // Sisa pembulatan diberikan ke fraksi terbesar lebih dulu. Bobot 0 tidak
-    // pernah kebagian sisa — BP 0% harus tetap 0 VU.
+    // The rounding remainder goes to the largest fraction first. Weight 0 never
+    // receives any of it: a BP at 0% must stay at 0 VUs.
     const order = raw
         .map((v, i) => ({ i, frac: v - Math.floor(v) }))
         .filter(o => w[o.i] > 0)
         .sort((a, b) => b.frac - a.frac);
-    for (let k = 0; sisa > 0; k++, sisa--) users[order[k % order.length].i] += 1;
+    for (let k = 0; left > 0; k++, left--) users[order[k % order.length].i] += 1;
     return users;
 }
 
-// Titik-titik tangga ramp-up: [{ t: menit, vus }], lalu hold di puncak.
-// rampStep <= 0 berarti simultan (semua VU mulai bersamaan).
+// Ramp-up step points: [{ t: minute, vus }], then hold at the peak.
+// rampStep <= 0 means all at once (every VU starts together).
 export function rampSteps(rampStep, rampInterval, total) {
     if (!(total > 0)) return [];
     if (!(rampStep > 0)) return [{ t: 0, vus: total }];
@@ -39,9 +39,9 @@ export function rampSteps(rampStep, rampInterval, total) {
     return steps;
 }
 
-// k6 hanya menghitung angka per tag bila ada threshold untuk tag itu. Threshold
-// yang selalu lolos ini membuat dashboard bisa menampilkan tiap transaksi saat test
-// berjalan. names = JSON array nama transaksi (env K6PERF_TRX, diisi dashboard).
+// k6 only computes figures per tag when a threshold exists for that tag. These
+// always-passing thresholds let the dashboard show each transaction while the test
+// runs. names = JSON array of transaction names (env K6PERF_TRX, set by the dashboard).
 export const TRX_ALWAYS = { trx_duration: 'p(95)>=0', trx_count: 'count>=0', trx_count_fail: 'count>=0' };
 export function trxThresholds(names) {
     if (!names) return {};

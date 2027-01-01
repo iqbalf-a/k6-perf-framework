@@ -1,9 +1,9 @@
-/* Perintah cURL → request. Mendukung "Copy as cURL (bash)" dan "(cmd)" dari
-   DevTools, termasuk beberapa perintah sekaligus. Fungsi murni. */
+/* cURL commands → requests. Supports "Copy as cURL (bash)" and "(cmd)" from
+   DevTools, including several commands at once. Pure functions. */
 
 const ANSI = { n: '\n', r: '\r', t: '\t', 0: '\0' };
 
-// cmd.exe: ^x di luar tanda kutip = x; ^ di akhir baris menyambung baris.
+// cmd.exe: ^x outside quotes = x; ^ at the end of a line continues it.
 function undoCmdEscape(text) {
   let out = '', quoted = false;
   for (let i = 0; i < text.length; i++) {
@@ -11,7 +11,7 @@ function undoCmdEscape(text) {
     if (c === '^' && !quoted) {
       i++;
       if (text[i] === '\r' && text[i + 1] === '\n') i++;
-      if (text[i] === '\n') { // ^⏎ dibuang; bila diikuti baris kosong, itu newline sungguhan
+      if (text[i] === '\n') { // ^ + newline is dropped; when followed by an empty line, it is a real newline
         if (text[i + 1] === '\r') i++;
         if (text[i + 1] === '\n') { out += '\n'; i++; }
       } else out += text[i] ?? '';
@@ -23,7 +23,7 @@ function undoCmdEscape(text) {
   return out;
 }
 
-// Teks shell → daftar perintah, tiap perintah = daftar argumen.
+// Shell text → list of commands, each command = list of arguments.
 function tokenize(text, windows) {
   const commands = [[]];
   let arg = null;
@@ -42,13 +42,13 @@ function tokenize(text, windows) {
       }
     } else if (!windows && c === "'") {
       const end = text.indexOf("'", i + 1);
-      if (end < 0) throw new Error("Tanda kutip ' tidak ditutup. Pastikan seluruh perintah cURL tersalin.");
+      if (end < 0) throw new Error("A single quote ' is not closed. Make sure the entire cURL command was copied.");
       arg = (arg ?? '') + text.slice(i + 1, end);
       i = end;
     } else if (c === '"') {
       arg ??= '';
       for (i++; text[i] !== '"'; i++) {
-        if (i >= text.length) throw new Error('Tanda kutip " tidak ditutup. Pastikan seluruh perintah cURL tersalin.');
+        if (i >= text.length) throw new Error('A double quote " is not closed. Make sure the entire cURL command was copied.');
         const next = text[i + 1];
         if (text[i] === '\\' && next === '\n') i++;
         else if (text[i] === '\\' && (next === '"' || next === '\\' || (!windows && (next === '$' || next === '`')))) { arg += next; i++; }
@@ -56,7 +56,7 @@ function tokenize(text, windows) {
       }
     } else if (c === '\\' && !windows) {
       const eol = /^\r?\n/.exec(text.slice(i + 1, i + 3));
-      if (eol) i += eol[0].length; // sambungan baris
+      if (eol) i += eol[0].length; // line continuation
       else arg = (arg ?? '') + (text[++i] ?? '');
     } else if (c === ';' || c === '&' || c === '|' || c === '\n') endCommand();
     else if (/\s/.test(c)) endArg();
@@ -66,7 +66,7 @@ function tokenize(text, windows) {
   return commands.filter((a) => /^curl(\.exe)?$/i.test(a[0] || ''));
 }
 
-// Opsi pendek → panjang, dan opsi bernilai yang tidak berpengaruh ke isi request.
+// Short → long options, and options with a value that do not affect the request.
 const SHORT = {
   X: 'request', H: 'header', d: 'data', F: 'form', u: 'user', b: 'cookie', A: 'user-agent', e: 'referer', G: 'get', I: 'head',
   o: 'output', w: 'write-out', m: 'max-time', x: 'proxy', E: 'cert', c: 'cookie-jar', T: 'upload-file', K: 'config', r: 'range', D: 'dump-header', U: 'proxy-user', y: 'speed-time', Y: 'speed-limit', C: 'continue-at', z: 'time-cond', P: 'ftp-port', Q: 'quote', t: 'telnet-option',
@@ -104,7 +104,7 @@ function toRequest(args) {
   let url = '', method = '', json = false, asQuery = false, head = false;
   const has = (name) => headers.some((h) => h.name.toLowerCase() === name);
   const addData = (value) => {
-    if (value.startsWith('@')) notes.push(`Isi body dari file ${value.slice(1)} tidak ikut disalin. Isi body-nya sendiri.`);
+    if (value.startsWith('@')) notes.push(`The body from file ${value.slice(1)} is not copied. Fill in the body yourself.`);
     else data.push(value);
   };
 
@@ -131,10 +131,10 @@ function toRequest(args) {
       case 'form': case 'form-string': form.push(value); break;
       case 'get': asQuery = true; break;
       case 'head': head = true; break;
-      default: // -k, -s, --compressed, dll: tidak mengubah isi request
+      default: // -k, -s, --compressed, etc.: do not change the request
     }
   }
-  if (!url) throw new Error('Ada perintah cURL tanpa URL.');
+  if (!url) throw new Error('A cURL command has no URL.');
   if (!/^[a-z][a-z\d+.-]*:\/\//i.test(url)) url = `http://${url}`;
 
   let body = data.join('&');
@@ -153,7 +153,7 @@ function toRequest(args) {
   }
   if (json && !has('content-type')) headers.push({ name: 'Content-Type', value: 'application/json' });
   if (body && !has('content-type')) {
-    // curl mengirim -d sebagai form; body yang jelas-jelas JSON hampir pasti lupa header-nya.
+    // curl sends -d as a form; a body that is clearly JSON most likely lacks its header.
     headers.push({ name: 'Content-Type', value: /^\s*[{[]/.test(body) ? 'application/json' : 'application/x-www-form-urlencoded' });
   }
   return { method: method || (head ? 'HEAD' : body ? 'POST' : 'GET'), url, headers, body, notes };
@@ -162,6 +162,6 @@ function toRequest(args) {
 export function parseCurl(text) {
   const windows = /\^"|\^[ \t]*\r?\n/.test(text);
   const commands = tokenize(windows ? undoCmdEscape(text) : text, windows);
-  if (!commands.length) throw new Error('Tidak ada perintah cURL. Di DevTools: klik kanan request → Copy → Copy as cURL.');
+  if (!commands.length) throw new Error('No cURL command found. In DevTools: right-click a request → Copy → Copy as cURL.');
   return commands.map(toRequest);
 }

@@ -1,6 +1,6 @@
-// Nilai di antara dua teks, setara LB/RB di web_reg_save_param. Fungsi murni,
-// dipakai extract (k6) dan pratinjau di dashboard.
-//   left / right kosong = dari awal / sampai akhir teks
+// Value between two texts, equivalent to LB/RB in web_reg_save_param. Pure function, used by
+// extract (k6) and by the preview in the dashboard.
+//   left / right empty = from the start / to the end of the text
 export function between(text, left = '', right = '') {
     const src = String(text ?? '');
     const found = [];

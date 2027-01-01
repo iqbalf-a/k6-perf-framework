@@ -1,6 +1,6 @@
-// Selisih dua keadaan session: { vars: yang baru/berubah, gone: yang hilang }. Fungsi murni.
-// last (Map nama → JSON) diperbarui di tempat.
-const MAX = 2000; // nilai panjang dipotong supaya baris log uji tetap wajar
+// Difference between two session states: { vars: new/changed, gone: removed }. Pure function.
+// last (Map name → JSON) is updated in place.
+const MAX = 2000; // long values are cut to keep test log lines reasonable
 
 export function trackChanges(last, session, skip = ['channel']) {
     const vars = {}, gone = [];

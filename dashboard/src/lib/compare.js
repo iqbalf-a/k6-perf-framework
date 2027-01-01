@@ -1,31 +1,31 @@
-/* Membandingkan dua hasil analisa (a = acuan, b = pembanding). Fungsi murni. */
-export const MIN_SAMPLE  = 30;  // di bawah ini percentile terlalu kasar untuk dinilai
-export const MIN_DIFF_MS = 10;  // selisih sekecil ini tidak berarti walau persennya besar
+/* Compares two analyses (a = baseline, b = comparison). Pure functions. */
+export const MIN_SAMPLE  = 30;  // below this, percentiles are too coarse to rate
+export const MIN_DIFF_MS = 10;  // a difference this small means nothing even when its percentage is large
 
 export const STATUS = {
-  slower: 'Lebih lambat', faster: 'Lebih cepat', error: 'Error naik', same: 'Setara',
-  few: 'Sampel sedikit', onlyA: 'Hanya di acuan', onlyB: 'Hanya di pembanding',
+  slower: 'Slower', faster: 'Faster', error: 'Errors up', same: 'Similar',
+  few: 'Few samples', onlyA: 'Baseline only', onlyB: 'This result only',
 };
 
-// Urutan awal tabel: yang perlu dilihat dulu di atas, lalu menurut besar perubahannya.
+// Initial table order: what needs attention first, then by size of change.
 const PRIORITY = ['faster', 'same', 'few', 'onlyA', 'onlyB', 'slower', 'error'];
 export const rankOf = (r) => PRIORITY.indexOf(r.status) * 1e6 + Math.min(1e5, Math.abs(r.pct ?? 0));
 
-// Perubahan dalam persen; null bila tidak bisa dihitung (acuan 0 / tidak ada data).
+// Change in percent; null when it cannot be computed (baseline 0 / no data).
 export const change = (a, b) => (a > 0 && b != null ? ((b - a) / a) * 100 : null);
 
 function judge(a, b, metric, limit) {
   if (!b) return 'onlyA';
   if (!a) return 'onlyB';
   if (Math.min(a.sample, b.sample) < MIN_SAMPLE) return 'few';
-  // Error yang naik lebih penting daripada waktu respons: request gagal sering justru cepat.
+  // More errors matter more than response time: failed requests are often fast.
   if (b.errorPct - a.errorPct >= 1) return 'error';
   const diff = b[metric] - a[metric], pct = change(a[metric], b[metric]);
   if (pct === null || Math.abs(diff) < MIN_DIFF_MS || Math.abs(pct) < limit) return 'same';
   return diff > 0 ? 'slower' : 'faster';
 }
 
-/* Gabungkan baris dua tabel menurut `keys`. metric: 'avg' | 'p90' | 'p95' | 'p99' */
+/* Merges the rows of two tables by `keys`. metric: 'avg' | 'p90' | 'p95' | 'p99' */
 export function compareRows(rowsA, rowsB, keys, metric, limit) {
   const idOf = (r) => keys.map((k) => r[k]).join('\0');
   const withError = (r) => r && { ...r, errorPct: r.sample ? (r.error / r.sample) * 100 : 0 };
@@ -45,26 +45,26 @@ export function compareRows(rowsA, rowsB, keys, metric, limit) {
 const sum = (arr) => arr.reduce((s, v) => s + (v || 0), 0);
 export const secondsOf = (r) => (r.buckets.length ? (r.timeRange.end - r.timeRange.start) / 1000 + 1 : 0);
 
-/* Angka keseluruhan. better: arah yang baik ('up' / 'down'), null = hanya keterangan. */
+/* Overall figures. better: the good direction ('up' / 'down'), null = information only. */
 export function summaryRows(a, b) {
   const per = (r, arr) => (secondsOf(r) ? sum(arr) / secondsOf(r) : 0);
   const row = (label, kind, better, get) => ({ label, kind, better, a: get(a), b: get(b) });
   return [
-    row('Durasi', 'duration', null, (r) => secondsOf(r) * 1000),
-    row('VU maksimum', 'count', null, (r) => r.statCards.vusMax),
-    row('Total request', 'count', null, (r) => r.statCards.totalReqs),
-    row('Rata-rata TPS', 'rate', 'up', (r) => per(r, r.series.tps)),
-    row('Rata-rata RPS (sukses)', 'rate', 'up', (r) => per(r, r.series.rps)),
-    row('Response time rata-rata', 'ms', 'down', (r) => r.statCards.avgDuration),
+    row('Duration', 'duration', null, (r) => secondsOf(r) * 1000),
+    row('Max VUs', 'count', null, (r) => r.statCards.vusMax),
+    row('Total requests', 'count', null, (r) => r.statCards.totalReqs),
+    row('Average TPS', 'rate', 'up', (r) => per(r, r.series.tps)),
+    row('Average RPS (successful)', 'rate', 'up', (r) => per(r, r.series.rps)),
+    row('Response time average', 'ms', 'down', (r) => r.statCards.avgDuration),
     row('Response time p90', 'ms', 'down', (r) => r.statCards.p90Duration),
     row('Response time p95', 'ms', 'down', (r) => r.statCards.p95Duration),
     row('Response time p99', 'ms', 'down', (r) => r.statCards.p99Duration),
-    row('Request gagal', 'percent', 'down', (r) => r.statCards.errorPct),
-    row('Check lolos', 'percent', 'up', (r) => r.statCards.checksSuccessRate),
+    row('Failed requests', 'percent', 'down', (r) => r.statCards.errorPct),
+    row('Checks passed', 'percent', 'up', (r) => r.statCards.checksSuccessRate),
   ];
 }
 
-/* Baik / buruk / netral untuk satu baris ringkasan. Persentase dinilai dari selisih poinnya. */
+/* Good / bad / neutral for one summary row. Percentages are rated by their point difference. */
 export function toneOf({ kind, better, a, b }, limit) {
   if (!better || a == null || b == null) return null;
   const diff = b - a;
@@ -73,17 +73,17 @@ export function toneOf({ kind, better, a, b }, limit) {
   return (diff > 0) === (better === 'up') ? 'good' : 'bad';
 }
 
-/* Hal yang membuat kedua test tidak setara, supaya angkanya tidak salah dibaca. */
+/* What makes the two tests not comparable, so the figures are not misread. */
 export function caveats(a, b) {
   const out = [];
   const far = (x, y) => Math.abs(x - y) > 0.1 * Math.max(x, y);
   const [va, vb] = [a.statCards.vusMax, b.statCards.vusMax];
-  if (far(va, vb)) out.push(`Jumlah VU berbeda (${va} dan ${vb}). Perubahan waktu respons bisa berasal dari bebannya, bukan dari aplikasinya.`);
-  if (far(secondsOf(a), secondsOf(b))) out.push('Durasi kedua test berbeda. Pakai filter waktu untuk membandingkan rentang yang sama, mis. tanpa ramp-up.');
+  if (far(va, vb)) out.push(`The number of VUs differs (${va} and ${vb}). Changes in response time may come from the load, not the application.`);
+  if (far(secondsOf(a), secondsOf(b))) out.push('The two tests have different durations. Use the time filter to compare the same range, e.g. without ramp-up.');
   return out;
 }
 
-/* Dua tampilan chart (buildChartView) → satu sumbu waktu berupa offset dari awal test.
+/* Two chart views (buildChartView) → one time axis as offsets from the test start.
    → { times, pick(fnView) → [dataA, dataB] } */
 export function alignViews(viewA, startA, viewB, startB, granularitySec) {
   const step = granularitySec * 1000;

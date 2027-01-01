@@ -1,4 +1,4 @@
-# File batch WAJIB CRLF: dengan LF saja, cmd.exe bisa gagal menemukan label
-# (goto :run) — terjadi mis. kalau repo diunduh sebagai ZIP di Linux/macOS.
+# Batch files MUST be CRLF: with LF only, cmd.exe may fail to find labels
+# (goto :run), e.g. when the repo is downloaded as a ZIP on Linux/macOS.
 *.cmd text eol=crlf
 *.bat text eol=crlf

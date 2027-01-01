@@ -1,4 +1,4 @@
-// Unit test hapus & pulihkan file workspace. Jalankan: npm test
+// Unit tests for deleting & restoring workspace files. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,7 +23,7 @@ const setup = (t) => {
 };
 const bp1 = { kind: 'bp', channel: 'A', bp: 'BP1' };
 
-test('hapus: pemakaian disebut, file dipindah, lalu kembali utuh', (t) => {
+test('delete: usage is reported, files are moved, then restored intact', (t) => {
     const { trash, has, text } = setup(t);
     assert.deepEqual(trash.inspect(bp1), { path: 'workspace/scripts/A/BP1', files: 2, scenarios: ['s1'], scripts: ['A/BP10', 'B/BP2'] });
     assert.deepEqual(trash.inspect({ kind: 'channel', channel: 'A' }), { path: 'workspace/scripts/A', files: 4, scenarios: ['s1', 's2'], scripts: ['B/BP2'] });
@@ -38,12 +38,12 @@ test('hapus: pemakaian disebut, file dipindah, lalu kembali utuh', (t) => {
     assert.throws(() => trash.restore(gone.id), { status: 404 });
 });
 
-test('pulihkan tidak menimpa file baru, dan membuat ulang foldernya', (t) => {
+test('restore does not overwrite a new file, and recreates its folder', (t) => {
     const { trash, has, write, text } = setup(t);
     const s = trash.remove({ kind: 'scenario', name: 's1' });
-    write('scenarios/s1.js', 'baru');
+    write('scenarios/s1.js', 'new');
     assert.throws(() => trash.restore(s.id), { status: 409 });
-    assert.equal(text('scenarios/s1.js'), 'baru');
+    assert.equal(text('scenarios/s1.js'), 'new');
     assert.equal(trash.list().length, 1);
 
     const b = trash.remove(bp1), c = trash.remove({ kind: 'channel', channel: 'A' });
@@ -53,12 +53,12 @@ test('pulihkan tidak menimpa file baru, dan membuat ulang foldernya', (t) => {
     assert.throws(() => trash.restore(c.id), { status: 409 });
 });
 
-test('hapus: hanya file workspace yang sah', (t) => {
+test('delete: only valid workspace files', (t) => {
     const { trash } = setup(t);
     for (const bad of [{}, { kind: 'bp', channel: '..', bp: 'BP1' }, { kind: 'bp', channel: 'A' }, { kind: 'channel', channel: '_template' }, { kind: 'bp', channel: '_template', bp: 'T' },
         { kind: 'scenario', name: '../x' }, { kind: 'scenario', name: '..' }, { kind: 'data', channel: 'A', bp: 'BP1', file: 'BP1.js' }, { kind: 'data', channel: 'A', bp: 'BP1', file: '../a.csv' }, { kind: 'x', channel: 'A', bp: 'BP1' }]) {
         assert.throws(() => trash.remove(bad), { status: 400 }, JSON.stringify(bad));
     }
-    assert.throws(() => trash.remove({ kind: 'bp', channel: 'A', bp: 'Lain' }), { status: 404 });
+    assert.throws(() => trash.remove({ kind: 'bp', channel: 'A', bp: 'Other' }), { status: 404 });
     for (const id of ['../..', '..', '1-zz', '']) assert.throws(() => trash.restore(id), { status: 404 });
 });

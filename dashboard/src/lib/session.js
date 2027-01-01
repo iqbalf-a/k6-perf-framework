@@ -1,25 +1,25 @@
-/* Siapa yang memakai dashboard ini. Tanpa pengguna terdaftar (open), semua orang berhak
-   penuh seperti admin. Server yang menegakkan haknya; di sini hanya untuk tampilan. */
+/* Who is using this dashboard. Without registered users (open), everyone has full access like an
+   admin. The server enforces permissions; this is only for the UI. */
 import { getJson, postJson } from './api.js';
 import { createStore, useStore } from './store.js';
 
 export const ROLES = [
-  ['admin',    'Admin',    'Semua hak Penguji, mengatur pengguna, dan menghentikan test siapa pun.'],
-  ['penguji',  'Penguji',  'Membuat script dan scenario, menjalankan test, dan menghentikan test miliknya.'],
-  ['pemantau', 'Pemantau', 'Hanya melihat test yang berjalan dan hasilnya.'],
+  ['admin',    'Admin',    'Everything a Tester can do, plus managing users and stopping anyone\'s test.'],
+  ['tester',  'Tester',  'Creates scripts and scenarios, runs tests, and stops their own tests.'],
+  ['viewer', 'Viewer', 'Can only view running tests and their results.'],
 ];
 export const roleLabel = (role) => ROLES.find(([id]) => id === role)?.[1] || role;
 
 export const session = createStore({ loaded: false, user: null, open: false, canSetup: false, error: '' });
 export const useMe = () => useStore(session, (s) => s.user) || {};
-export const isViewer = (user) => user.role === 'pemantau';
+export const isViewer = (user) => user.role === 'viewer';
 
 export const loadMe = () => getJson('/api/me')
   .then((me) => session.set({ canSetup: false, ...me, loaded: true, error: '' }))
   .catch((e) => session.set({ error: e.message }));
-window.addEventListener('k6:login', loadMe); // sesi berakhir, atau login baru saja diaktifkan
+window.addEventListener('k6:login', loadMe); // session expired, or sign-in was just enabled
 
-/* Akun lain di tab yang sama: mulai dari halaman bersih, bukan melanjutkan isian orang sebelumnya. */
+/* Another account in the same tab: start from a clean page instead of the previous person's work. */
 let lastId;
 session.subscribe(() => {
   const { user, open } = session.get();
@@ -38,7 +38,7 @@ export async function logout() {
   window.location.assign('/');
 }
 
-/* Perubahan peran atau nama oleh admin terbawa di jawaban /api/run/status. */
+/* Role or name changes made by an admin arrive with /api/run/status. */
 export function syncUser(user) {
   if (user && JSON.stringify(user) !== JSON.stringify(session.get().user)) session.set({ user });
 }

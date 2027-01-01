@@ -12,15 +12,15 @@ import { ResultView } from './ResultView.jsx';
 
 const cleanId = (name) => name.split(/[\\/]/).pop().replace(/\.csv$/i, '');
 
-/* Semua CSV hasil test: buka satu, dan bandingkan dengan yang lain. */
-export function AnalisaModule({ active, path, go }) {
+/* All test result CSVs: open one, and compare it with another. */
+export function AnalysisModule({ active, path, go }) {
   const viewer = isViewer(useMe());
   const { list, error, reload } = useResults(active);
   const [filter, setFilter] = React.useState('');
   const [opening, setOpening] = React.useState(false);
-  const [marks, setMarks] = React.useState({});     // id tab → nama hasil acuannya
+  const [marks, setMarks] = React.useState({});     // tab id → name of its baseline result
   const find = (id) => list?.find((r) => resultId(r) === id);
-  const { tabs, current, open, bar } = useTabs({ module: 'analisa', path: path.join('/'), active, go, fallback: list?.[0] && resultId(list[0]),
+  const { tabs, current, open, bar } = useTabs({ module: 'analysis', path: path.join('/'), active, go, fallback: list?.[0] && resultId(list[0]),
     labelOf: (t) => { const r = !t.data && find(t.path); return r ? fmtDay(r.mtime) : t.path; } });
   const items = bar((t) => ({ icon: 'chart', title: t.path, live: find(t.path)?.running }));
 
@@ -28,15 +28,15 @@ export function AnalisaModule({ active, path, go }) {
   const shown = (list || []).filter((r) => `${r.name} ${fmtDay(r.mtime)}`.toLowerCase().includes(q));
   const mark = current && marks[current.id];
   return (
-    <Workspace label="Daftar hasil test" side={(
+    <Workspace label="Test result list" side={(
       <>
-        <SideGroup title="Hasil test" add="Buka CSV lain" onAdd={() => setOpening(true)} />
-        {list?.length > 6 && <SideFilter label="Cari hasil test" value={filter} onChange={setFilter} />}
+        <SideGroup title="Test results" add="Open another CSV" onAdd={() => setOpening(true)} />
+        {list?.length > 6 && <SideFilter label="Search test results" value={filter} onChange={setFilter} />}
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {error && <Notice className="mx-2">{error}</Notice>}
-          {list?.length === 0 && <p className="m-0 px-3 text-muted">Belum ada CSV di folder results.</p>}
-          {q && list?.length > 0 && shown.length === 0 && <p className="m-0 px-3 text-muted">Tidak ditemukan.</p>}
-          <ResultItems list={shown} current={current?.path} go={go} sub={(r) => (mark && r.name === mark ? `Acuan, ${r.scenario || r.name}` : null)} />
+          {list?.length === 0 && <p className="m-0 px-3 text-muted">No CSV files in the results folder yet.</p>}
+          {q && list?.length > 0 && shown.length === 0 && <p className="m-0 px-3 text-muted">Not found.</p>}
+          <ResultItems list={shown} current={current?.path} go={go} sub={(r) => (mark && r.name === mark ? `Baseline, ${r.scenario || r.name}` : null)} />
         </div>
       </>
     )}>
@@ -46,14 +46,14 @@ export function AnalisaModule({ active, path, go }) {
           <div key={t.id} hidden={t !== current} className="h-full">
             {t.data || item
               ? <ResultView tabs={items} active={active && t === current} item={item} data={t.data} name={t.path} list={list || []} onReference={(name) => setMarks((m) => ({ ...m, [t.id]: name }))} onLoaded={reload} />
-              : <Main tabs={items}>{list && <Empty title="Hasil ini tidak ada di folder results" actions={<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}>Buka CSV lain</button>}>{t.path}.csv mungkin sudah dipindah atau dihapus.</Empty>}</Main>}
+              : <Main tabs={items}>{list && <Empty title="This result is not in the results folder" actions={<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}>Open another CSV</button>}>{t.path}.csv may have been moved or deleted.</Empty>}</Main>}
           </div>
         );
       })}
       {!current && list && (
-        <Empty title="Belum ada hasil test" actions={(
-          <>{!viewer && <button type="button" className={BTN} onClick={() => go('run')}><Icon name="play" size={14} />Jalankan test</button>}<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}><Icon name="file" />Buka CSV lain</button></>
-        )}>Jalankan test dengan “Simpan hasil ke CSV” aktif, atau lewat terminal: <code className="font-mono text-head">k6perf run -Scenario nama -Mode loadtest -Csv</code></Empty>
+        <Empty title="No test results yet" actions={(
+          <>{!viewer && <button type="button" className={BTN} onClick={() => go('run')}><Icon name="play" size={14} />Run a test</button>}<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}><Icon name="file" />Open another CSV</button></>
+        )}>Run a test with “Save results to CSV” enabled, or from the terminal: <code className="font-mono text-head">k6perf run -Scenario name -Mode loadtest -Csv</code></Empty>
       )}
       {opening && <OpenCsv viewer={viewer} onClose={() => setOpening(false)} onData={(name, data) => { setOpening(false); open({ path: name, data }); }} />}
     </Workspace>
@@ -67,28 +67,28 @@ function OpenCsv({ viewer, onClose, onData }) {
   const [file, setFile] = React.useState('');
   const load = async (name, request) => {
     setLoading(true); setError('');
-    try { onData(cleanId(name) || 'hasil', await request()); }
+    try { onData(cleanId(name) || 'result', await request()); }
     catch (e) { setError(e.message); setLoading(false); }
   };
   return (
-    <Modal label="Buka CSV lain" onClose={onClose} className="w-[560px]">
+    <Modal label="Open another CSV" onClose={onClose} className="w-[560px]">
       <div className="grid gap-4 p-5">
-        <h2 className="m-0 text-[16px] font-semibold text-head">Buka CSV lain</h2>
+        <h2 className="m-0 text-[16px] font-semibold text-head">Open another CSV</h2>
         <div className={cx('relative grid place-content-center gap-1 h-[120px] border border-dashed rounded text-center focus-within:border-accent', drag ? 'border-accent bg-accent-soft' : 'border-border bg-surface-2 hover:border-accent')}>
-          <input type="file" accept=".csv" aria-label="Upload CSV k6" disabled={loading} onDragEnter={() => setDrag(true)} onDragLeave={() => setDrag(false)} onDrop={() => setDrag(false)}
+          <input type="file" accept=".csv" aria-label="Upload k6 CSV" disabled={loading} onDragEnter={() => setDrag(true)} onDragLeave={() => setDrag(false)} onDrop={() => setDrag(false)}
             onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) load(f.name, () => uploadCsv(f)); }} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer disabled:cursor-wait" />
-          <strong className="font-semibold text-head">{loading ? 'Membaca CSV…' : 'Pilih atau seret file CSV k6'}</strong>
-          <span className="text-muted">dari komputer ini</span>
+          <strong className="font-semibold text-head">{loading ? 'Reading CSV…' : 'Choose or drop a k6 CSV file'}</strong>
+          <span className="text-muted">from this computer</span>
         </div>
         {!viewer && <form className="grid gap-1.5" onSubmit={(e) => { e.preventDefault(); if (file.trim()) load(file.trim(), () => openPath(file.trim())); }}>
-          <span className="text-muted">File besar lebih cepat dibuka lewat letaknya di komputer yang menjalankan dashboard:</span>
+          <span className="text-muted">Large files open faster by their path on the computer running the dashboard:</span>
           <span className="flex gap-2">
-            <input className={cx(INPUT, 'font-mono text-[13px]')} aria-label="Path file CSV di komputer yang menjalankan dashboard" value={file} placeholder="D:\path\ke\hasil.csv" onChange={(e) => setFile(e.target.value)} />
-            <button type="submit" className={cx(BTN, '!h-[34px]')} disabled={loading || !file.trim()}>Buka</button>
+            <input className={cx(INPUT, 'font-mono text-[13px]')} aria-label="CSV file path on the computer running the dashboard" value={file} placeholder="D:\path\to\result.csv" onChange={(e) => setFile(e.target.value)} />
+            <button type="submit" className={cx(BTN, '!h-[34px]')} disabled={loading || !file.trim()}>Open</button>
           </span>
         </form>}
         {error && <Notice>{error}</Notice>}
-        <div className="flex justify-end"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Batal</button></div>
+        <div className="flex justify-end"><button type="button" className={BTN_OUTLINE} onClick={onClose}>Cancel</button></div>
       </div>
     </Modal>
   );

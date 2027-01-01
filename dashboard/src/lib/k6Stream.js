@@ -1,15 +1,15 @@
 import { getJson, postJson } from './api.js';
 import { createStore } from './store.js';
 
-/* Satu run k6. Run hidup di server: ini hanya "menonton" lewat SSE, dan otomatis
-   tersambung lagi setelah refresh atau koneksi putus.
+/* One k6 run. The run lives on the server: this only "watches" it over SSE, and reconnects
+   automatically after a refresh or a lost connection.
    status: idle | running | stopping | done | stopped | error                */
 export const RUN_STATUS = {
-  idle:     { label: 'Siap',         color: 'text-muted' },
-  running:  { label: 'Berjalan',     color: 'text-good'  },
-  stopping: { label: 'Menghentikan', color: 'text-warn'  },
-  done:     { label: 'Selesai',      color: 'text-good'  },
-  stopped:  { label: 'Dihentikan',   color: 'text-warn'  },
+  idle:     { label: 'Ready',         color: 'text-muted' },
+  running:  { label: 'Running',     color: 'text-good'  },
+  stopping: { label: 'Stopping', color: 'text-warn'  },
+  done:     { label: 'Finished',      color: 'text-good'  },
+  stopped:  { label: 'Stopped',   color: 'text-warn'  },
   error:    { label: 'Error',        color: 'text-bad'   },
 };
 export const isBusy = (s) => s.status === 'running' || s.status === 'stopping';
@@ -17,9 +17,9 @@ export const isBusy = (s) => s.status === 'running' || s.status === 'stopping';
 const RETRY_MS = 2000;
 const MAX_RETRY = 15;
 
-/* kind: 'run' | 'inspect'. initial = isi store selain status. on = { start, log, stats,
-   history, done, error }. on.start selalu diikuti riwayat dari awal, jadi harus
-   mengosongkan tampilannya di situ. */
+/* kind: 'run' | 'inspect'. initial = store content other than status. on = { start, log, stats,
+   history, done, error }. on.start is always followed by the full history, so it must clear
+   its display there. */
 export function createK6Stream(kind, initial, on) {
   const store = createStore({ status: 'idle', ...initial });
   let es = null, retry = null, seen = null;
@@ -42,19 +42,19 @@ export function createK6Stream(kind, initial, on) {
       on.done?.(d, next);
       end(next);
     });
-    // Koneksi putus ≠ test berhenti: tanya server dulu, lalu sambung lagi.
+    // Lost connection ≠ test stopped: ask the server first, then reconnect.
     const giveUp = (message) => { end('error'); on.error?.(message); };
     const reconnect = (left = MAX_RETRY) => {
       retry = setTimeout(async () => {
         const all = await getJson('/api/run/status').catch(() => null);
-        if (es !== mine) return; // sudah pindah run
+        if (es !== mine) return; // already on another run
         if (all?.[kind]) attach();
-        else if (all) giveUp('Server dashboard dimulai ulang, jadi test ini ikut berhenti. CSV-nya mungkin tidak lengkap.');
+        else if (all) giveUp('The dashboard server was restarted, so this test stopped as well. Its CSV may be incomplete.');
         else if (left > 0) reconnect(left - 1);
-        else { seen = null; giveUp('Koneksi ke server dashboard terputus. Bila server masih hidup, test tetap berjalan: tampilan ini menyambung lagi sendiri begitu server menjawab.'); }
+        else { seen = null; giveUp('The connection to the dashboard server was lost. If the server is still up, the test keeps running: this view reconnects automatically once the server responds.'); }
       }, RETRY_MS);
     };
-    // Event 'error' dipakai dua pihak: server (punya data) dan browser (koneksi putus).
+    // The 'error' event is used by both: the server (has data) and the browser (lost connection).
     mine.addEventListener('error', (e) => {
       if (e.data) { giveUp(JSON.parse(e.data).message); return; }
       mine.close();
@@ -64,7 +64,7 @@ export function createK6Stream(kind, initial, on) {
 
   return {
     ...store,
-    // Sambungkan ke run yang ada di server, termasuk yang dimulai dari tab lain.
+    // Attach to the run on the server, including one started from another tab.
     sync(all) {
       const run = all[kind];
       if (run && !es && !isBusy(store.get()) && run.testid !== seen) { seen = run.testid; attach(); }
@@ -82,7 +82,7 @@ export function createK6Stream(kind, initial, on) {
         on.error?.(err.message);
       }
     },
-    // Stream dibiarkan terbuka: ringkasan k6 & event `done` masih menyusul.
+    // The stream stays open: the k6 summary & `done` event are still to come.
     stop() {
       setStatus('stopping');
       postJson('/api/run/stop').catch((err) => { if (es) setStatus('running'); on.error?.(err.message); });

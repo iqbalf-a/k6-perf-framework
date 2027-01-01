@@ -1,5 +1,5 @@
-/* Pendamping editor kode: pewarnaan, saran otomatis, dan cari. Fungsi murni.
-   Berbeda dari lexer di scriptTree.js, yang di sini harus tahan kode yang belum selesai. */
+/* Companion of the code editor: highlighting, suggestions, and search. Pure functions.
+   Unlike the lexer in scriptTree.js, this one must cope with unfinished code. */
 import { FRAMEWORK } from './functions.js';
 import { ensureImport } from './scriptTree.js';
 
@@ -9,9 +9,9 @@ const REGEX = /\/(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\n[])+\/[a-z]*/y;
 const TOKEN = /(\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$))|('(?:\\.|[^'\\\n])*'?|"(?:\\.|[^"\\\n])*"?)|(\d[\w.]*)|([A-Za-z_$\u0080-\uffff][\w$\u0080-\uffff]*)|(\s+)|([\s\S])/y;
 const TYPES = ['comment', 'string', 'number', 'id', 'space', 'punct'];
 
-/* → [{ type, start, end }] sampai `end`. Isi template di luar ${…} bertipe string. */
+/* → [{ type, start, end }] up to `end`. Template content outside ${…} has type string. */
 function scan(src, end = src.length) {
-  const out = [], depth = [];   // depth: jumlah { terbuka di tiap ${…}
+  const out = [], depth = [];   // depth: number of open { in each ${…}
   let i = 0, last = null;
   const push = (type, to) => { const t = { type, start: i, end: to, text: src.slice(i, to) }; out.push(t); if (type !== 'space' && type !== 'comment') last = t; i = to; };
   const template = (from) => {
@@ -37,7 +37,7 @@ function scan(src, end = src.length) {
 }
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-/* Kode → satu potongan HTML per baris (teksnya sudah di-escape). */
+/* Code → one HTML fragment per line (text already escaped). */
 export function highlight(src) {
   const lines = [''];
   for (const { type, text } of scan(src)) {
@@ -50,32 +50,32 @@ export function highlight(src) {
   return lines;
 }
 
-// ── Saran ────────────────────────────────────────────────────────────────────
+// ── Suggestions ──────────────────────────────────────────────────────────────
 const KEYS = {
   api: {
-    url: ["url: '$0',", 'Diawali / = memakai BASE_URL'], method: ["method: '$0',", 'GET, POST, PUT, PATCH, DELETE'], name: ["name: '$0',", 'Nama di laporan'],
-    body: ['body: { $0 },', 'Isi yang dikirim'], headers: ["headers: { '$0': '' },", 'Header khusus request ini'],
-    extract: ["extract: [\n    { name: '$0', type: 'jsonpath', path: '$.' },\n],", 'Simpan nilai dari respons'],
-    expectedStatus: ['expectedStatus: $0,', 'Status yang dianggap sukses'], expectBody: ["expectBody: '$0',", 'Teks yang harus ada di respons'],
-    timeout: ['timeout: $0,', 'Batas tunggu dalam detik'], excludeHeaders: ["excludeHeaders: ['$0'],", 'Header otomatis yang tidak ikut'], debug: ['debug: true,$0', 'Cetak isi request ke log'],
+    url: ["url: '$0',", 'Starts with / = uses BASE_URL'], method: ["method: '$0',", 'GET, POST, PUT, PATCH, DELETE'], name: ["name: '$0',", 'Name in reports'],
+    body: ['body: { $0 },', 'Content to send'], headers: ["headers: { '$0': '' },", 'Headers for this request only'],
+    extract: ["extract: [\n    { name: '$0', type: 'jsonpath', path: '$.' },\n],", 'Save values from the response'],
+    expectedStatus: ['expectedStatus: $0,', 'Status codes treated as success'], expectBody: ["expectBody: '$0',", 'Text the response must contain'],
+    timeout: ['timeout: $0,', 'Timeout in seconds'], excludeHeaders: ["excludeHeaders: ['$0'],", 'Auto headers to leave out'], debug: ['debug: true,$0', 'Print the request to the log'],
   },
   extract: {
-    name: ["name: '$0',", 'Dipakai sebagai session.nama'], type: ["type: '$0',", 'jsonpath, header, regex, boundary'], path: ["path: '$.$0',", 'Untuk jsonpath'],
-    header: ["header: '$0',", 'Untuk header'], pattern: ["pattern: '$0',", 'Untuk regex'], left: ["left: '$0',", 'Untuk boundary: teks sebelum nilai'], right: ["right: '$0',", 'Untuk boundary: teks sesudah nilai'],
-    all: ['all: true,$0', 'Ambil semua yang cocok'], notFound: ["notFound: '$0',", 'warning, error, ignore'],
+    name: ["name: '$0',", 'Read as session.name'], type: ["type: '$0',", 'jsonpath, header, regex, boundary'], path: ["path: '$.$0',", 'For jsonpath'],
+    header: ["header: '$0',", 'For header'], pattern: ["pattern: '$0',", 'For regex'], left: ["left: '$0',", 'For boundary: text before the value'], right: ["right: '$0',", 'For boundary: text after the value'],
+    all: ['all: true,$0', 'Capture every match'], notFound: ["notFound: '$0',", 'warning, error, ignore'],
   },
-  runScript: { name: ["name: '$0',", 'Nama BP'], dataset: ['dataset,$0', 'Data CSV dari loadCSV'], dataRule: ["dataRule: { next: 'unique', update: 'iteration', end: 'abort' },$0", 'Cara memilih baris CSV'], params: ["params: {\n    $0: { type: 'time', format: 'YYYY-MM-DD' },\n},", 'Parameter BP: tanggal, teks, CSV, angka acak, …'], parameter: ['parameter,$0', 'Isi parameter.config.js'], init: ['init: (data, session) => {\n    $0\n},', 'Sekali per VU, sebelum iterasi pertama'], fn: ['fn: (data, session) => {\n    $0\n},', 'Diulang tiap iterasi'] },
+  runScript: { name: ["name: '$0',", 'BP name'], dataset: ['dataset,$0', 'CSV data from loadCSV'], dataRule: ["dataRule: { next: 'unique', update: 'iteration', end: 'abort' },$0", 'How CSV rows are selected'], params: ["params: {\n    $0: { type: 'time', format: 'YYYY-MM-DD' },\n},", 'BP parameters: date, text, CSV, random number, …'], parameter: ['parameter,$0', 'Content of parameter.config.js'], init: ['init: (data, session) => {\n    $0\n},', 'Once per VU, before the first iteration'], fn: ['fn: (data, session) => {\n    $0\n},', 'Repeated every iteration'] },
 };
 const WORDS = ['const', 'let', 'if', 'else', 'for', 'while', 'return', 'throw', 'true', 'false', 'null', 'undefined'];
 const rows = (table) => Object.entries(table).map(([label, [insert, detail]]) => ({ label, insert, detail }));
 
-/* Saran di posisi kursor → { from, items: [{ label, insert, detail, known }] } atau null.
-   names = { session, data, parameter }: nama yang diketahui.  asked = diminta lewat Ctrl+Spasi. */
+/* Suggestions at the cursor → { from, items: [{ label, insert, detail, known }] } or null.
+   names = { session, data, parameter }: known names.  asked = requested with Ctrl+Space. */
 export function suggest(src, pos, names = {}, asked = false) {
   const before = src.slice(0, pos), word = /[\w$]*$/.exec(before)[0], from = pos - word.length;
   if (/^\d/.test(word)) return null;
   const all = scan(src, from), inside = all.at(-1);
-  if (inside && inside.end > from) return null;                              // di dalam teks atau komentar
+  if (inside && inside.end > from) return null;                              // inside text or a comment
   if (inside?.type === 'unclosed' || (inside?.type === 'comment' && inside.text.startsWith('//') && !before.slice(inside.end).includes('\n'))) return null;
   const T = all.filter((t) => t.type !== 'space' && t.type !== 'comment');
   const match = (items) => {
@@ -89,7 +89,7 @@ export function suggest(src, pos, names = {}, asked = false) {
   }
   if (!word && !asked) return null;
 
-  // Kurung yang masih terbuka di posisi ini
+  // Brackets still open at this position
   const open = [];
   T.forEach((t, i) => { if (['(', '[', '{'].includes(t.text)) open.push(i); else if ([')', ']', '}'].includes(t.text) && t.type === 'punct') open.pop(); });
   const box = open.at(-1), text = (i) => T[i]?.text;
@@ -100,18 +100,18 @@ export function suggest(src, pos, names = {}, asked = false) {
   if (['const', 'let', 'function', 'import', 'var'].includes(T.at(-1)?.text)) return null;
   const used = [...new Set(src.match(/[A-Za-z_$][\w$]{2,}/g))].filter((w) => w !== word && !FRAMEWORK[w] && !KEYWORDS.has(w) && !OBJECTS.has(w));
   return match([
-    ...rows(FRAMEWORK).map((r) => ({ ...r, known: true })), ...['session', 'data', 'parameter'].map((label) => ({ label, insert: label, detail: { session: 'Nilai hasil extract', data: 'Parameter BP dan kolom CSV', parameter: 'Isi parameter.config.js' }[label] })),
+    ...rows(FRAMEWORK).map((r) => ({ ...r, known: true })), ...['session', 'data', 'parameter'].map((label) => ({ label, insert: label, detail: { session: 'Extracted values', data: 'BP parameters and CSV columns', parameter: 'Content of parameter.config.js' }[label] })),
     ...WORDS.map((label) => ({ label, insert: label })), ...(word.length > 1 ? used.map((label) => ({ label, insert: label })) : []),
   ]);
 }
 
-/* Teks sisipan dengan indentasi baris itu → { text, caret } */
+/* Inserted text with that line's indentation → { text, caret } */
 export function expand(insert, indent) {
   const text = insert.replace(/\n/g, `\n${indent}`), at = text.indexOf('$0');
   return at < 0 ? { text, caret: text.length } : { text: text.slice(0, at) + text.slice(at + 2), caret: at };
 }
 
-/* Import yang belum ada untuk fungsi framework → { start, end, text }: satu bagian yang berganti. */
+/* Missing imports for framework functions → { start, end, text }: the single part that changes. */
 export function importEdit(src, name) {
   const next = ensureImport(src, [name]);
   if (next === src) return null;
@@ -121,23 +121,23 @@ export function importEdit(src, name) {
   return { start: a, end: src.length - b, text: next.slice(a, next.length - b) };
 }
 
-// ── Mengetik ─────────────────────────────────────────────────────────────────
+// ── Typing ───────────────────────────────────────────────────────────────────
 const lineStart = (src, at) => src.lastIndexOf('\n', at - 1) + 1;
-/* Baris-baris yang tersentuh pilihan, diubah dengan fn → { start, end, text, from, to }: pilihan sesudahnya. */
+/* Lines touched by the selection, changed with fn → { start, end, text, from, to }: the selection afterwards. */
 function editLines(src, a, b, fn) {
   const start = lineStart(src, a), stop = b > a && src[b - 1] === '\n' ? b - 1 : b, to = src.indexOf('\n', stop), end = to < 0 ? src.length : to;
   const text = fn(src.slice(start, end).split('\n')).join('\n');
   return { start, end, text, from: a === b ? Math.max(start, a + text.length - (end - start)) : start, to: a === b ? Math.max(start, a + text.length - (end - start)) : start + text.length };
 }
 export const indentLines = (src, a, b) => editLines(src, a, b, (l) => l.map((x) => (x.trim() ? `    ${x}` : x)));
-/* Ctrl+/: jadikan komentar, atau kembalikan bila semuanya sudah komentar. */
+/* Ctrl+/: comment out, or uncomment when everything is already a comment. */
 export const commentLines = (src, a, b) => editLines(src, a, b, (lines) => {
   const full = lines.filter((l) => l.trim());
   if (full.length && full.every((l) => /^\s*\/\//.test(l))) return lines.map((l) => l.replace(/^(\s*)\/\/ ?/, '$1'));
   const pad = Math.min(...full.map((l) => /^\s*/.exec(l)[0].length));
   return lines.map((l) => (l.trim() ? `${l.slice(0, pad)}// ${l.slice(pad)}` : l));
 });
-/* Enter: baris baru dengan indentasi yang sama, menjorok sesudah kurung buka → { text, caret } */
+/* Enter: a new line with the same indentation, deeper after an opening bracket → { text, caret } */
 export function newLine(src, a, b) {
   const line = src.slice(lineStart(src, a), a), indent = /^[ \t]*/.exec(line)[0];
   if (!/[([{]\s*$/.test(line)) return { text: `\n${indent}`, caret: indent.length + 1 };
@@ -145,9 +145,9 @@ export function newLine(src, a, b) {
   return { text: /^\s*[)\]}]/.test(src.slice(b, b + 1)) ? `${inner}\n${indent}` : inner, caret: inner.length };
 }
 
-/* Sisipkan ekspresi menggantikan pilihan a–b → { text, caret }.
-   Di isian teks: ${ekspresi}. Di kode: ekspresinya langsung; di dalam tanda kutip, teksnya
-   ikut diganti ('' → ekspresi, 'REF-' → `REF-${ekspresi}`). */
+/* Insert an expression replacing selection a–b → { text, caret }.
+   In text fields: ${expression}. In code: the expression itself; inside quotes, the text is
+   converted too ('' → expression, 'REF-' → `REF-${expression}`). */
 export function insertValue(src, a, b, expr, isCode) {
   const done = (start, end, text) => ({ text: src.slice(0, start) + text + src.slice(end), caret: start + text.length });
   if (!isCode) {
@@ -161,19 +161,19 @@ export function insertValue(src, a, b, expr, isCode) {
   return done(str.start, str.end, before || after ? `\`${clean(before)}\${${expr}}${clean(after)}\`` : expr);
 }
 
-/* Rapikan indentasi: 4 spasi tiap kurung yang masih terbuka, dan satu tingkat untuk sambungan
-   baris. Isi `runScript({ name, …` yang dimulai di baris itu sejajar dengannya, seperti template.
-   Hanya spasi di awal dan akhir baris yang berubah; isi teks `…` dan komentar tetap. */
+/* Format indentation: 4 spaces per open bracket, and one level for continued lines. The content
+   of `runScript({ name, …` that starts on that line is aligned with it, like the template.
+   Only spaces at the start and end of lines change; `…` text and comments stay as they are. */
 export function formatIndent(src) {
   const lines = src.split('\n'), T = scan(src);
   const starts = []; let pos = 0;
   for (const l of lines) { starts.push(pos); pos += l.length + 1; }
-  const out = [], open = [];                 // open: { at: indentasi baris pembukanya, step: isinya, cases: di dalam case }
-  let k = 0, inHole = 0, last = null;        // last: token kode terakhir
+  const out = [], open = [];                 // open: { at: indentation of the opening line, step: its content, cases: inside a case }
+  let k = 0, inHole = 0, last = null;        // last: last code token
   for (let n = 0; n < lines.length; n++) {
     const start = starts[n], end = start + lines[n].length;
     while (k < T.length && T[k].end <= start) k++;
-    const inside = T[k] && T[k].start < start && T[k].type !== 'space';        // baris ini lanjutan teks atau komentar
+    const inside = T[k] && T[k].start < start && T[k].type !== 'space';        // this line continues text or a comment
     const own = []; for (let j = k; j < T.length && T[j].start < end; j++) if (T[j].start >= start && T[j].type !== 'space') own.push(T[j]);
     const tokens = own.filter((t) => t.type !== 'comment'), lead = tokens[0];
     const keep = inside || inHole > 0;
@@ -192,13 +192,13 @@ export function formatIndent(src) {
       else if (t.type === 'punct' && '([{'.includes(t.text)) open.push({ at: indent, step: t.text === '{' && tokens[i - 2]?.text === 'runScript' && tokens[i + 1] ? 0 : 4, cases: false }); else if (t.type === 'punct' && ')]}'.includes(t.text)) open.pop();
       last = t;
     }
-    const tail = own.at(-1), whole = tail && tail.end > end;                   // teks `…` atau komentar masih berlanjut: ekornya jangan dipotong
+    const tail = own.at(-1), whole = tail && tail.end > end;                   // `…` text or a comment continues: do not trim its tail
     out.push(keep ? lines[n] : lines[n].trim() ? `${' '.repeat(indent)}${whole ? lines[n].trimStart() : lines[n].trim()}` : '');
   }
-  return open.length || inHole ? src : out.join('\n');                        // kurung belum lengkap: jangan disentuh
+  return open.length || inHole ? src : out.join('\n');                        // brackets are incomplete: leave it alone
 }
 
-/* Semua posisi teks yang dicari, tanpa membedakan huruf besar → [awal] */
+/* All positions of the searched text, case-insensitive → [start] */
 export function findAll(src, query, max = 2000) {
   const out = [];
   if (!query) return out;

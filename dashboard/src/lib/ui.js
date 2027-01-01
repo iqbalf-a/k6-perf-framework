@@ -1,4 +1,4 @@
-/* Kelas Tailwind & helper kecil yang dipakai lintas layar. */
+/* Tailwind classes & small helpers shared across screens. */
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
 const BOX = 'w-full border border-border rounded bg-surface text-head font-normal placeholder:text-muted focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent disabled:bg-surface-2 disabled:text-muted';
@@ -20,14 +20,14 @@ export const CODE_BLOCK  = 'm-0 bg-surface text-text font-mono text-[12.5px] lea
 
 export const METHOD_COLOR = { GET: 'text-cyan', POST: 'text-good', PUT: 'text-warn', PATCH: 'text-purple', DELETE: 'text-bad' };
 
-// 7 warna seri (nilainya per tema di index.css, sudah dicek aman buta warna).
-// Warna mengikuti ENTITAS, bukan urutan tampil; di luar 7 besar memakai abu-abu.
+// 7 series colors (values per theme in index.css, checked for color blindness).
+// Color follows the ENTITY, not the display order; anything beyond the top 7 is gray.
 export const MAX_COLORS = 7;
 export const seriesColor = (i) => (i >= 0 && i < MAX_COLORS ? `var(--s${i + 1})` : 'var(--muted)');
 
-// crypto.randomUUID hanya tersedia di secure context (https/localhost).
-// Fallback supaya dashboard tetap jalan saat diakses via IP jaringan
-// (http://10.x.x.x:3000); tanpa ini tombol Tambah BP bikin blank page.
+// crypto.randomUUID only exists in a secure context (https/localhost).
+// The fallback keeps the dashboard working when opened by network IP
+// (http://10.x.x.x:3000); without it the Add BP button leads to a blank page.
 export const uid = () => (window.crypto?.randomUUID
   ? crypto.randomUUID()
   : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
@@ -38,7 +38,7 @@ export function download(parts, type, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-// navigator.clipboard juga butuh secure context → fallback execCommand untuk akses via IP.
+// navigator.clipboard also needs a secure context → execCommand fallback for access by IP.
 export async function copyText(text) {
   if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
   const ta = document.createElement('textarea');
@@ -46,5 +46,5 @@ export async function copyText(text) {
   document.body.appendChild(ta); ta.select();
   const ok = document.execCommand('copy');
   ta.remove();
-  if (!ok) throw new Error('copy gagal');
+  if (!ok) throw new Error('copy failed');
 }

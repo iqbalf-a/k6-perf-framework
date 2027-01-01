@@ -1,43 +1,43 @@
 # Auth
 
-## Pilih Sesuai Kebutuhan
+## Choose What You Need
 
-| Metode | Helper | Contoh |
-|--------|--------|--------|
-| Basic Auth | `basicAuth()` dari `framework/index.js` | `addAutoHeader('Authorization', \`Basic ${basicAuth(user, pass)}\`)` |
+| Method | Helper | Example |
+|--------|--------|---------|
+| Basic Auth | `basicAuth()` from `framework/index.js` | `addAutoHeader('Authorization', \`Basic ${basicAuth(user, pass)}\`)` |
 | Bearer / Token | `addAutoHeader` | `addAutoHeader('Authorization', \`Bearer ${session.token}\`)` |
 | API Key | `addAutoHeader` | `addAutoHeader('X-Api-Key', key)` |
-| Form / JSON body | — | Kirim via `body` di `api()` |
+| Form / JSON body | — | Send it through `body` in `api()` |
 
-## addAutoHeader dan addHeader
+## addAutoHeader and addHeader
 
-| Fungsi | VuGen | Berlaku untuk |
-|--------|-------|---------------|
-| `addAutoHeader(nama, nilai)` | `web_add_auto_header` | **Semua** request sesudahnya, sampai iterasi selesai |
-| `addHeader(nama, nilai)` | `web_add_header` | **Satu** request berikutnya saja, lalu terhapus sendiri |
-| `headers: { … }` di `api()` | | Request itu saja |
-| `deleteAutoHeader(nama)` | `web_revert_auto_header` | Menghentikan satu header otomatis |
-| `clearAutoHeaders()` | `web_cleanup_auto_headers` | Menghentikan semua header otomatis |
+| Function | VuGen | Applies to |
+|----------|-------|------------|
+| `addAutoHeader(name, value)` | `web_add_auto_header` | **All** following requests, until the iteration ends |
+| `addHeader(name, value)` | `web_add_header` | Only the **next** request, then it is removed automatically |
+| `headers: { … }` in `api()` | | That request only |
+| `deleteAutoHeader(name)` | `web_revert_auto_header` | Stops one auto header |
+| `clearAutoHeaders()` | `web_cleanup_auto_headers` | Stops all auto headers |
 
 ```js
 addAutoHeader('Authorization', `Bearer ${session.token}`);
 addHeader('X-Idempotency-Key', uuid());
 
 api({ url: '/api/transfer', method: 'POST' });   // Authorization + X-Idempotency-Key
-api({ url: '/api/saldo' });                      // Authorization saja
+api({ url: '/api/balance' });                    // Authorization only
 ```
 
-Bila namanya sama, yang dipakai adalah `headers` di `api()`, lalu `addHeader`, lalu `addAutoHeader`. Di dalam `batch()`, `addHeader` berlaku untuk `api()` tepat sesudahnya.
+When names are equal, `headers` in `api()` wins, then `addHeader`, then `addAutoHeader`. Inside `batch()`, `addHeader` applies to the `api()` right after it.
 
-Di Tree, keduanya tampil berbeda: **Header otomatis** dan **Header sekali pakai**, lengkap dengan jangkauannya. Tab **Headers** di tiap request menunjukkan header mana saja yang ikut terkirim dari langkah di atasnya.
+The Tree shows them differently, as **Auto header** and **One-time header**, each with its reach. The **Headers** tab of a request shows which headers from earlier steps are sent along with it.
 
-`clearAutoHeaders()` dipanggil otomatis oleh `runScript` di akhir setiap iterasi — iterasi berikutnya selalu mulai dari header bersih.
+`runScript` calls `clearAutoHeaders()` at the end of every iteration, so the next one always starts with clean headers.
 
-## Login Sekali per VU
+## Signing In Once per VU
 
-Taruh login di `init` supaya tidak terulang tiap iterasi — lihat [Referensi Scripting](./referensi).
+Put the login in `init` so it does not repeat in every iteration; see the [Scripting Reference](./reference).
 
-## Contoh: Login → Pakai Token
+## Example: Login → Use the Token
 
 ```js
 transaction('BP001_01_Login', () => {
@@ -52,7 +52,7 @@ transaction('BP001_01_Login', () => {
     });
 });
 
-// Token dari Login tersedia di session.token
+// The token from Login is available as session.token
 addAutoHeader('Authorization', `Bearer ${session.token}`)
 
 transaction('BP001_02_GetProfile', () => {

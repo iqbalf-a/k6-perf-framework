@@ -1,22 +1,22 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Analisa CSV hasil k6 dengan DuckDB (embedded).
+// Analyzes k6 result CSVs with DuckDB (embedded).
 //
-//   openResult(file)          → baca CSV sekali ke tabel in-memory, kembalikan id
-//   analyzeResult(id, range)  → hitung semua angka dashboard, opsional untuk
-//                               rentang waktu tertentu [from, to] (epoch ms)
+//   openResult(file)          → reads the CSV once into an in-memory table, returns an id
+//   analyzeResult(id, range)  → computes every dashboard figure, optionally for a
+//                               time range [from, to] (epoch ms)
 //
-// Tabel disimpan sebentar di memori supaya Time Filter bisa menghitung ulang
-// SEMUA angka (termasuk percentile) secara exact tanpa membaca ulang CSV.
+// The table is kept in memory for a while so the Time Filter can recompute ALL
+// figures (including percentiles) exactly without reading the CSV again.
 // ─────────────────────────────────────────────────────────────────────────────
 import fs from 'fs';
 import { randomUUID } from 'crypto';
 import duckdb from 'duckdb';
 
-const MAX_OPEN = 3;                 // hasil terakhir yang disimpan di memori
-const IDLE_MS  = 30 * 60 * 1000;    // dibuang setelah 30 menit tidak dipakai
+const MAX_OPEN = 3;                 // latest results kept in memory
+const IDLE_MS  = 30 * 60 * 1000;    // released after 30 minutes without use
 
-// Hanya metrik yang ditampilkan dashboard yang dimuat. k6 menulis ±12 baris per
-// request; sisanya (blocked, sending, tls, …) tidak dipakai → hemat memori.
+// Only the metrics shown in the dashboard are loaded. k6 writes ±12 rows per request;
+// the rest (blocked, sending, tls, …) is unused → saves memory.
 const METRICS = [
   'http_reqs', 'http_req_duration', 'trx_duration',
   'trx_count', 'trx_count_total', 'trx_count_pass', 'trx_count_fail',
@@ -29,7 +29,7 @@ const ddl = (db, sql) => new Promise((res, rej) => {
   const conn = db.connect();
   conn.run(sql, (err) => { conn.close(); err ? rej(err) : res(); });
 });
-// Tiap SELECT pakai koneksi sendiri → DuckDB menjalankannya paralel.
+// Each SELECT uses its own connection → DuckDB runs them in parallel.
 const select = (db, sql) => new Promise((res, rej) => {
   const conn = db.connect();
   conn.all(sql, (err, rows) => { conn.close(); err ? rej(err) : res(rows || []); });
@@ -53,11 +53,11 @@ export async function openResult(filePath) {
   const t0 = Date.now();
   const db = new duckdb.Database(':memory:');
   const fp = filePath.replace(/\\/g, '/').replace(/'/g, "''");
-  // Jangkar (^|&) supaya tag 'api' tidak tertukar dengan mis. 'subapi'.
+  // The (^|&) anchor keeps the tag 'api' from matching e.g. 'subapi'.
   const tag = (name) => `regexp_extract(COALESCE(extra_tags, ''), '(?:^|&)${name}=([^&]*)', 1)`;
   try {
-    // all_varchar: tanpa tebak-tipe. Kalau tipe ditebak dari sampel awal, baris
-    // yang tidak cocok akan dibuang diam-diam oleh ignore_errors.
+    // all_varchar: no type guessing. If types were guessed from the first samples,
+    // rows that do not match would be dropped silently by ignore_errors.
     await ddl(db, `
       CREATE TABLE k6 AS
       SELECT * FROM (
@@ -78,7 +78,7 @@ export async function openResult(filePath) {
   } catch (err) {
     db.close();
     throw /not found in FROM|Binder Error/i.test(err.message)
-      ? Object.assign(new Error('File ini bukan CSV hasil k6 (kolom metric_name/timestamp/metric_value tidak ada).'), { status: 400 })
+      ? Object.assign(new Error('This file is not a k6 result CSV (the metric_name/timestamp/metric_value columns are missing).'), { status: 400 })
       : err;
   }
 
@@ -88,7 +88,7 @@ export async function openResult(filePath) {
   return id;
 }
 
-/** @returns hasil analisa, atau null bila id sudah tidak ada di memori. */
+/** @returns the analysis, or null when the id is no longer in memory. */
 export async function analyzeResult(id, range = {}) {
   const entry = store.get(id);
   if (!entry) return null;
@@ -97,7 +97,7 @@ export async function analyzeResult(id, range = {}) {
     const t0 = Date.now();
     const data = await analyze(entry.db, range);
     const queriesMs = Date.now() - t0;
-    console.log(`[k6] hasil ${data.statCards.testid || id}: load ${entry.loadMs} ms, analisa ${queriesMs} ms`);
+    console.log(`[k6] result ${data.statCards.testid || id}: load ${entry.loadMs} ms, analysis ${queriesMs} ms`);
     return { id, ...data, loadTiming: { csvMs: entry.loadMs, queriesMs, totalMs: entry.loadMs + queriesMs } };
   } finally {
     entry.busy--; entry.usedAt = Date.now();
@@ -142,9 +142,9 @@ async function analyze(db, { from, to }) {
                 FROM k6 ${where(['vus', 'vus_max'])} GROUP BY bucket`),
   ]);
 
-  // (ORDER BY di atas membuat urutan tabel & warna garis selalu sama.)
-  // Semua deret waktu adalah array yang indeksnya sejajar dengan `buckets`,
-  // jadi garis-garis di satu chart selalu memakai sumbu waktu yang sama.
+  // (The ORDER BY above keeps table order & line colors stable.)
+  // Every time series is an array whose indexes line up with `buckets`, so the
+  // lines in one chart always share the same time axis.
   const buckets = bucketRows.map((r) => Number(r.bucket));
   const at      = new Map(buckets.map((t, i) => [t, i]));
   const zeros   = () => new Array(buckets.length).fill(0);
@@ -179,7 +179,7 @@ async function analyze(db, { from, to }) {
     else httpByApi[`${r.tx}\0${r.api}`] = toStats(r);
   }
 
-  // ── Transaksi ──
+  // ── Transactions ──
   const tps = zeros();
   const trxRt = { sum: zeros(), n: tps };
   const tpsByTx = {}, trxRtByTx = {};
@@ -200,8 +200,8 @@ async function analyze(db, { from, to }) {
 
   const transactions = [...new Set([...Object.keys(trxStat), ...Object.keys(txReq)])].sort();
   const txTable = transactions.map((tx) => {
-    // Tanpa trx_duration (script di luar framework / transaksi belum selesai):
-    // pakai statistik request HTTP-nya sebagai perkiraan.
+    // No trx_duration (script outside the framework / transaction not finished):
+    // use its HTTP request statistics as an estimate.
     const s = trxStat[tx] || httpByTx[tx] || toStats();
     const c = trxCount[tx];
     let sample, success, error;
@@ -223,7 +223,7 @@ async function analyze(db, { from, to }) {
     return { transaction: a.transaction, api: a.api, ...stats, success: a.ok, error: a.err, sample, successRate: pct(a.ok, sample) };
   }).sort((a, b) => a.transaction.localeCompare(b.transaction) || a.api.localeCompare(b.api));
 
-  // ── TPS/RPS summary (min & p90 dihitung dari detik yang ada trafiknya) ──
+  // ── TPS/RPS summary (min & p90 are computed from seconds with traffic) ──
   const seconds = Math.max(1, buckets.length);
   const minMax = (vals) => vals.reduce((m, v) => [Math.min(m[0], v), Math.max(m[1], v)], vals.length ? [Infinity, 0] : [0, 0]);
   const tpsTable = Object.entries(tpsByTx).map(([tx, s]) => {
@@ -244,8 +244,8 @@ async function analyze(db, { from, to }) {
   const checks = { sum: zeros(), n: zeros() };
   for (const r of checkBuckets) { checks.sum[idx(r)] = num(r.pass) * 100; checks.n[idx(r)] = num(r.total); }
 
-  // `vus` = VU aktif. `vus_max` hanya jumlah VU yang dialokasikan (garis datar),
-  // dipakai bila CSV tidak punya metrik vus.
+  // `vus` = active VUs. `vus_max` is only the number of allocated VUs (a flat line),
+  // used when the CSV has no vus metric.
   const vus = new Array(buckets.length).fill(null);
   const hasVus = vuRows.some((r) => r.vus != null);
   let vusMax = 0;

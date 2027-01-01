@@ -1,5 +1,5 @@
-/* Parameter BP di tampilan: membaca & menulis runScript({ params: { … } }), daftar nilai dari
-   respons, dan file CSV yang dipakai script. Jenis & aturannya ada di framework/data/params.js. */
+/* BP parameters in the UI: reads & writes runScript({ params: { … } }), the list of values from
+   responses, and the CSV files used by a script. Types & rules are in framework/data/params.js. */
 import { toRule } from '../../../framework/data/dataRule.js';
 import { CHARS, checkLoops, checkParam, fillText, namesIn, PARAM_TYPES, ruleOfParam } from '../../../framework/data/params.js';
 import { readRule, runsOut } from './dataRule.js';
@@ -8,32 +8,32 @@ import {
   addCsvSource, appendItem, csvSources, dropCsvSource, indentAt, objectAt, parentPath, parseScript, readExtract, readLiteral, readText, references, removeItem, replace, findNode, walk,
 } from './scriptTree.js';
 
-// type: [label, nama di VuGen, isi awal]
+// type: [label, name in VuGen, initial content]
 export const TYPES = {
-  time:       ['Tanggal dan jam', 'Date/Time', { format: 'YYYY-MM-DD' }],
-  text:       ['Teks', 'Custom', { value: '' }],
-  csv:        ['File CSV', 'File', { next: 'unique', update: 'iteration' }],
-  number:     ['Angka acak', 'Random Number', { min: 1, max: 100 }],
-  list:       ['Pilihan dari daftar', '', { values: ['BCA', 'BNI', 'BRI'] }],
-  unique:     ['Nomor unik', 'Unique Number', {}],
-  randomText: ['Teks acak', '', { length: 8 }],
+  time:       ['Date and time', 'Date/Time', { format: 'YYYY-MM-DD' }],
+  text:       ['Text', 'Custom', { value: '' }],
+  csv:        ['CSV file', 'File', { next: 'unique', update: 'iteration' }],
+  number:     ['Random number', '', { min: 1, max: 100 }],
+  list:       ['Choice from a list', '', { values: ['BCA', 'BNI', 'BRI'] }],
+  unique:     ['Unique number', '', {}],
+  randomText: ['Random text', '', { length: 8 }],
   uuid:       ['UUID', '', {}],
-  vuser:      ['Nomor VU', 'Vuser ID', {}],
-  iteration:  ['Nomor iterasi', 'Iteration Number', {}],
+  vuser:      ['VU number', 'Vuser ID', {}],
+  iteration:  ['Iteration number', '', {}],
 };
 export const typeLabel = (type) => TYPES[type]?.[0] ?? type;
-const SHORT = { time: 'Tanggal, jam', list: 'Pilihan' };   // untuk kolom yang sempit
+const SHORT = { time: 'Date, time', list: 'Options' };   // for narrow columns
 export const isFixed = (type) => Boolean(PARAM_TYPES[type]?.fixed);
-export const UPDATE_TEXT = { iteration: 'Tiap iterasi (Each iteration)', once: 'Sekali per VU (Once)', use: 'Setiap kali dipakai (Each occurrence)' };
-export const UNIT_TEXT = { second: 'detik', minute: 'menit', hour: 'jam', day: 'hari', month: 'bulan', year: 'tahun' };
-export const CHARS_TEXT = { alnum: 'Huruf kecil dan angka', digits: 'Angka saja', letters: 'Huruf kecil', upper: 'Huruf besar' };
+export const UPDATE_TEXT = { iteration: 'Each iteration', once: 'Once per VU', use: 'Each occurrence' };
+export const UNIT_TEXT = { second: 'seconds', minute: 'minutes', hour: 'hours', day: 'days', month: 'months', year: 'years' };
+export const CHARS_TEXT = { alnum: 'Lowercase letters and digits', digits: 'Digits only', letters: 'Lowercase letters', upper: 'Uppercase letters' };
 export { CHARS };
 
-// ── Membaca ──────────────────────────────────────────────────────────────────
+// ── Reading ──────────────────────────────────────────────────────────────────
 const paramsItem = (root) => root?.object?.items.find((it) => it.key === 'params' && !it.shorthand);
 
-/* Semua parameter satu runScript → [{ name, def, item }]. def null = ditulis sebagai kode yang
-   tidak bisa diubah lewat isian. def.file = nama file CSV, bukan nama variabelnya. */
+/* All parameters of one runScript → [{ name, def, item }]. def null = written as code that
+   cannot be changed in the fields. def.file = CSV file name, not its variable name. */
 export function readParams(src, root) {
   const at = paramsItem(root), object = at && objectAt(src, at.value.start);
   if (!object) return [];
@@ -51,11 +51,11 @@ function readDef(src, item, files) {
   }
   return PARAM_TYPES[def.type] ? def : null;
 }
-/* Nama parameter dari semua runScript di file itu. */
+/* Parameter names from every runScript in the file. */
 export const allParams = (src) => parseScript(src).roots.flatMap((root) => readParams(src, root));
 
-/* File CSV yang dipakai script → [{ file, main, rule, custom, columns }]. main = dataset BP, semua
-   kolomnya terbaca; selain itu hanya kolom yang dijadikan parameter. columns = kolom yang dibaca. */
+/* CSV files used by a script → [{ file, main, rule, custom, columns }]. main = the BP dataset, all of
+   its columns are readable; otherwise only the columns used as parameters. columns = columns read. */
 export function csvUses(src) {
   const { roots } = parseScript(src), sources = csvSources(src), out = [];
   const params = roots.flatMap((root) => readParams(src, root)), names = new Set(params.map((p) => p.name));
@@ -74,8 +74,8 @@ export function csvUses(src) {
   return out;
 }
 
-/* Nilai dari respons dan kode → [{ name, all, rule, type, node, tx, init }]. node = request yang
-   mengisinya, null = diisi langsung di kode (session.x = …). */
+/* Values from responses and code → [{ name, all, rule, type, node, tx, init }]. node = the request
+   that sets it, null = set directly in code (session.x = …). */
 export function sessionValues(src, tree) {
   const out = [], seen = new Set();
   walk(tree.roots, (node) => {
@@ -94,26 +94,26 @@ export function sessionValues(src, tree) {
   return out;
 }
 
-const shown = (v) => (v === '' ? '(kosong)' : String(v));
-/* Isi satu parameter dalam satu baris, untuk daftar. */
+const shown = (v) => (v === '' ? '(empty)' : String(v));
+/* Content of one parameter in a single line, for the list. */
 export function describeParam(def) {
-  if (!def) return 'Ditulis dengan kode';
-  const digits = def.digits ? `, ${def.digits} digit` : '';
+  if (!def) return 'Written in code';
+  const digits = def.digits ? `, ${def.digits} digits` : '';
   switch (def.type) {
     case 'time':       return `${def.format}${def.offset ? `, ${def.offset > 0 ? '+' : '−'}${Math.abs(def.offset)} ${UNIT_TEXT[def.unit || 'day']}` : ''}`;
     case 'text':       return shown(def.value);
-    case 'csv':        return `${def.file}, kolom ${def.column}`;
-    case 'number':     return `${def.min} sampai ${def.max}${digits}`;
-    case 'list':       return `${def.values.join(', ')}${def.next === 'sequential' ? ' (berurutan)' : ''}`;
-    case 'unique':     return def.prefix ? `awalan ${def.prefix}` : '16 digit';
-    case 'randomText': return `${def.length} karakter, ${(CHARS_TEXT[def.chars || 'alnum'] || `dari ${def.chars}`).toLowerCase()}`;
-    case 'vuser':      return `mulai dari 1${digits}`;
-    case 'iteration':  return `mulai dari 1${digits}`;
+    case 'csv':        return `${def.file}, column ${def.column}`;
+    case 'number':     return `${def.min} to ${def.max}${digits}`;
+    case 'list':       return `${def.values.join(', ')}${def.next === 'sequential' ? ' (sequential)' : ''}`;
+    case 'unique':     return def.prefix ? `prefix ${def.prefix}` : '16 digits';
+    case 'randomText': return `${def.length} characters, ${(CHARS_TEXT[def.chars || 'alnum'] || `of ${def.chars}`).toLowerCase()}`;
+    case 'vuser':      return `starting at 1${digits}`;
+    case 'iteration':  return `starting at 1${digits}`;
     default:           return '';
   }
 }
 
-/* Contoh nilai. others = nama → nilai contoh, untuk {nama} di dalam teks dan kolom CSV. */
+/* Sample value. others = name → sample value, for {name} inside text and for CSV columns. */
 export function sampleOf(def, others = {}, now = new Date()) {
   if (!def) return undefined;
   if (def.type === 'text') return fillText(def.value, (n) => n in others, (n) => others[n]);
@@ -121,10 +121,10 @@ export function sampleOf(def, others = {}, now = new Date()) {
   return PARAM_TYPES[def.type].make(def, { vu: 1, iteration: 1, now, turn: 0 });
 }
 
-const METHOD = { jsonpath: 'JSONPath', header: 'Header', regex: 'Regex', boundary: 'Boundary', code: 'Kode' };
-/* Baris untuk daftar Parameter: yang dideklarasikan, dari respons, dan milik channel.
-   step(posisi) → { path, label } langkah yang memuat posisi itu · label(node) → namanya
-   start = awal iterasi yang dilihat { data, live } · vars = isi session di akhir iterasi itu. */
+const METHOD = { jsonpath: 'JSONPath', header: 'Header', regex: 'Regex', boundary: 'Boundary', code: 'Code' };
+/* Rows for the Parameter list: declared, from responses, and from the channel.
+   step(position) → { path, label } of the step at that position · label(node) → its name
+   start = start of the iteration shown { data, live } · vars = session content at the end of that iteration. */
 export function paramRows({ src, tree, root, tables, channel, step, label, start, vars }) {
   const params = readParams(src, root), names = new Set(params.map((p) => p.name));
   const refs = { data: references(src, 'data'), session: references(src, 'session'), parameter: references(src, 'parameter') };
@@ -135,7 +135,7 @@ export function paramRows({ src, tree, root, tables, channel, step, label, start
     return { count: own.length + inText.length, uses: [...steps.values(), ...inText.map((p) => ({ path: `data.${p.name}`, label: `Parameter ${p.name}` }))] };
   };
   const rows = params.map(({ name, def, item }) => ({
-    id: `data.${name}`, group: 'declared', name, def, at: item.start, label: def ? SHORT[def.type] || typeLabel(def.type) : 'Kode', text: describeParam(def),
+    id: `data.${name}`, group: 'declared', name, def, at: item.start, label: def ? SHORT[def.type] || typeLabel(def.type) : 'Code', text: describeParam(def),
     value: start?.data?.[name], live: Boolean(start?.live?.includes(name)), ...usesOf('data', name),
   }));
   const main = root.object.items.some((it) => it.key === 'dataset') && csvUses(src).find((u) => u.main);
@@ -144,24 +144,24 @@ export function paramRows({ src, tree, root, tables, channel, step, label, start
     for (const name of new Set([...(columns || []), ...main.columns])) {
       if (names.has(name)) continue;
       const missing = Boolean(columns) && !columns.includes(name);
-      rows.push({ id: `data.${name}`, group: 'declared', column: true, file: main.file, name, missing, label: 'File CSV', text: missing ? `tidak ada di ${main.file}` : `${main.file}, kolom ${name}`, value: start?.data?.[name], ...usesOf('data', name) });
+      rows.push({ id: `data.${name}`, group: 'declared', column: true, file: main.file, name, missing, label: 'CSV file', text: missing ? `not in ${main.file}` : `${main.file}, column ${name}`, value: start?.data?.[name], ...usesOf('data', name) });
     }
   }
   const last = new Map(vars.map((v) => [v.name, v.value]));
   for (const s of sessionValues(src, tree)) {
-    if (rows.some((r) => r.id === `session.${s.name}`)) continue;      // diambil ulang di request lain
-    const from = s.node ? label(s.node) : 'kode script';
+    if (rows.some((r) => r.id === `session.${s.name}`)) continue;      // extracted again in another request
+    const from = s.node ? label(s.node) : 'script code';
     rows.push({ ...s, id: `session.${s.name}`, group: 'session', label: METHOD[s.type], from, text: s.node ? `${from}, ${s.type === 'boundary' ? `${s.rule} … ${s.right}` : s.rule}` : from, value: last.get(s.all ? `${s.name}_1` : s.name), ...usesOf('session', s.name, s.all) });
   }
   for (const name of channel) rows.push({ id: `parameter.${name}`, group: 'channel', name, label: 'Channel', text: 'parameter.config.js', auto: ['BASE_URL', 'CHANNEL', 'TIMEOUT'].includes(name), ...usesOf('parameter', name) });
   return rows;
 }
 
-// ── Menulis ──────────────────────────────────────────────────────────────────
+// ── Writing ──────────────────────────────────────────────────────────────────
 const KEY = /^[A-Za-z_$][\w$]*$/;
 const write = (v) => (Array.isArray(v) ? `[${v.map(write).join(', ')}]` : typeof v === 'string' ? quote(v) : String(v));
 
-/* Isian → kode. Yang sama dengan bawaannya tidak ditulis. fileId = nama variabel loadCSV. */
+/* Fields → code. Values equal to the default are not written. fileId = loadCSV variable name. */
 export function writeParam(given, fileId) {
   const def = { type: given.type };
   for (const key of PARAM_TYPES[given.type].keys) if (given[key] !== undefined && given[key] !== '') def[key] = given[key];
@@ -179,12 +179,12 @@ export function writeParam(given, fileId) {
 }
 
 export function checkName(name, taken) {
-  if (!KEY.test(name)) throw new Error('Hanya huruf, angka, dan _, tidak diawali angka.');
-  if (taken.includes(name)) throw new Error(`${name} sudah dipakai.`);
+  if (!KEY.test(name)) throw new Error('Only letters, digits, and _, and cannot start with a digit.');
+  if (taken.includes(name)) throw new Error(`${name} is already in use.`);
 }
 
 const rootOf = (src, path) => parseScript(src).roots.find((r) => r.path === path);
-/* Nama variabel untuk file itu; baris loadCSV-nya ditambahkan bila belum ada. */
+/* Variable name for that file; its loadCSV line is added when missing. */
 function useFile(src, file) {
   const sources = csvSources(src), have = sources.find((s) => s.file === file && s.id);
   if (have) return [src, have.id];
@@ -196,7 +196,7 @@ function useFile(src, file) {
 
 const noLoops = (code, path) => { checkLoops(Object.fromEntries(readParams(code, rootOf(code, path)).filter((p) => p.def).map((p) => [p.name, p.def]))); return code; };
 
-/* Tambah beberapa parameter ke satu runScript: list = [[nama, def]] → kode baru. */
+/* Add several parameters to one runScript: list = [[name, def]] → new code. */
 export function addParams(src, path, list) {
   let code = src;
   for (const [name, def] of list) {
@@ -205,15 +205,15 @@ export function addParams(src, path, list) {
     const text = `${name}: ${writeParam(def, id)}`, root = rootOf(code, path), item = paramsItem(root);
     checkName(name, readParams(code, root).map((p) => p.name));
     if (item) { code = appendItem(code, objectAt(code, item.value.start), text); continue; }
-    // Ditaruh sebelum init / fn, sejajar dengannya.
+    // Placed before init / fn, aligned with them.
     const before = root.object.items.find((it) => it.key === 'init' || it.key === 'fn'), base = indentAt(code, before.start);
     code = `${code.slice(0, before.start)}params: {\n${base}    ${text},\n${base}},\n${base}${code.slice(before.start)}`;
   }
   return noLoops(code, path);
 }
 
-/* Ganti isi satu parameter. Aturan baris CSV berlaku untuk semua parameter dari file yang sama,
-   supaya kolom-kolomnya tetap berasal dari satu baris. */
+/* Replace the content of one parameter. The CSV row rule applies to all parameters from the same
+   file, so its columns keep coming from a single row. */
 export function setParam(src, path, name, def) {
   const old = readParams(src, rootOf(src, path)).find((p) => p.name === name);
   let code = src, id = null;
@@ -237,7 +237,7 @@ export function removeParam(src, path, name) {
   return def?.type === 'csv' ? dropFile(code, def.file) : code;
 }
 
-/* Ganti nama berikut semua pemakaiannya: data.lama dan {lama} di parameter teks. */
+/* Rename along with every use: data.old and {old} in text parameters. */
 export function renameParam(src, path, from, to) {
   const list = readParams(src, rootOf(src, path));
   checkName(to, list.map((p) => p.name));

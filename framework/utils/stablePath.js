@@ -1,7 +1,7 @@
-// Path untuk tag & nama check: segmen berisi id diganti {id}, supaya
-// /orders/100234 dan /orders/100235 tidak jadi dua baris (dan dua time series).
-//   id = UUID, hex ≥ 16 karakter, atau minimal 5 digit yang mendominasi segmennya.
-//   /pizza/1 dan /api/v2 tidak berubah.
+// Path for tags & check names: segments holding an id become {id}, so /orders/100234
+// and /orders/100235 do not become two rows (and two time series).
+//   id = UUID, hex ≥ 16 characters, or at least 5 digits that dominate the segment.
+//   /pizza/1 and /api/v2 do not change.
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function isId(segment) {

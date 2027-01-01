@@ -5,7 +5,7 @@ import { getSession } from '../core/session.js';
 import { runState, trxState } from './_trxState.js';
 import { emitTransaction, inspectActive } from './inspect.js';
 
-// Uji dari dashboard: API gagal tetap dicatat, tapi langkah sesudahnya tetap dijalankan.
+// Test from the dashboard: a failing API is still recorded, but the next steps still run.
 const KEEP_GOING = inspectActive && __ENV.KEEP_GOING === '1';
 
 const trx_count      = new Counter('trx_count');
@@ -15,13 +15,13 @@ const trx_duration_pass = new Trend('trx_duration_pass');
 const trx_duration_fail = new Trend('trx_duration_fail');
 
 class TransactionAbortError extends Error {}
-// `logged`: penyebabnya sudah dicetak sebagai [API ERROR] — runScript tidak mengulangnya.
+// `logged`: the cause was already printed as [API ERROR], so runScript does not repeat it.
 export class IterationAbortError extends Error {}
 
-// Satu transaksi = 1 sampel trx_count + trx_duration, SELALU tercatat:
-//   pass — fn selesai tanpa error
-//   fail — ada API gagal, atau fn melempar error apa pun (termasuk
-//          IterationAbortError manual dan error script)
+// One transaction = 1 sample of trx_count + trx_duration, ALWAYS recorded:
+//   pass : fn finished without an error
+//   fail : an API failed, or fn threw any error (including a manual
+//          IterationAbortError and script errors)
 export function transaction(name, fn) {
     const channel = getSession().channel || 'default';
     const prev    = { ...trxState };

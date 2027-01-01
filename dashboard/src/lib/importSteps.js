@@ -1,14 +1,14 @@
-/* Request hasil import (cURL / HAR) → langkah di modul Script. Fungsi murni.
-   Bagian terpenting: nilai yang berasal dari response sebelumnya (token, id) diganti
-   session.xxx + extract — setara correlation di VuGen. */
+/* Imported requests (cURL / HAR) → steps in the Script module. Pure functions.
+   The most important part: values that come from an earlier response (token, id) are replaced with
+   session.xxx + extract, equivalent to correlation in VuGen. */
 import { parseCurl } from './importCurl.js';
 import { parseHar } from './importHar.js';
 import { hasBody, parseExtract, quote } from './scriptTemplate.js';
 
-const NEW_STEP_GAP = 1000;  // jeda antar request ≥ ini = user mengklik sesuatu yang baru
+const NEW_STEP_GAP = 1000;  // gap between requests ≥ this = the user clicked something new
 const MAX_THINK    = 30;
 
-// Dibuat otomatis oleh browser / k6 / framework, jadi tidak perlu ditulis di script.
+// Created automatically by the browser / k6 / framework, so not needed in the script.
 const BROWSER_HEADERS = new Set([
   'host', 'connection', 'proxy-connection', 'keep-alive', 'content-length', 'transfer-encoding', 'te', 'accept-encoding', 'accept-language', 'user-agent',
   'cookie', 'referer', 'origin', 'priority', 'cache-control', 'pragma', 'dnt', 'upgrade-insecure-requests', 'if-none-match', 'if-modified-since', 'purpose',
@@ -20,7 +20,7 @@ const ID_LIKE       = /(id|no|num|number|ref|token|key|uuid|guid|nonce|state|ses
 export const pathOf = (url) => { const u = new URL(url); return u.pathname + u.search; };
 export const originOf = (url) => new URL(url).origin;
 
-// Segmen berisi id (bukan nama endpoint) — aturan yang sama dengan framework/utils/stablePath.js
+// A segment that holds an id (not an endpoint name): same rule as framework/utils/stablePath.js
 const isIdSegment = (s) => {
   const digits = s.replace(/\D/g, '').length;
   return (digits >= 5 && digits / s.length >= 0.3) || /^[0-9a-f]{16,}$/i.test(s) || /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(s);
@@ -38,16 +38,16 @@ const mostCommon = (list) => {
   return [...n].sort((a, b) => b[1] - a[1])[0]?.[0];
 };
 
-/* Teks (cURL / isi HAR) → { requests, skipped, notes }. `selected` = usulan centang. */
+/* Text (cURL / HAR content) → { requests, skipped, notes }. `selected` = suggested selection. */
 export function parseImport(text) {
   const har = /^[\uFEFF\s]*\{/.test(text);
   const { requests, skipped } = har ? parseHar(text) : { requests: parseCurl(text), skipped: 0 };
-  if (!requests.length) throw new Error(`Tidak ada request API di file ini${skipped ? ` (${skipped} aset statis/preflight dilewati)` : ''}.`);
-  requests.forEach((r) => { try { new URL(r.url); } catch { throw new Error(`URL tidak valid: ${r.url}`); } });
+  if (!requests.length) throw new Error(`No API requests in this file${skipped ? ` (${skipped} static/preflight requests skipped)` : ''}.`);
+  requests.forEach((r) => { try { new URL(r.url); } catch { throw new Error(`Invalid URL: ${r.url}`); } });
 
   const apis = requests.filter((r) => !r.page || r.method !== 'GET');
   const pool = apis.length ? apis : requests;
-  // Situs yang direkam = situs halaman pertama; tanpa halaman, yang paling sering dipanggil.
+  // The recorded site = site of the first page; without a page, the one called most often.
   const site = siteOf(new URL(requests.find((r) => r.page)?.url || mostCommon(pool.map((r) => originOf(r.url)))).hostname);
   const list = requests.map((r, id) => ({
     ...r, id,
@@ -56,14 +56,14 @@ export function parseImport(text) {
 
   const notes = requests.flatMap((r) => r.notes);
   const sent = (name) => requests.some((r) => r.headers.some((h) => h.name.toLowerCase() === name));
-  if (!har && sent('cookie')) notes.push('Cookie dari cURL tidak disalin. Bila API ini butuh login lewat cookie, tambahkan request login-nya di step sebelumnya; k6 menyimpan cookie-nya otomatis.');
+  if (!har && sent('cookie')) notes.push('Cookies from cURL are not copied. If this API needs a cookie-based login, add its login request in an earlier step; k6 stores the cookies automatically.');
   if (har && !sent('authorization') && !sent('cookie') && requests.some((r) => /"\w*token"\s*:/i.test(r.response))) {
-    notes.push('HAR ini tidak memuat header Authorization dan Cookie, kemungkinan karena diekspor sebagai "sanitized". Di DevTools buka Settings → Preferences → Network, aktifkan "Allow to generate HAR with sensitive data", lalu ekspor ulang dengan pilihan "with sensitive data". Atau tambahkan header Authorization sendiri setelah import.');
+    notes.push('This HAR has no Authorization or Cookie headers, probably because it was exported as "sanitized". In DevTools open Settings → Preferences → Network, enable "Allow to generate HAR with sensitive data", then export again using "with sensitive data". Or add the Authorization header yourself after importing.');
   }
   return { requests: list, skipped, notes };
 }
 
-// ── Isi request ──────────────────────────────────────────────────────────────
+// ── Request content ──────────────────────────────────────────────────────────
 const headerOf = (r, name) => r.headers.find((h) => h.name.toLowerCase() === name)?.value || '';
 
 function keptHeaders(r) {
@@ -83,10 +83,10 @@ function parseBody(r) {
   if (/json/i.test(type)) {
     try {
       const value = JSON.parse(r.body);
-      // Angka ≥ 16 digit berubah bila lewat number JavaScript → kirim teks aslinya.
+      // Numbers ≥ 16 digits change when they pass through a JavaScript number → send the original text.
       const big = /\d{16,}/.test(r.body.replace(/"(?:[^"\\]|\\.)*"/g, ''));
       if (value !== null && typeof value === 'object' && !big) return { kind: 'json', value };
-    } catch { /* bukan JSON: kirim apa adanya */ }
+    } catch { /* not JSON: send as is */ }
   } else if (/x-www-form-urlencoded/i.test(type)) {
     const pairs = [...new URLSearchParams(r.body)];
     if (r.body.includes('=') && new Set(pairs.map(([k]) => k)).size === pairs.length) return { kind: 'form', value: Object.fromEntries(pairs) };
@@ -108,7 +108,7 @@ const decode = (s) => { try { return decodeURIComponent(s.replace(/\+/g, ' ')); 
 const splitQuery = (search) => search.slice(1).split('&').map((p) => { const at = p.indexOf('='); return at < 0 ? [p, null] : [p.slice(0, at), p.slice(at + 1)]; });
 const afterScheme = (v) => /^[A-Za-z]+ (\S+)$/.exec(v)?.[1]; // "Bearer xyz" → xyz
 
-// Semua nilai yang dikirim request, beserta nama field-nya (null = segmen path).
+// All values sent by a request, with their field names (null = path segment).
 function* sentValues(r, body) {
   const u = new URL(r.url);
   for (const s of u.pathname.split('/')) if (s) yield { key: null, value: decode(s) };
@@ -117,8 +117,8 @@ function* sentValues(r, body) {
   if (body.kind === 'json' || body.kind === 'form') yield* leaves(body.value);
 }
 
-/* Cukup khas untuk dianggap berasal dari response, bukan kebetulan sama?
-   Nilai pendek hanya diterima bila kedua field-nya memang id (orderId → /orders/123). */
+/* Distinctive enough to have come from a response, rather than being equal by chance?
+   Short values are only accepted when both fields are ids (orderId → /orders/123). */
 function isDynamic(sourceKey, text, useKey) {
   if (/\s/.test(text) || /^\d{4}-\d\d-\d\d/.test(text) || /^https?:/.test(text)) return false;
   const id = ID_LIKE.test(sourceKey);
@@ -130,14 +130,14 @@ function isDynamic(sourceKey, text, useKey) {
 
 function sessionName(source, taken) {
   let base = source.header ? source.header.replace(/^x-/i, '') : source.key;
-  if (/^(id|no|key|value|number|ref)$/i.test(base)) { // "id" saja terlalu umum: pakai nama induknya
+  if (/^(id|no|key|value|number|ref)$/i.test(base)) { // "id" alone is too generic: use its parent's name
     const parent = /([A-Za-z_]\w*)(?:\[\d+\])*\.[^.]*$/.exec(source.path || '')?.[1];
     if (parent) base = `${parent}-${base}`;
   }
   base = base.replace(/[^A-Za-z0-9]+(\w)?/g, (_, c) => (c || '').toUpperCase()).replace(/^\d+/, '');
   base = base.charAt(0).toLowerCase() + base.slice(1);
-  // `token` diisi otomatis dari extract *token* lain, `channel` dipakai framework.
-  if (!base || base === 'token') base = base ? 'authToken' : 'nilai';
+  // `token` is filled automatically from other *token* extracts, `channel` is used by the framework.
+  if (!base || base === 'token') base = base ? 'authToken' : 'value';
   if (base === 'channel') base = 'channelId';
   let name = base;
   for (let i = 2; taken.has(name); i++) name = `${base}${i}`;
@@ -145,11 +145,11 @@ function sessionName(source, taken) {
   return name;
 }
 
-/* Nilai dinamis: muncul di response, lalu dikirim request sesudahnya.
-   → [{ key, name, value, from (id request), path|header, uses: jumlah request }] */
+/* Dynamic values: appear in a response, then sent by a later request.
+   → [{ key, name, value, from (request id), path|header, uses: number of requests }] */
 export function findLinks(requests, takenNames = []) {
   const taken = new Set(takenNames);
-  const uses = new Map(); // teks → [{ at, key }]
+  const uses = new Map(); // text → [{ at, key }]
   requests.forEach((r, at) => {
     for (const { key, value } of sentValues(r, parseBody(r))) {
       const text = String(value);
@@ -164,7 +164,7 @@ export function findLinks(requests, takenNames = []) {
     const consider = (source, value) => {
       const text = String(value);
       const used = uses.get(text);
-      // Sudah dikirim sebelum/bersama response ini = input user yang dipantulkan server.
+      // Already sent before/with this response = user input echoed by the server.
       if (!used || links.has(text) || used[0].at <= at) return;
       const later = new Set(used.filter((u) => isDynamic(source.key, text, u.key)).map((u) => u.at));
       if (later.size) links.set(text, { id: `${r.id}|${source.path || source.header}`, name: sessionName(source, taken), value, from: r.id, at, uses: later.size, ...source });
@@ -177,10 +177,10 @@ export function findLinks(requests, takenNames = []) {
   return [...links.values()];
 }
 
-// ── Penulisan ke form ────────────────────────────────────────────────────────
+// ── Writing to the form ──────────────────────────────────────────────────────
 const objectKey = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k));
 
-// Nilai → sumber JavaScript. swap(key, value) mengembalikan ekspresi session, atau undefined.
+// Value → JavaScript source. swap(key, value) returns a session expression, or undefined.
 function toSource(value, swap, key = '', pad = '') {
   if (value === null || typeof value !== 'object') return swap(key, value) ?? (typeof value === 'string' ? quote(value) : String(value));
   const list = Array.isArray(value);
@@ -200,9 +200,9 @@ const label = (path) => {
   return seg.replace(/\.\w+$/, '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w) => w[0].toUpperCase() + w.slice(1)).join('') || 'Home';
 };
 
-/* Request terpilih + links yang disetujui → { steps, base, secrets, notes }.
-   base   : awalan URL yang ditulis relatif (jadi parameter.BASE_URL); lainnya ditulis utuh
-   offset : jumlah step yang sudah ada di form                                       */
+/* Selected requests + approved links → { steps, base, secrets, notes }.
+   base   : URL prefix written as relative (becomes parameter.BASE_URL); others are written in full
+   offset : number of steps already in the form                                          */
 export function buildSteps(requests, links, { bpName, base, offset = 0 }) {
   const byValue = new Map(links.map((l) => [String(l.value), l]));
   const root = (base || mostCommon(requests.map((r) => originOf(r.url))) || '').replace(/\/$/, '');
@@ -252,11 +252,11 @@ export function buildSteps(requests, links, { bpName, base, offset = 0 }) {
   const writeBody = (at, r) => {
     const body = parseBody(r);
     if (body.kind === 'none') {
-      if (r.body) notes.add(`Body pada ${r.method} ${new URL(r.url).pathname} tidak disalin.`);
+      if (r.body) notes.add(`The body of ${r.method} ${new URL(r.url).pathname} was not copied.`);
       return '';
     }
     if (body.kind === 'raw') {
-      if (/filename="/.test(r.body)) notes.add(`${new URL(r.url).pathname} mengunggah file. Isi file tidak ikut terekam; ganti body-nya dengan http.file().`);
+      if (/filename="/.test(r.body)) notes.add(`${new URL(r.url).pathname} uploads a file. The file content is not recorded; replace its body with http.file().`);
       return quote(body.value);
     }
     return toSource(body.value, (key, value) => {
@@ -279,7 +279,7 @@ export function buildSteps(requests, links, { bpName, base, offset = 0 }) {
           name: `${pad(no, 3)}_${pad(j + 1, 2)}_${stablePath(new URL(r.url).pathname)}`,
           method: r.method, path, body: writeBody(at, r),
           headerList: keptHeaders(r).map((h) => [h.name, writeHeader(at, h)]),
-          // 304 hanya ada karena cache browser; k6 akan menerima 200.
+          // 304 only exists because of the browser cache; k6 will receive 200.
           expectedStatus: String(r.status >= 200 && r.status < 300 ? r.status : 200),
           extract: links.filter((l) => l.from === r.id).map((l) => `${l.name} = ${l.header ? `header ${l.header}` : l.path}`).join('\n'),
         };
@@ -297,8 +297,8 @@ export function buildSteps(requests, links, { bpName, base, offset = 0 }) {
   return { steps, base: root, secrets: [...secrets], notes: [...notes] };
 }
 
-/* Header yang sama di semua request sejak step tertentu ditulis sekali di step itu
-   (addAutoHeader), bukan diulang di tiap api(). */
+/* Headers that are the same in all requests from a certain step on are written once in that step
+   (addAutoHeader), instead of being repeated in every api(). */
 function hoistHeaders(steps) {
   const all = steps.flatMap((s, step) => s.apis.map((api) => ({ step, api })));
   const names = new Set(all.flatMap(({ api }) => api.headerList.map(([k]) => k.toLowerCase())));

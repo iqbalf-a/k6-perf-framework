@@ -1,8 +1,8 @@
-// Tabel ↔ teks CSV untuk layar Data CSV. Cara bacanya sama dengan loadCSV() di
-// framework, supaya yang terlihat di tabel = yang dibaca script. Fungsi murni.
+// Table ↔ CSV text for the CSV data screen. It reads the same way as loadCSV() in the
+// framework, so what the table shows = what the script reads. Pure functions.
 import { splitCSV } from '../../framework/utils/csv.js';
 
-/* Teks → { columns, rows, delim, bom }. Baris yang kurang kolom dilengkapi ''. */
+/* Text → { columns, rows, delim, bom }. Rows with missing columns are padded with ''. */
 export function parseTable(text) {
   const { delim, rows } = splitCSV(text);
   const [columns = [], ...body] = rows;
@@ -17,12 +17,12 @@ export function tableText({ columns, rows, delim = ',', bom = false }) {
   return `${bom ? '\uFEFF' : ''}${[columns, ...rows].map(line).join('\n')}\n`;
 }
 
-/* Teks yang ditempel dari Excel (dipisah tab) atau CSV → string[][] */
+/* Text pasted from Excel (tab-separated) or CSV → string[][] */
 export function parsePasted(text) {
   const src = text.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
   if (!src) return [];
   if (!src.includes('\t')) return splitCSV(src).rows;
-  // Excel mengutip sel yang berisi baris baru atau tanda kutip.
+  // Excel quotes cells that contain line breaks or quotes.
   const rows = [[]];
   for (const m of src.matchAll(/(?:"((?:[^"]|"")*)"(?=\t|\n|$)|([^\t\n]*))(\t|\n|$)/g)) {
     rows.at(-1).push(m[1] !== undefined ? m[1].replace(/""/g, '"') : m[2]);
@@ -32,13 +32,13 @@ export function parsePasted(text) {
   return rows;
 }
 
-/* Alasan tabel belum bisa dipakai, atau null. */
+/* Why the table cannot be used yet, or null. */
 export function tableProblem({ columns, rows }) {
   const names = columns.map((c) => c.trim());
-  if (!names.length) return 'Tambahkan minimal satu kolom.';
-  if (names.some((n) => !n)) return 'Ada kolom yang belum bernama.';
+  if (!names.length) return 'Add at least one column.';
+  if (names.some((n) => !n)) return 'Some columns have no name.';
   const twice = names.find((n, i) => names.indexOf(n) !== i);
-  if (twice) return `Kolom "${twice}" ada dua kali.`;
-  if (!rows.length) return 'Isi minimal satu baris data.';
+  if (twice) return `Column "${twice}" appears twice.`;
+  if (!rows.length) return 'Enter at least one data row.';
   return null;
 }

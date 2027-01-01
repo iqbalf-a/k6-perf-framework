@@ -1,10 +1,10 @@
-/* Aturan baris CSV di tampilan: membaca & menulis runScript({ dataRule }), dan menghitung
-   cukup tidaknya baris. Aturannya sendiri ada di framework/data/dataRule.js. */
+/* CSV row rules in the UI: reads & writes runScript({ dataRule }), and computes whether there are
+   enough rows. The rules themselves are in framework/data/dataRule.js. */
 import { isDefaultRule, rowsPerVu, toRule } from '../../../framework/data/dataRule.js';
-import { fmtN } from './format.js';
+import { fmtN, plural } from './format.js';
 import { setProp } from './scriptTree.js';
 
-/* Aturan satu runScript. custom = ditulis sebagai kode, tidak bisa diubah lewat isian. */
+/* Rule of one runScript. custom = written as code, cannot be changed in the fields. */
 export function readRule(object) {
   const it = object.items.find((i) => i.key === 'dataRule');
   if (!it) return { rule: toRule(), custom: false };
@@ -14,48 +14,48 @@ export function readRule(object) {
     return { rule: toRule(given), custom: false };
   } catch { return { rule: toRule(), custom: true }; }
 }
-/* end hanya ditulis bila memang berlaku; aturan bawaan = tanpa dataRule. */
+/* end is only written when it applies; the default rule = no dataRule. */
 export const writeRule = (src, object, rule) => {
   const full = toRule(rule);
   const text = `{ next: '${full.next}', update: '${full.update}'${runsOut(full) ? `, end: '${full.end}'` : ''} }`;
   return setProp(src, object, 'dataRule', isDefaultRule(full) ? null : text);
 };
 
-/* Bisakah barisnya habis? */
+/* Can the rows run out? */
 export const runsOut = ({ next, update }) => next === 'unique' || (next === 'sequential' && update === 'iteration');
 
-const END = { abort: 'VU itu berhenti', cycle: 'kembali ke baris pertamanya', last: 'terus memakai baris terakhirnya' };
+const END = { abort: 'that VU stops', cycle: 'it returns to its first row', last: 'it keeps using its last row' };
 export function describeRule(rule) {
   const { next, update, end } = rule, each = update === 'iteration';
-  if (next === 'random') return each ? 'Tiap iterasi memakai baris acak. Dua VU bisa memakai baris yang sama.' : 'Tiap VU memilih satu baris acak dan memakainya terus. Dua VU bisa memakai baris yang sama.';
-  if (next === 'sequential') return each ? `Semua VU mulai dari baris 1 dan maju satu baris tiap iterasi. Setelah baris terakhir, ${END[end]}.` : 'Semua VU memakai baris 1 terus.';
-  if (each) return `Baris dibagi rata ke semua VU. Tiap VU maju satu baris tiap iterasi, tanpa ada baris yang dipakai dua VU. Setelah jatahnya habis, ${END[end]}.`;
-  return `Tiap VU memakai satu baris terus: VU 1 baris 1, VU 2 baris 2. ${{ abort: 'Test dihentikan bila barisnya kurang.', cycle: 'Bila barisnya kurang, dipakai bergantian.', last: 'Bila barisnya kurang, VU sisanya memakai baris terakhir.' }[end]}`;
+  if (next === 'random') return each ? 'Each iteration uses a random row. Two VUs can use the same row.' : 'Each VU picks one random row and keeps using it. Two VUs can use the same row.';
+  if (next === 'sequential') return each ? `All VUs start at row 1 and move one row forward every iteration. After the last row, ${END[end]}.` : 'All VUs keep using row 1.';
+  if (each) return `Rows are divided evenly among the VUs. Each VU moves one row forward every iteration, and no row is used by two VUs. When its share runs out, ${END[end]}.`;
+  return `Each VU keeps one row: VU 1 uses row 1, VU 2 uses row 2. ${{ abort: 'The test stops if there are not enough rows.', cycle: 'If there are not enough rows, they are reused in turn.', last: 'If there are not enough rows, the remaining VUs use the last row.' }[end]}`;
 }
 
-const TIGHT = 10;   // detik per iterasi; di atas ini besar kemungkinan datanya habis sebelum test selesai
-const long = (sec) => (sec >= 90 ? `${Number((sec / 60).toFixed(1))} menit` : `${Number(sec.toFixed(1))} detik`);
+const TIGHT = 10;   // seconds per iteration; above this the data most likely runs out before the test ends
+const long = (sec) => (sec >= 90 ? `${Number((sec / 60).toFixed(1))} min` : `${Number(sec.toFixed(1))} s`);
 
-/* Cukupkah barisnya? minutes = lama test (null = tidak diketahui), iterations = jumlah iterasi testhit.
-   wraps = mode testhit/spike, yang memakai barisnya bergantian bila aturannya bawaan.
-   → { ok: true | false (test gagal) | null (perlu dilihat), need: jumlah baris minimal, label, text, note } */
+/* Are there enough rows? minutes = test duration (null = unknown), iterations = testhit iterations.
+   wraps = testhit/spike mode, which reuses rows in turn when the rule is the default.
+   → { ok: true | false (the test fails) | null (needs attention), need: minimum number of rows, label, text, note } */
 export function coverage(rule, { rows, vus, minutes = null, iterations = null, wraps = false }) {
-  const n = `${fmtN(rows)} baris`, each = rule.update === 'iteration';
-  if (rows === 0) return { ok: false, need: 1, label: 'belum ada baris', text: 'File ini belum berisi data.' };
+  const n = plural(rows, 'row'), each = rule.update === 'iteration';
+  if (rows === 0) return { ok: false, need: 1, label: 'no rows yet', text: 'This file has no data yet.' };
   if (rule.next !== 'unique' && !(rule.next === 'sequential' && each && rule.end === 'abort')) {
-    return { ok: true, need: 1, label: 'cukup untuk berapa pun VU', text: `${n}, ${rule.next === 'random' ? 'dipilih acak' : each ? 'dipakai berurutan oleh semua VU' : 'semua VU memakai baris 1'}` };
+    return { ok: true, need: 1, label: 'enough for any number of VUs', text: `${n}, ${rule.next === 'random' ? 'picked at random' : each ? 'used in sequence by all VUs' : 'all VUs use row 1'}` };
   }
   const shared = isDefaultRule(rule) && wraps;
   if (rule.next === 'unique' && rows < vus && !shared) {
     return rule.end === 'abort'
-      ? { ok: false, need: vus, label: `kurang ${fmtN(vus - rows)} untuk ${fmtN(vus)} VU`, text: `berisi ${n}, butuh ${fmtN(vus)}` }
-      : { ok: null, need: vus, label: `kurang ${fmtN(vus - rows)} untuk ${fmtN(vus)} VU`, text: `${n} dipakai bersama oleh ${fmtN(vus)} VU` };
+      ? { ok: false, need: vus, label: `${fmtN(vus - rows)} short for ${plural(vus, 'VU')}`, text: `contains ${n}, needs ${fmtN(vus)}` }
+      : { ok: null, need: vus, label: `${fmtN(vus - rows)} short for ${plural(vus, 'VU')}`, text: `${n} shared by ${plural(vus, 'VU')}` };
   }
-  if (!each) return { ok: true, need: shared ? 1 : vus, label: vus ? `cukup untuk ${fmtN(vus)} VU` : '', text: shared || !vus ? n : `${n} untuk ${fmtN(vus)} VU` };
+  if (!each) return { ok: true, need: shared ? 1 : vus, label: vus ? `enough for ${plural(vus, 'VU')}` : '', text: shared || !vus ? n : `${n} for ${plural(vus, 'VU')}` };
 
-  const each1 = rowsPerVu(rule, rows, vus), share = `${fmtN(each1)} baris per VU`;
-  if (rule.end !== 'abort') return { ok: true, need: vus, label: share, text: `${share}, lalu ${rule.end === 'cycle' ? 'berulang' : 'tetap di baris terakhir'}` };
+  const each1 = rowsPerVu(rule, rows, vus), share = `${plural(each1, 'row')} per VU`;
+  if (rule.end !== 'abort') return { ok: true, need: vus, label: share, text: `${share}, then ${rule.end === 'cycle' ? 'repeating' : 'stays on the last row'}` };
   const least = minutes ? (minutes * 60) / each1 : 0;
   const few = iterations !== null ? each1 < Math.ceil(iterations / Math.max(1, vus)) : least > TIGHT;
-  return { ok: few ? null : true, need: vus, label: share, text: `${share}${!least && few ? `, kurang untuk ${fmtN(iterations)} iterasi` : ''}`, note: least ? `Cukup bila satu iterasi minimal ${long(least)}.` : '' };
+  return { ok: few ? null : true, need: vus, label: share, text: `${share}${!least && few ? `, not enough for ${plural(iterations, 'iteration')}` : ''}`, note: least ? `Enough if one iteration takes at least ${long(least)}.` : '' };
 }

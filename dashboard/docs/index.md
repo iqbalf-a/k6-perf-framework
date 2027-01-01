@@ -1,35 +1,35 @@
 # k6 Perf Framework
 
-Framework k6 untuk load testing multi-BP (Business Process).
+A k6 framework for load testing multiple BPs (Business Processes).
 
-## Fitur Utama
+## Key Features
 
-| Fitur | Keterangan |
-|-------|------------|
-| **Multi-BP & Multi-Channel** | Satu scenario menjalankan beberapa Business Process dengan distribusi VU otomatis |
-| **Metrics Siap Pakai** | `trx_duration`, `trx_count_pass/fail`, `api_duration` — terekam otomatis dengan tag lengkap |
-| **Performance Studio** | Web dashboard untuk membuat script dan scenario, menjalankan test, dan menganalisa CSV-nya tanpa Prometheus. File 1.8 GB terbaca dalam ~30 detik |
-| **Extract & Batch** | Ekstrak nilai dari response ke session, kirim request paralel tanpa boilerplate |
+| Feature | Description |
+|---------|-------------|
+| **Multi-BP & multi-channel** | One scenario runs several Business Processes with automatic VU distribution |
+| **Ready-made metrics** | `trx_duration`, `trx_count_pass/fail`, and `api_duration` are recorded automatically with complete tags |
+| **Performance Studio** | A web dashboard to build scripts and scenarios, run tests, and analyze their CSVs without Prometheus. Reads a 1.8 GB file in ~30 seconds |
+| **Extract & batch** | Extract response values into the session and send parallel requests without boilerplate |
 
-## Pengenalan
+## Introduction
 
-- [Getting Started](getting-started) — setup, prerequisites, struktur project
-- [Menjalankan Test](cara-run) — parameter `k6perf` dan contoh penggunaan
-- [Struktur Folder](struktur-folder) — layout direktori lengkap
+- [Getting Started](getting-started): setup, prerequisites, project structure
+- [Running Tests](running-tests): `k6perf` parameters and usage examples
+- [Folder Structure](folder-structure): complete directory layout
 
 ## Framework Guide
 
-- [Modul Script](framework/script-generator) — susun, uji, dan simpan script lewat dashboard
-- [Tambah BP](framework/tambah-bp) — membuat Business Process baru
-- [Tambah Channel](framework/tambah-project) — setup channel baru dari template
-- [Import cURL & HAR](framework/import) — buat script dari rekaman browser
-- [Referensi Scripting](framework/referensi) — semua opsi `runScript()`, `api()`, dan fungsi bantu
-- [Extract & Batch](framework/extract-batch) — ekstrak data response dan request paralel
-- [Variable Sources](framework/variable-sources) — sumber data: CSV, session, parameter
-- [Auth](framework/auth) — pola autentikasi token
-- [Menangani Transaksi Gagal](framework/transaction-fail) — behavior otomatis saat API error
+- [Scripts Module](framework/script-generator): build, test, and save scripts in the dashboard
+- [Add a BP](framework/add-bp): create a new Business Process
+- [Add a Channel](framework/add-channel): set up a new channel from the template
+- [Import cURL & HAR](framework/import): create scripts from browser recordings
+- [Scripting Reference](framework/reference): every `runScript()` and `api()` option, and helper functions
+- [Extract & Batch](framework/extract-batch): extract response data and send parallel requests
+- [Variable Sources](framework/variable-sources): where data comes from: CSV, session, parameter
+- [Auth](framework/auth): token authentication patterns
+- [Handling Failed Transactions](framework/transaction-fail): automatic behavior when an API fails
 
 ## Observability
 
-- [k6 Dashboard](observability/k6-dashboard) — setup dan isi dashboard
-- [Grafana Stack](observability/grafana) — integrasi Prometheus + Loki + Grafana
+- [k6 Dashboard](observability/k6-dashboard): setup and contents of the dashboard
+- [Grafana Stack](observability/grafana): Prometheus + Loki + Grafana integration

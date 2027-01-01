@@ -1,11 +1,11 @@
 import React from 'react';
 import { createStore, useStore } from './store.js';
 
-/* Baris yang dituju di file yang akan dibuka, mis. dari hasil pencarian. */
+/* The line to go to in a file about to be opened, e.g. from search results. */
 const jump = createStore({ path: null, line: 0 });
 export const jumpTo = (path, line) => jump.set({ path, line });
 
-/* Editor file `path` memanggil open(posisi) sekali, begitu isinya sudah terbaca. */
+/* The editor of file `path` calls open(position) once, as soon as its content is loaded. */
 export function useJump(path, active, text, open) {
   const target = useStore(jump);
   React.useEffect(() => {

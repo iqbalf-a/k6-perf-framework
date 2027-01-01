@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// TEMPLATE: Konfigurasi parameter project baru
-// Salin file ini ke folder project baru (workspace/scripts/NamaProject/parameter.config.js)
-// lalu sesuaikan nilai sesuai kebutuhan.
+// TEMPLATE: parameter configuration of a new project
+// Copy this file to the new project folder (workspace/scripts/ProjectName/parameter.config.js)
+// and adjust the values as needed.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const parameter = {
@@ -9,12 +9,12 @@ export const parameter = {
     BASE_URL     : 'https://10.x.x.x',
     BASE_URL_SUB : 'https://10.x.x.x:443',
 
-    // ── Channel/Group Grafana (opsional) ───────────────────────────────────────
-    // Dipakai sebagai label group di Grafana (tag group: ::NamaProject).
-    // Uncomment dan isi nilai, lalu pass parameter ke runScript.
-    // CHANNEL : 'NamaProject',
+    // ── Grafana channel/group (optional) ───────────────────────────────────────
+    // Used as the group label in Grafana (group tag: ::ProjectName).
+    // Uncomment and set the value, then pass parameter to runScript.
+    // CHANNEL : 'ProjectName',
 
-    // ── Parameter bisnis (contoh, sesuaikan kebutuhan) ─────────────────────────
+    // ── Business parameters (samples, adjust as needed) ────────────────────────
     SRC_ACCOUNT : '',
     COMPANY_ID  : '',
     // BRANCH_CODE : '',

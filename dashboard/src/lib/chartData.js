@@ -1,5 +1,5 @@
-/* Agregasi deret 1 detik dari server menjadi titik chart per granularitas.
-   Semua deret sejajar dengan `buckets`, jadi hasilnya berbagi satu sumbu waktu. */
+/* Aggregates the server's 1-second series into chart points per granularity.
+   All series line up with `buckets`, so the results share one time axis. */
 const NICE = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600];
 
 export function autoGranularity(durationMs) {
@@ -10,15 +10,15 @@ export function autoGranularity(durationMs) {
 export function buildChartView({ buckets, series, timeRange }, granularitySec) {
   const granMs = granularitySec * 1000;
   const { start, end } = timeRange;
-  // indeks bucket → indeks titik chart
+  // bucket index → chart point index
   const times = [];
   const slot = buckets.map((t) => {
     const key = start + Math.floor((t - start) / granMs) * granMs;
     if (times[times.length - 1] !== key) times.push(key);
     return times.length - 1;
   });
-  // Titik terakhir bisa tidak penuh satu granularitas; bagi dengan detik nyatanya
-  // supaya ujung grafik tidak tampak turun.
+  // The last point may not span a full interval; divide by its actual seconds
+  // so the end of the chart does not appear to drop.
   const seconds = times.map((t) => Math.min(granMs, end - t + 1000) / 1000);
 
   const sumBy = (arr) => {

@@ -1,123 +1,123 @@
 # k6-perf-framework
 
-Framework k6 untuk **load testing multi-BP (Business Process)** — reusable, multi-channel, gaya VuGen/LoadRunner (transaction, extract, batch, data CSV per-VU).
+A k6 framework for **load testing multiple BPs (Business Processes)**: reusable, multi-channel, in the style of VuGen/LoadRunner (transactions, extracts, batches, CSV data per VU).
 
-> oleh **ian**
+> by **ian**
 
 ---
 
-## Struktur
+## Structure
 
 ```
 k6-perf-framework/
-├── bin/k6.exe          # runtime k6 (portable, tidak di-commit)
-├── k6perf.cmd          # ★ ENTRY POINT (run / list / dashboard) — jalankan dari CMD
-├── run.bat             # shim nama lama (deprecated) → k6perf
+├── bin/k6.exe          # k6 runtime (portable, not committed)
+├── k6perf.cmd          # ★ ENTRY POINT (run / list / dashboard), run it from CMD
+├── run.bat             # shim for the old name (deprecated) → k6perf
 │
-├── framework/          # inti framework — jarang diubah
-│   └── index.js        # barrel: satu titik import semua API
+├── framework/          # framework core, rarely changed
+│   └── index.js        # barrel: single import point for the entire API
 │
-├── workspace/          # ★ AREA KERJA — edit di sini
-│   ├── scenarios/      # definisi skenario test
-│   └── scripts/        # script BP per channel
+├── workspace/          # ★ WORK AREA, edit here
+│   ├── scenarios/      # test scenario definitions
+│   └── scripts/        # BP scripts per channel
 │
-├── results/            # output CSV (dibuat otomatis)
+├── results/            # CSV output (created automatically)
 │
-└── dashboard/          # web dashboard: analisa hasil, docs, generator
+└── dashboard/          # web dashboard: scripts, scenarios, runs, analysis, docs
     └── docs/
 ```
 
 ## Quickstart
 
-Jalankan semua perintah dari **CMD** (Command Prompt), di folder repo ini.
+Run all commands from **CMD** (Command Prompt), in this repo's folder.
 
 ```bat
-:: 1. Download k6.exe dari https://github.com/grafana/k6/releases
-::    Letakkan di bin\k6.exe (tidak di-commit di repo ini)
+:: 1. Download k6.exe from https://github.com/grafana/k6/releases
+::    Put it at bin\k6.exe (not committed to this repo)
 bin\k6.exe version
 
 :: 2. Install dependencies
 npm install
 cd dashboard && npm install && cd ..
 
-:: 3. Jalankan contoh scenario (QuickPizza API publik)
+:: 3. Run the example scenario (public QuickPizza API)
 k6perf run -Scenario scenario_example -Mode testhit
 ```
 
-## Command
+## Commands
 
 ```bat
-k6perf run  -Scenario <nama> -Mode <mode> [-Vus N] [-Iterations N] [-Debug] [-Dashboard] [-Csv] [-Prometheus]
-k6perf list                 :: daftar scenario & channel
-k6perf dashboard            :: web dashboard di http://localhost:3000
+k6perf run  -Scenario <name> -Mode <mode> [-Vus N] [-Iterations N] [-Debug] [-Dashboard] [-Csv] [-Prometheus]
+k6perf list                 :: list scenarios & channels
+k6perf dashboard            :: web dashboard at http://localhost:3000
 k6perf help
 ```
 
-| Parameter | Default | Keterangan |
-|-----------|---------|------------|
+| Parameter | Default | Description |
+|-----------|---------|-------------|
 | `-Mode` | `testhit` | `testhit` / `loadtest` / `stress` / `spike` |
-| `-Scenario` | `scenario_template` | Nama file di `workspace\scenarios\` (tanpa `.js`) |
-| `-Vus` | sesuai mode | Jumlah VU (`testhit` 1, `spike` 50; pada scenario `percent` menggantikan `totalVus`) |
-| `-Iterations` | `1` | Total iterasi (mode `testhit`) |
+| `-Scenario` | `scenario_template` | File name in `workspace\scenarios\` (without `.js`) |
+| `-Vus` | depends on mode | Number of VUs (`testhit` 1, `spike` 50; replaces `totalVus` in `percent` scenarios) |
+| `-Iterations` | `1` | Total iterations (`testhit` mode) |
 | `-Debug` | off | `--http-debug=full` |
 | `-Dashboard` | off | k6 web dashboard (`localhost:5665`) |
-| `-Csv` | off | Export hasil ke `results\<testid>.csv` |
-| `-Prometheus` | off | Kirim metric via remote write ke Prometheus/Grafana (alias `-Prom`) |
+| `-Csv` | off | Export results to `results\<testid>.csv` |
+| `-Prometheus` | off | Send metrics through remote write to Prometheus/Grafana (alias `-Prom`) |
 
-> Nama parameter tidak case-sensitive — `-Scenario` sama dengan `-scenario`.
+> Parameter names are case-insensitive: `-Scenario` is the same as `-scenario`.
 
-### Contoh
+### Examples
 
 ```bat
-:: Smoke test cepat — 1 hit ke contoh QuickPizza (validasi script jalan)
+:: Quick smoke test: 1 hit on the QuickPizza example (checks that the script works)
 k6perf run -Scenario scenario_example -Mode testhit
 
-:: testhit custom — 3 VU, 5 iterasi
+:: Custom testhit: 3 VUs, 5 iterations
 k6perf run -Scenario scenario_example -Mode testhit -Vus 3 -Iterations 5
 
-:: Load test + export CSV (untuk dianalisa di dashboard)
+:: Load test + CSV export (to analyze in the dashboard)
 k6perf run -Scenario scenario_myproject -Mode loadtest -Csv
 
 :: Stress test
 k6perf run -Scenario scenario_myproject -Mode stress -Csv
 
-:: Spike — langsung banyak VU sekaligus
+:: Spike: many VUs at once
 k6perf run -Scenario scenario_myproject -Mode spike -Vus 100
 
-:: Debug — tampilkan HTTP request/response penuh
+:: Debug: show full HTTP requests/responses
 k6perf run -Scenario scenario_example -Mode testhit -Debug
 
-:: k6 web dashboard live (buka http://localhost:5665) + CSV
+:: Live k6 web dashboard (open http://localhost:5665) + CSV
 k6perf run -Scenario scenario_myproject -Mode loadtest -Dashboard -Csv
 
-:: Kirim metric real-time ke Prometheus/Grafana
+:: Send metrics to Prometheus/Grafana in real time
 k6perf run -Scenario scenario_myproject -Mode loadtest -Prometheus
 
-:: Lihat scenario & channel yang tersedia
+:: List the available scenarios & channels
 k6perf list
 
-:: Jalankan web dashboard (script, scenario, run, analisa) di http://localhost:3000
+:: Start the web dashboard (script, scenario, run, analysis) at http://localhost:3000
 k6perf dashboard
 ```
 
-## Observability — Prometheus + Grafana
+## Observability: Prometheus + Grafana
 
-Selain CSV + web dashboard bawaan, metric test bisa dikirim **real-time** ke stack Grafana:
+Besides CSV + the built-in web dashboard, test metrics can be sent in **real time** to a Grafana stack:
 
-- **Prometheus** — menerima & menyimpan metric k6 lewat *remote write* (RPS, TPS, latency, error rate, dst).
-- **Grafana** — memvisualkan metric dari Prometheus jadi panel/grafik. Error log ditampung **Loki**.
+- **Prometheus** receives & stores k6 metrics through *remote write* (RPS, TPS, latency, error rate, etc.).
+- **Grafana** visualizes the metrics from Prometheus as panels/charts. Error logs go to **Loki**.
 
-Alur: **k6 → Prometheus (remote write) → Grafana**  ( + **k6 → Loki** untuk log error ).
+Flow: **k6 → Prometheus (remote write) → Grafana**  ( + **k6 → Loki** for error logs ).
 
-### Cara pakai
+### How to use it
 
-Cukup tambah flag `-Prometheus` (alias `-Prom`) — **tidak perlu mengedit file apa pun**:
+Just add the `-Prometheus` flag (alias `-Prom`), **without editing any file**:
 
 ```bat
 k6perf run -Scenario scenario_myproject -Mode loadtest -Prometheus
 ```
 
-Host tujuan & trend stats diatur di **`framework/observability/prometheus.env`** (satu sumber untuk CLI & dashboard). Default `http://localhost:9090/api/v1/write` — cukup ubah host di file itu bila Prometheus bukan di localhost:
+The target host & trend stats are set in **`framework/observability/prometheus.env`** (one source for the CLI & dashboard). The default is `http://localhost:9090/api/v1/write`; change the host in that file if Prometheus is not on localhost:
 
 ```
 # framework/observability/prometheus.env
@@ -125,44 +125,44 @@ K6_PROMETHEUS_RW_SERVER_URL=http://<prometheus-host>:9090/api/v1/write
 K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 ```
 
-> Env yang di-`set` manual sebelum run tetap diprioritaskan. Dari **web dashboard** juga bisa: di modul **Run**, centang **Kirim ke Prometheus**.
+> Variables you `set` manually before a run take precedence. The **web dashboard** can do this too: check **Send to Prometheus** in the **Run** module.
 
-### Setup singkat
+### Quick setup
 
-1. **Prometheus** — jalankan dengan `--web.enable-remote-write-receiver`. Config server contoh: `framework/observability/k6-perf-framework_prometheus.yml`; host remote-write diatur di `framework/observability/prometheus.env`.
-2. **Grafana** — import dashboard `framework/observability/k6-perf-framework_grafana.json`.
-3. **Loki** (opsional, untuk error log) — config `framework/observability/k6-perf-framework_loki.yml`; aktifkan dengan `set LOKI_URL=http://<host>:3100` sebelum run.
+1. **Prometheus**: run it with `--web.enable-remote-write-receiver`. Sample server config: `framework/observability/k6-perf-framework_prometheus.yml`; the remote-write host is set in `framework/observability/prometheus.env`.
+2. **Grafana**: import the dashboard `framework/observability/k6-perf-framework_grafana.json`.
+3. **Loki** (optional, for error logs): config `framework/observability/k6-perf-framework_loki.yml`; enable it with `set LOKI_URL=http://<host>:3100` before a run.
 
-Panduan lengkap: web dashboard → ikon buku → **Pemantauan → Grafana Stack** (`dashboard/docs/observability/grafana.md`).
+Full guide: web dashboard → book icon → **Monitoring → Grafana Stack** (`dashboard/docs/observability/grafana.md`).
 
-## File Runner
+## Runner Files
 
-| File | Untuk apa |
-|------|-----------|
-| **`k6perf.cmd`** | ★ Runner utama (batch). Semua perintah (`run`, `list`, `dashboard`, `help`) ada di sini. Memanggil `node` & `k6.exe` langsung. |
-| **`run.bat`** | Nama entry point **lama** (deprecated). Hanya meneruskan ke `k6perf run`. |
+| File | Purpose |
+|------|---------|
+| **`k6perf.cmd`** | ★ Main runner (batch). Every command (`run`, `list`, `dashboard`, `help`) is here. Calls `node` & `k6.exe` directly. |
+| **`run.bat`** | The **old** entry point (deprecated). Only forwards to `k6perf run`. |
 
-Ketik **`k6perf`** (tanpa ekstensi) — CMD otomatis memakai `k6perf.cmd`. Untuk pemakaian baru cukup `k6perf`; `run.bat` hanya untuk kompatibilitas dan akan dihapus di masa depan.
+Type **`k6perf`** (without the extension); CMD uses `k6perf.cmd` automatically. `run.bat` only exists for compatibility and will be removed in the future.
 
-## Dashboard & Dokumentasi
+## Dashboard & Documentation
 
 ```bat
 k6perf dashboard
 ```
 
-Buka **http://localhost:3000** — satu aplikasi dengan empat modul: `/script` (script, data CSV, channel), `/scenario`, `/run`, dan `/analisa`, plus panduan di `/docs`. Semuanya menulis file biasa di `workspace/`, jadi tetap bisa diedit langsung. Baca Markdown-nya langsung di [`dashboard/docs/`](dashboard/docs/).
+Open **http://localhost:3000**: one application with four modules, `/script` (scripts, CSV data, channels), `/scenario`, `/run`, and `/analysis`, plus the guide at `/docs`. They all write regular files in `workspace/`, so you can still edit those directly. The Markdown source is in [`dashboard/docs/`](dashboard/docs/).
 
-**Mode dev vs produksi:**
-- `k6perf dashboard` memakai hasil build di `dashboard\dist\` yang sudah ikut di repo.
-- `k6perf dashboard -Dev` menjalankan langsung dari source (Vite HMR).
-- Setelah mengubah `dashboard/src`, build ulang: `cd dashboard && npm run build`, lalu commit `dist`.
+**Dev vs production mode:**
+- `k6perf dashboard` uses the build in `dashboard\dist\`, which is included in the repo.
+- `k6perf dashboard -Dev` runs straight from source (Vite HMR).
+- After changing `dashboard/src`, rebuild with `cd dashboard && npm run build`, then commit `dist`.
 
-> Dashboard bisa dibuka dari jaringan lokal. Untuk dipakai bersama tim, aktifkan login dari ikon pengguna di kanan atas: tiap orang punya akun dan peran, dan semua melihat test yang sedang berjalan ([panduan](dashboard/docs/pengguna.md)). Untuk dipakai sendiri, batasi ke mesin sendiri dengan `set HOST=127.0.0.1` sebelum `k6perf dashboard`.
+> The dashboard can be opened from the local network. To share it with a team, enable sign-in from the user icon at the top right: everyone gets an account and a role, and everyone sees the running test ([guide](dashboard/docs/users.md)). For yourself only, limit it to your own computer with `set HOST=127.0.0.1` before `k6perf dashboard`.
 
-## Test
+## Tests
 
 ```bat
 npm test
 ```
 
-Unit test logika framework & dashboard (`tests/`), tanpa dependency tambahan.
+Unit tests for the framework & dashboard logic (`tests/`), without extra dependencies.

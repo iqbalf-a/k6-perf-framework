@@ -1,26 +1,26 @@
-/* Logika form scenario (tanpa React), dipakai modul Scenario. */
-import { allocateVus } from '../../../framework/core/loadModel.js'; // pembagian VU yang sama dengan engine
+/* Scenario form logic (without React), used by the Scenario module. */
+import { allocateVus } from '../../../framework/core/loadModel.js'; // same VU allocation as the engine
 import { normalizeScenario } from '../../shared/scenario.js';
 import { uid } from './ui.js';
 
-// Folder BP = "<channel>/<bp>", diambil dari importPath ../scripts/<channel>/<bp>/<file>.
+// BP folder = "<channel>/<bp>", taken from importPath ../scripts/<channel>/<bp>/<file>.
 export const folderOf = (importPath) => /scripts\/([^/]+\/[^/]+)\//.exec(importPath || '')?.[1] || '';
 
 const num = (v) => Number(v) || 0;
 export const sum = (values) => Math.round(values.reduce((s, v) => s + num(v), 0) * 100) / 100;
 
 export const emptyForm = () => ({
-  mode: 'users', bps: [], rampType: 'bertahap',
+  mode: 'users', bps: [], rampType: 'stepped',
   loadConfig: { rampStep: 1, rampInterval: 1, holdDuration: 5, totalVus: '' },
 });
 
-/* Hasil parseScenarioSource (server) → isi form. */
+/* Result of parseScenarioSource (server) → form content. */
 export function formFromDetail({ bps = [], loadConfig }) {
   const mode = bps.some((b) => b.percent != null) ? 'percent' : 'users';
   const lc = loadConfig || {};
   return {
     mode,
-    rampType: lc.rampStep === 0 ? 'simultan' : 'bertahap',
+    rampType: lc.rampStep === 0 ? 'simultaneous' : 'stepped',
     bps: bps.map((b) => ({
       key: uid(), name: b.name, fn: b.fn, importPath: b.importPath,
       value: (mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0,
@@ -32,7 +32,7 @@ export function formFromDetail({ bps = [], loadConfig }) {
   };
 }
 
-/* Ganti cara alokasi tanpa mengubah pembagian bebannya. */
+/* Switch the allocation method without changing how the load is divided. */
 export function switchMode(form, mode) {
   const values = form.bps.map((b) => num(b.value));
   const total = sum(values);
@@ -44,7 +44,7 @@ export function switchMode(form, mode) {
   };
 }
 
-/* c = satu baris /api/bp-catalog */
+/* c = one row of /api/bp-catalog */
 export function addBp(form, c) {
   const names = form.bps.map((b) => b.name);
   let name = c.bp;
@@ -53,17 +53,17 @@ export function addBp(form, c) {
   return { ...form, bps: [...form.bps, { key: uid(), name, fn: c.fn, importPath: c.importPath, value, thinkTime: 1 }] };
 }
 
-/* Isi form → struktur bersih yang dikirim ke server / dipakai preview. */
+/* Form content → the clean structure sent to the server / used by the preview. */
 export const toScenario = (form) => normalizeScenario({
   ...form,
-  loadConfig: { ...form.loadConfig, rampStep: form.rampType === 'simultan' ? 0 : Math.max(1, num(form.loadConfig.rampStep)) },
+  loadConfig: { ...form.loadConfig, rampStep: form.rampType === 'simultaneous' ? 0 : Math.max(1, num(form.loadConfig.rampStep)) },
 });
 
 
 export function validateScenario({ mode, bps, loadConfig }) {
-  if (bps.length === 0) return 'Tambahkan minimal 1 BP.';
-  if (bps.some((b) => !b.fn || !b.importPath)) return 'Ada BP yang script-nya belum dipilih.';
-  if (!bps.some((b) => b.value > 0)) return 'Semua BP beralokasi 0. Isi minimal satu.';
-  if (mode === 'percent' && !(loadConfig.totalVus > 0)) return 'Total VUs wajib diisi untuk alokasi persentase.';
+  if (bps.length === 0) return 'Add at least 1 BP.';
+  if (bps.some((b) => !b.fn || !b.importPath)) return 'Some BPs have no script selected.';
+  if (!bps.some((b) => b.value > 0)) return 'Every BP is allocated 0. Set at least one.';
+  if (mode === 'percent' && !(loadConfig.totalVus > 0)) return 'Total VUs is required for percentage allocation.';
   return null;
 }

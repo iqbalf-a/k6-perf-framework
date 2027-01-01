@@ -7,10 +7,10 @@ import { Panel } from './common.jsx';
 
 ChartJs.register(CategoryScale, LinearScale, LineController, LineElement, PointElement, Filler, Tooltip);
 
-// Titik yang tidak punya tetangga tidak membentuk garis: gambar sebagai titik.
+// A point without neighbors does not form a line: draw it as a dot.
 const alone = ({ dataset, dataIndex: i }) => (dataset.data[i] != null && dataset.data[i - 1] == null && dataset.data[i + 1] == null ? 3 : 0);
 
-// 'var(--s1)' → nilai nyata di tema aktif (canvas tidak mengerti CSS variable).
+// 'var(--s1)' → actual value in the active theme (canvas does not understand CSS variables).
 const resolveColor = (color, css) => {
   const m = /var\((--[\w-]+)\)/.exec(color);
   if (!m) return color;
@@ -23,11 +23,11 @@ export const Legend = ({ items }) => items.map((s) => (
   <span key={s.label} className="flex items-center gap-1.5 min-w-0 text-[12.5px] text-muted" title={s.label}><Swatch {...s} /><span className="truncate">{s.label}</span></span>
 ));
 
-/* Panel grafik garis terhadap waktu; tingginya mengikuti tempat yang ada.
-   times  : epoch ms, sumbu waktu bersama · origin : awal test (label = offset, sama dengan Time Filter)
-   clock  : tampilkan jam di tooltip; false bila times sudah berupa offset
-   series : [{ label, data, color, stepped?, dash? }], data sejajar dengan times
-   note   : keterangan kecil di kanan judul (mis. satuan) */
+/* Line chart panel over time; its height follows the available space.
+   times  : epoch ms, shared time axis · origin : test start (label = offset, same as the Time Filter)
+   clock  : show the time of day in the tooltip; false when times are already offsets
+   series : [{ label, data, color, stepped?, dash? }], data aligned with times
+   note   : small caption to the right of the title (e.g. the unit) */
 export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, clock = true, note, className }) {
   const canvasRef = React.useRef(null);
   const chartRef = React.useRef(null);
@@ -36,8 +36,8 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
   const extra = series.length - MAX_COLORS;
   const visible = React.useMemo(() => (showAll ? series : series.slice(0, MAX_COLORS)), [series, showAll]);
 
-  // Susunan seri sama → cukup ganti datanya. Chart dibuat ulang hanya bila seri
-  // atau tema berubah; penting untuk grafik live yang bertambah tiap 2 detik.
+  // Same set of series → just replace the data. The chart is only recreated when the series
+  // or theme change; important for live charts that grow every 2 seconds.
   const shape = visible.map((s) => `${s.label}|${s.color}`).join('\n');
   const latest = React.useRef(null);
   latest.current = { visible, times };
@@ -56,7 +56,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
           const color = resolveColor(s.color, css);
           return {
             label: s.label, data: s.data, borderColor: color,
-            backgroundColor: color.startsWith('#') ? `${color}26` : color.replace(')', ' / .15)'), // 15% untuk area
+            backgroundColor: color.startsWith('#') ? `${color}26` : color.replace(')', ' / .15)'), // 15% for the area
             borderWidth: 2, ...(s.dash && { borderDash: [5, 4] }), pointRadius: alone, pointHoverRadius: 4,
             pointHoverBackgroundColor: color, pointHoverBorderColor: v('--surface'), pointHoverBorderWidth: 2,
             stepped: !!s.stepped, fill: single, spanGaps: true,
@@ -92,22 +92,22 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
 
   React.useEffect(() => {
     const { data } = chartRef.current;
-    if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // baru saja dibuat
+    if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // just created
     data.labels = times.map((t) => fmtOffset(t - origin));
     data.datasets.forEach((d, i) => { d.data = visible[i].data; });
     chartRef.current.update('none');
   }, [visible, times, origin]);
 
-  // Sedikit seri: legenda di baris judul. Banyak: di bawah grafik.
+  // Few series: legend in the title row. Many: below the chart.
   const inTitle = series.length > 1 && series.length <= 3;
   return (
     <Panel title={title} className={className} bodyClass="flex flex-col px-3 pt-3 pb-2"
       actions={inTitle ? <span className="flex gap-3.5 min-w-0"><Legend items={visible} /></span> : note && <span className="text-muted whitespace-nowrap">{note}</span>}>
-      <div className="relative flex-1 min-h-0"><canvas ref={canvasRef} role="img" aria-label={`Grafik ${title}`} /></div>
+      <div className="relative flex-1 min-h-0"><canvas ref={canvasRef} role="img" aria-label={`Chart ${title}`} /></div>
       {series.length > 3 && (
         <div className="flex flex-wrap gap-x-3.5 gap-y-1 pt-2 max-h-[72px] overflow-auto scroll-thin">
           <Legend items={visible} />
-          {extra > 0 && <button type="button" onClick={() => setShowAll((x) => !x)} className={`${LINK} text-[12.5px]`}>{showAll ? 'Tampilkan lebih sedikit' : `+${extra} lainnya`}</button>}
+          {extra > 0 && <button type="button" onClick={() => setShowAll((x) => !x)} className={`${LINK} text-[12.5px]`}>{showAll ? 'Show fewer' : `+${extra} more`}</button>}
         </div>
       )}
     </Panel>

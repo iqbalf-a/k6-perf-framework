@@ -1,4 +1,4 @@
-// Unit test import cURL/HAR di modul Script. Jalankan: npm test
+// Unit tests for cURL/HAR import in the Script module. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jsonpath } from '../framework/utils/jsonpath.js';
@@ -7,13 +7,13 @@ import { parseCurl } from '../dashboard/src/lib/importCurl.js';
 import { buildSteps, findLinks, parseImport, stablePath as uiStablePath } from '../dashboard/src/lib/importSteps.js';
 import { buildScript, parseExtract, quote } from '../dashboard/src/lib/scriptTemplate.js';
 
-const BODY = `{"user":"o'brien","pw":"a\\"b\\\\c & 100% ^x","note":"baris1\\nbaris2"}`;
+const BODY = `{"user":"o'brien","pw":"a\\"b\\\\c & 100% ^x","note":"line1\\nbaris2"}`;
 
-// Salinan aturan DevTools untuk "Copy as cURL (cmd)".
+// Copy of the DevTools rules for "Copy as cURL (cmd)".
 const winQuote = (s) => `^"${s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[^a-zA-Z0-9\s_\-:=+~'/.',?;()*`]/g, '^$&')
     .replace(/%(?=[a-zA-Z0-9_])/g, '%^').replace(/\r?\n|\r/g, '^\n\n')}^"`;
 
-test('cURL: bash, cmd, dan $\'…\' menghasilkan request yang sama', () => {
+test('cURL: bash, cmd, and $\'…\' produce the same request', () => {
     const url = 'https://x.test/api/login?a=1&b=%20z';
     const ansi = BODY.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace('&', '\\u0026');
     const variants = {
@@ -29,7 +29,7 @@ test('cURL: bash, cmd, dan $\'…\' menghasilkan request yang sama', () => {
     }
 });
 
-test('cURL: beberapa perintah, opsi umum, dan input salah', () => {
+test('cURL: several commands, common options, and invalid input', () => {
     const many = parseCurl("curl 'http://a.test/1' ;\ncurl 'http://a.test/2' -I &\ncurl a.test/3 -G -d q=1 -d r=2 -o /dev/null -u ian:x");
     assert.deepEqual(many.map((r) => [r.method, r.url]), [['GET', 'http://a.test/1'], ['HEAD', 'http://a.test/2'], ['GET', 'http://a.test/3?q=1&r=2']]);
     assert.deepEqual(many[2].headers, [{ name: 'Authorization', value: 'Basic aWFuOng=' }]);
@@ -37,9 +37,9 @@ test('cURL: beberapa perintah, opsi umum, dan input salah', () => {
     assert.equal(parseCurl(`curl x.test -d '{"a":1}'`)[0].headers[0].value, 'application/json');
     assert.match(parseImport("curl x.test -b 'sid=1'").notes[0], /Cookie/);
     assert.equal(parseCurl('curl x.test -d @data.json')[0].notes.length, 1);
-    assert.throws(() => parseCurl("curl 'http://a.test"), /tidak ditutup/);
-    assert.throws(() => parseCurl('Invoke-WebRequest -Uri "http://a.test"'), /Tidak ada perintah cURL/);
-    assert.throws(() => parseImport('{"bukan":"har"}'), /bukan HAR/);
+    assert.throws(() => parseCurl("curl 'http://a.test"), /not closed/);
+    assert.throws(() => parseCurl('Invoke-WebRequest -Uri "http://a.test"'), /No cURL command/);
+    assert.throws(() => parseImport('{"not":"har"}'), /not a valid HAR/);
 });
 
 // ── HAR ──────────────────────────────────────────────────────────────────────
@@ -59,13 +59,13 @@ const FLOW = har([
     entry(0, 'GET', 'https://app.bank.co.id/', { type: 'document', mime: 'text/html', res: '<html>' }),
     entry(10, 'GET', 'https://app.bank.co.id/a.js', { type: 'script' }),
     entry(20, 'OPTIONS', 'https://api.bank.co.id/v1/login', { type: 'preflight' }),
-    entry(3000, 'POST', 'https://api.bank.co.id/v1/login', { headers: { 'Content-Type': 'application/json', 'X-Channel': 'web' }, req: { user: 'budi12345678', password: 'rahasia1' }, res: { data: { token: TOKEN, user: 'budi12345678' }, code: 200 }, resHeaders: { 'X-Session-Id': 'S-99887766' } }),
-    entry(3300, 'GET', 'https://api.bank.co.id/v1/accounts?limit=200', { headers: auth, res: { accounts: [{ id: 100234, no: '7001', saldo: 50000 }, { id: 100235, no: '7002', saldo: 1 }] } }),
+    entry(3000, 'POST', 'https://api.bank.co.id/v1/login', { headers: { 'Content-Type': 'application/json', 'X-Channel': 'web' }, req: { user: 'budi12345678', password: 'secret1' }, res: { data: { token: TOKEN, user: 'budi12345678' }, code: 200 }, resHeaders: { 'X-Session-Id': 'S-99887766' } }),
+    entry(3300, 'GET', 'https://api.bank.co.id/v1/accounts?limit=200', { headers: auth, res: { accounts: [{ id: 100234, no: '7001', balance: 50000 }, { id: 100235, no: '7002', balance: 1 }] } }),
     entry(3350, 'POST', 'https://analytics.test/collect', { req: { x: 1 }, res: {} }),
     entry(9400, 'POST', 'https://api.bank.co.id/v1/accounts/100235/transfer', { status: 201, headers: { ...auth, 'X-Session': 'S-99887766' }, req: { accountId: '100235', amount: 50000, user: 'budi12345678', memo: "it's" }, res: { ok: true } }),
 ]);
 
-test('HAR: aset, preflight, dan situs lain disaring', () => {
+test('HAR: assets, preflight, and other sites are filtered out', () => {
     const { requests, skipped, notes } = parseImport(FLOW);
     assert.equal(skipped, 2);
     assert.deepEqual(requests.map((r) => [new URL(r.url).pathname, r.selected]), [
@@ -78,19 +78,19 @@ test('HAR: aset, preflight, dan situs lain disaring', () => {
 
 const chosenFlow = () => parseImport(FLOW).requests.filter((r) => r.selected);
 
-test('HAR: token, id, dan header disambungkan; input user & nilai kebetulan tidak', () => {
+test('HAR: tokens, ids, and headers are linked; user input & coincidental values are not', () => {
     const requests = chosenFlow();
     const links = findLinks(requests);
     assert.deepEqual(links.map((l) => [l.name, l.path || l.header, l.uses]), [
         ['authToken', '$.data.token', 2],
         ['sessionId', 'X-Session-Id', 1],
         ['accountsId', '$.accounts[1].id', 1],
-    ]); // bukan: user (dikirim lebih dulu), code 200 = limit 200, saldo 50000 = amount 50000
-    for (const l of links.filter((x) => x.path)) assert.equal(jsonpath(JSON.parse(requests[l.at].response), l.path), l.value); // path terbaca framework
+    ]); // not: user (sent earlier), code 200 = limit 200, balance 50000 = amount 50000
+    for (const l of links.filter((x) => x.path)) assert.equal(jsonpath(JSON.parse(requests[l.at].response), l.path), l.value); // path readable by the framework
     assert.equal(findLinks(requests, ['authToken'])[0].name, 'authToken2');
 });
 
-test('HAR: script hasil import lengkap', () => {
+test('HAR: a complete imported script', () => {
     const requests = chosenFlow();
     const { steps, base, secrets } = buildSteps(requests, findLinks(requests), { bpName: 'BP1' });
     assert.equal(base, 'https://api.bank.co.id');
@@ -109,10 +109,10 @@ test('HAR: script hasil import lengkap', () => {
         'amount: 50000,', "memo: 'it\\'s',", 'expectedStatus: 201,', 'sleep(6);',
     ]) assert.ok(src.includes(part), `${part}\n${src}`);
     assert.doesNotMatch(src, /Cookie|User-Agent|eyJhbG/);
-    new Function(src.replace(/^import .*?;$/gms, '').replace(/^export /gm, '')); // sintaks valid
+    new Function(src.replace(/^import .*?;$/gms, '').replace(/^export /gm, '')); // valid syntax
 });
 
-test('HAR: header yang sama sejak suatu step ditulis sekali; origin lain ditulis utuh', () => {
+test('HAR: a header shared from some step on is written once; other origins are written in full', () => {
     const list = parseImport(har([
         entry(0, 'POST', 'https://a.test/login', { req: { u: 1 }, res: { token: TOKEN } }),
         entry(5000, 'GET', 'https://a.test/me', { headers: auth, res: {} }),
@@ -125,7 +125,7 @@ test('HAR: header yang sama sejak suatu step ditulis sekali; origin lain ditulis
     assert.match(buildScript({ bpName: 'B', steps }), /addAutoHeader\('Authorization', `Bearer \$\{session\.authToken\}`\);\n +addAutoHeader/);
 });
 
-test('HAR: redirect digabung, 304 dianggap 200, body khusus tetap utuh', () => {
+test('HAR: redirects are merged, 304 counts as 200, special bodies stay intact', () => {
     const form = { 'Content-Type': 'application/x-www-form-urlencoded' };
     const list = parseImport(har([
         entry(0, 'POST', 'https://a.test/login', { headers: form, req: 'user=a%20b&pin=1234', status: 302, redirect: '/home', res: '' }),
@@ -144,14 +144,14 @@ test('HAR: redirect digabung, 304 dianggap 200, body khusus tetap utuh', () => {
     ]);
 });
 
-test('isian extract & quote', () => {
-    const { items, bad } = parseExtract('a = $.x\nb = header X-Id\nc = /id="(\\d+)"/\nsalah');
+test('extract fields & quotes', () => {
+    const { items, bad } = parseExtract('a = $.x\nb = header X-Id\nc = /id="(\\d+)"/\nwrong');
     assert.deepEqual(items.map((i) => i.type), ['jsonpath', 'header', 'regex']);
-    assert.deepEqual(bad, ['salah']);
+    assert.deepEqual(bad, ['wrong']);
     for (const s of ["it's", 'a\\', 'a\\"b', 'x\ny', "\\'", '"']) assert.equal(new Function(`return ${quote(s)}`)(), s);
 });
 
-test('path stabil: id diganti {id}, sama di framework dan generator', () => {
+test('stable path: ids become {id}, the same in the framework and the generator', () => {
     const cases = {
         '/orders/100234/items': '/orders/{id}/items', '/api/pizza/1': '/api/pizza/1', '/api/v2/list': '/api/v2/list',
         '/t/TRX20260101123': '/t/{id}', '/u/0f8fad5b-d9cb-469f-a165-70867728950e': '/u/{id}', '/getCustomerAccountList2': '/getCustomerAccountList2',

@@ -1,41 +1,41 @@
 # Grafana Stack
 
-Stack: **k6 → Prometheus (remote write) → Grafana** + **k6 → Loki** untuk error log.
+Stack: **k6 → Prometheus (remote write) → Grafana** + **k6 → Loki** for error logs.
 
 ## Setup
 
 ### 1. Prometheus
 
-Jalankan dengan flag `--web.enable-remote-write-receiver`. Gunakan config dari `framework/observability/k6-perf-framework_prometheus.yml`.
+Run it with the `--web.enable-remote-write-receiver` flag. Use the config from `framework/observability/k6-perf-framework_prometheus.yml`.
 
 ### 2. Loki
 
-Jalankan dengan config dari `framework/observability/k6-perf-framework_loki.yml`. Pengiriman log **mati secara default**; aktifkan dengan mengisi `LOKI_URL` sebelum run:
+Run it with the config from `framework/observability/k6-perf-framework_loki.yml`. Log shipping is **off by default**; enable it by setting `LOKI_URL` before a run:
 
 ```bat
 set LOKI_URL=http://<loki-host>:3100
 k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 ```
 
-Password, token, dan header auth disamarkan sebelum dikirim. Log dikirim di dalam transaksi yang gagal, jadi waktu kirimnya ikut terhitung di `trx_duration` transaksi tersebut.
+Passwords, tokens, and auth headers are redacted before they are sent. Logs are sent inside the failed transaction, so the time it takes counts toward that transaction's `trx_duration`.
 
 ### 3. Grafana
 
-Import dashboard dari `framework/observability/k6-perf-framework_grafana.json`:
+Import the dashboard from `framework/observability/k6-perf-framework_grafana.json`:
 
 ```
 Menu → Dashboards → Import → Upload JSON file
 ```
 
-### 4. Aktifkan Remote Write
+### 4. Enable Remote Write
 
-Cukup pakai flag `-Prometheus` (alias `-Prom`) — tidak perlu mengedit `k6perf.cmd`:
+Just use the `-Prometheus` flag (alias `-Prom`); there is no need to edit `k6perf.cmd`:
 
 ```bat
 k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 ```
 
-Host tujuan & trend stats diatur di **`framework/observability/prometheus.env`** (satu sumber untuk CLI & dashboard). Default `http://localhost:9090/api/v1/write` — ubah host di file itu bila Prometheus bukan di localhost:
+The target host & trend stats are set in **`framework/observability/prometheus.env`** (one source for the CLI & dashboard). The default is `http://localhost:9090/api/v1/write`; change the host in that file if Prometheus is not on localhost:
 
 ```
 # framework/observability/prometheus.env
@@ -43,26 +43,26 @@ K6_PROMETHEUS_RW_SERVER_URL=http://<prometheus-host>:9090/api/v1/write
 K6_PROMETHEUS_RW_TREND_STATS=p(90),p(95),p(99),min,max,avg
 ```
 
-Env yang di-`set` manual sebelum run tetap menang di atas file ini.
+Variables you `set` manually before a run still win over this file.
 
-## Panel Grafana
+## Grafana Panels
 
-| Panel | Sumber metric | Keterangan |
-|-------|---------------|------------|
-| Performance Overview | `http_reqs`, `vus` | VU, RPS, error rate |
-| TPS overall | `trx_count_total` | Total TPS semua transaksi |
-| TPS (pass only) | `trx_count_pass_total` | TPS per transaksi — sukses saja |
-| RPS | `http_reqs_total` | Request per second per API |
-| Execution detail (Transaksi) | `trx_duration_pass`, `trx_count` | Min/Avg/p90/Max/Error |
+| Panel | Metric source | Description |
+|-------|---------------|-------------|
+| Performance Overview | `http_reqs`, `vus` | VUs, RPS, error rate |
+| TPS overall | `trx_count_total` | Total TPS of all transactions |
+| TPS (pass only) | `trx_count_pass_total` | TPS per transaction, passed only |
+| RPS | `http_reqs_total` | Requests per second per API |
+| Execution detail (Transaction) | `trx_duration_pass`, `trx_count` | Min/Avg/p90/Max/Error |
 | Execution detail (API) | `http_req_duration` | Min/Avg/p90/Max/Error |
-| Error log | Loki | Log error API, filter per transaksi |
+| Error log | Loki | API error log, filtered per transaction |
 
-## Perbandingan Grafana vs k6 Dashboard
+## Grafana vs k6 Dashboard
 
 | | Grafana Stack | k6 Dashboard |
 |-|--------------|--------------|
-| Setup | Prometheus + Loki + Grafana | Node.js saja |
-| Real-time | ✓ saat test berjalan | ✗ (post-run) |
-| File besar | ✓ streaming | ✓ ~20–30 detik (1.8 GB) |
-| Tanpa server | ✗ | ✓ |
-| Error log | ✓ via Loki | ✗ |
+| Setup | Prometheus + Loki + Grafana | Node.js only |
+| Real time | ✓ during the test | ✓ key figures, charts, and transactions |
+| Large files | ✓ streaming | ✓ ~20–30 seconds (1.8 GB) |
+| Without a server | ✗ | ✓ |
+| Error log | ✓ via Loki | ✓ grouped, during the test |

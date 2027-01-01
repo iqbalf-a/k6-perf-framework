@@ -1,6 +1,6 @@
 import React from 'react';
 
-/* Detik sejak run dimulai, menurut jam server. Berhenti menghitung saat run selesai. */
+/* Seconds since the run started, by the server clock. Stops counting when the run finishes. */
 export function useElapsed(info, busy) {
   const now = () => (info ? Math.max(0, (Date.now() - info.clock - info.startedAt) / 1000) : 0);
   const [, tick] = React.useReducer((n) => n + 1, 0);

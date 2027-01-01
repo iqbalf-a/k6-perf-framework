@@ -4,21 +4,21 @@ import { BTN_ICON, cx, INPUT, LABEL, TEXTAREA } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 import { NamesContext, ValuePicker } from './ValuePicker.jsx';
 
-/* Laporan isian yang belum valid ke editor: (id, invalid) => void */
+/* Report an invalid field to the editor: (id, invalid) => void */
 export const InvalidContext = React.createContext(() => {});
 
-/* Editor memakai ini untuk menahan simpan / pindah langkah selama ada isian merah. */
+/* The editor uses this to block saving / switching steps while a field is red. */
 export function useInvalid() {
   const ids = React.useRef(new Set());
   const report = React.useCallback((id, bad) => { if (bad) ids.current.add(id); else ids.current.delete(id); }, []);
   return [ids, report];
 }
-export const INVALID_TEXT = 'Perbaiki dulu isian yang bertanda merah, atau tekan Esc di isian itu untuk mengembalikan nilainya.';
+export const INVALID_TEXT = 'Fix the fields marked in red first, or press Esc in a field to restore its value.';
 
-/* Isian yang ditulis ke kode saat selesai diketik (pindah isian / Enter).
-   commit(teks) melempar Error bila isinya salah: teksnya tetap di isian, kode tidak
-   berubah. Esc mengembalikan nilai semula. bare = tanpa label terlihat (sel tabel).
-   values = tombol { } untuk menyisipkan nilai dinamis: 'text' (${…}) atau 'code'. */
+/* A field written to the code when typing is finished (blur / Enter).
+   commit(text) throws an Error when the content is wrong: the text stays in the field and the
+   code does not change. Esc restores the value. bare = no visible label (table cells).
+   values = the { } button that inserts dynamic values: 'text' (${…}) or 'code'. */
 export function Field({ label, hint, value, commit, multiline, bare, mono = true, className, side, values, ...props }) {
   const id = React.useId();
   const report = React.useContext(InvalidContext);
@@ -28,7 +28,7 @@ export function Field({ label, hint, value, commit, multiline, bare, mono = true
 
   const names = React.useContext(NamesContext);
   const [picking, setPicking] = React.useState(false);
-  const el = React.useRef(null), used = React.useRef(false);   // isian ini pernah diklik? bila belum, sisipkan di akhir
+  const el = React.useRef(null), used = React.useRef(false);   // was this field ever clicked? if not, insert at the end
 
   const reset = () => { setDraft(null); setError(''); };
   const write = (next) => { if (next === value) return reset(); try { commit(next); reset(); } catch (e) { setDraft(next); setError(e.message); } };
@@ -48,12 +48,12 @@ export function Field({ label, hint, value, commit, multiline, bare, mono = true
       onChange={(e) => setDraft(e.target.value)} onBlur={save}
       onKeyDown={(e) => {
         if (e.key === 'Enter' && (!multiline || e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); }
-        if (e.key === 'Escape') { e.stopPropagation(); if (draft !== null) e.preventDefault(); reset(); }   // dialog di luarnya tetap terbuka
+        if (e.key === 'Escape') { e.stopPropagation(); if (draft !== null) e.preventDefault(); reset(); }   // the dialog around it stays open
       }} />
   );
   const input = withValues ? (
     <span className="relative grid min-w-0">{box}
-      <button type="button" className={cx(BTN_ICON, 'absolute right-[3px] top-[3px]')} aria-label={`Sisipkan nilai ke ${label}`} title="Sisipkan nilai: tanggal, nomor unik, hasil extract, …" onClick={(e) => { e.preventDefault(); setPicking(true); }}><Icon name="braces" size={14} /></button>
+      <button type="button" className={cx(BTN_ICON, 'absolute right-[3px] top-[3px]')} aria-label={`Insert a value into ${label}`} title="Insert a value: date, unique number, extracted value, …" onClick={(e) => { e.preventDefault(); setPicking(true); }}><Icon name="braces" size={14} /></button>
       {picking && <ValuePicker names={names} onPick={pick} onClose={() => setPicking(false)} />}
     </span>
   ) : box;

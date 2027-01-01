@@ -1,5 +1,5 @@
-/* File di workspace/scripts yang bisa dibuka & disimpan dari dashboard: script BP,
-   data CSV-nya, dan parameter.config.js milik channel. */
+/* Files in workspace/scripts that can be opened & saved from the dashboard: BP scripts,
+   their CSV data, and the channel's parameter.config.js. */
 import fs from 'fs';
 import net from 'net';
 import path from 'path';
@@ -8,7 +8,7 @@ import { moduleError } from '../src/lib/scriptTemplate.js';
 import { csvFiles, parseScript, readText, walk } from '../src/lib/scriptTree.js';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
-const RESERVED = /^(_template|con|prn|aux|nul|com\d|lpt\d)$/i; // template framework & nama terlarang di Windows
+const RESERVED = /^(_template|con|prn|aux|nul|com\d|lpt\d)$/i; // framework template & names forbidden on Windows
 
 export const fail = (status, message) => Object.assign(new Error(message), { status });
 const quote = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
@@ -18,9 +18,9 @@ const lf = (s) => s.replace(/\r\n/g, '\n');
 const show = (scriptsDir, p) => ['workspace', 'scripts', ...path.relative(scriptsDir, p).split(path.sep)].join('/');
 const dirs = (dir) => { try { return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort(); } catch { return []; } };
 
-/* Request dari komputer ini sendiri? Script = kode yang dijalankan k6, sedangkan
-   dashboard tanpa login terbuka ke seluruh jaringan. Host harus localhost/IP: nama domain
-   berarti halaman luar yang diarahkan ke komputer ini (DNS rebinding). */
+/* Is this request from this computer? Scripts are code that k6 executes, while a dashboard
+   without sign-in is open to the whole network. The host must be localhost/an IP: a domain name
+   means an external page pointed at this computer (DNS rebinding). */
 export function isLocalRequest(req) {
   const ip = (s) => String(s || '').replace(/^::ffff:/, '');
   const remote = ip(req.socket.remoteAddress);
@@ -31,14 +31,14 @@ export function isLocalRequest(req) {
 }
 
 export function checkName(label, value) {
-  if (typeof value !== 'string' || !NAME.test(value)) throw fail(400, `${label} hanya boleh berisi huruf, angka, _ dan -.`);
+  if (typeof value !== 'string' || !NAME.test(value)) throw fail(400, `${label} may only contain letters, digits, _ and -.`);
 }
 function checkNames(channel, bp) {
   checkName('Channel', channel);
-  checkName('Nama BP', bp);
+  checkName('BP name', bp);
 }
 
-/* Channel → isi foldernya. script: ada <bp>/<bp>.js; data: file .csv & .dat di folder itu. */
+/* Channel → folder content. script: <bp>/<bp>.js exists; data: .csv & .dat files in that folder. */
 export function listScripts(scriptsDir) {
   return dirs(scriptsDir).map((channel) => ({
     channel,
@@ -50,25 +50,25 @@ export function listScripts(scriptsDir) {
   }));
 }
 
-/* Tulis satu file yang mungkin juga diedit di luar dashboard.
-   previous : isi terakhir yang dibuka/disimpan halaman itu. Bila file masih sama, boleh
-              ditimpa tanpa bertanya; bila berbeda, file itu hasil edit user. */
+/* Write one file that may also be edited outside the dashboard.
+   previous : the content last opened/saved by that page. If the file is unchanged it may be
+              overwritten without asking; if it differs, the file was edited by the user. */
 function store(scriptsDir, file, content, { previous, overwrite }) {
   const bad = path.relative(scriptsDir, file).split(path.sep).find((part) => RESERVED.test(part));
-  if (bad === '_template') throw fail(400, '_template adalah contoh bawaan framework dan tidak diubah dari sini. Salin ke channel lain.');
-  if (bad) throw fail(400, `Nama "${bad}" tidak bisa dipakai di Windows.`);
+  if (bad === '_template') throw fail(400, '_template is a built-in framework sample and cannot be changed here. Copy it to another channel.');
+  if (bad) throw fail(400, `The name "${bad}" cannot be used on Windows.`);
   const current = read(file);
   const foreign = current !== null && lf(current) !== lf(content) && (typeof previous !== 'string' || lf(current) !== lf(previous));
-  if (foreign && overwrite !== true) throw fail(409, `${path.basename(file)} sudah ada dan isinya berbeda.`);
+  if (foreign && overwrite !== true) throw fail(409, `${path.basename(file)} already exists with different content.`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   if (foreign) fs.writeFileSync(`${file}.bak`, current);
-  fs.writeFileSync(file, current?.includes('\r\n') ? lf(content).replace(/\n/g, '\r\n') : content); // akhir baris file lama dipertahankan
+  fs.writeFileSync(file, current?.includes('\r\n') ? lf(content).replace(/\n/g, '\r\n') : content); // keep the line endings of the existing file
   return foreign ? `${show(scriptsDir, file)}.bak` : null;
 }
 
 export const baseUrlOf = (config) => /^\s*BASE_URL\s*:\s*(['"`])(.*?)\1/m.exec(config || '')?.[2] ?? null;
 
-/* Teks yang dicari di semua script & parameter.config.js (tanpa membedakan huruf besar).
+/* Text to search in all scripts & parameter.config.js (case-insensitive).
    → { total, hits: [{ channel, bp, line, text }] }. bp null = parameter.config.js */
 export function searchScripts(scriptsDir, { q }, max = 60) {
   const query = String(q || '').trim().toLowerCase();
@@ -88,8 +88,8 @@ export function searchScripts(scriptsDir, { q }, max = 60) {
   return out;
 }
 
-/* Semua transaksi di semua script → { transactions: [{ name, channel, bp, line, requests, once }], skipped }.
-   once: di bagian sekali per VU. skipped: script yang tidak terbaca sebagai langkah. */
+/* All transactions in all scripts → { transactions: [{ name, channel, bp, line, requests, once }], skipped }.
+   once: in the once-per-VU section. skipped: scripts that cannot be read as steps. */
 export function listTransactions(scriptsDir) {
   const transactions = [], skipped = [];
   for (const { channel, bps } of listScripts(scriptsDir)) {
@@ -109,8 +109,8 @@ export function listTransactions(scriptsDir) {
   return { transactions, skipped };
 }
 
-/* Script yang sleep()-nya memakai pengganti dari framework (jeda bisa dilewati saat diuji).
-   Nomor baris tidak berubah. null = tidak memakai sleep dari 'k6'. */
+/* The script with its sleep() replaced by the framework's own (so think time can be skipped in tests).
+   Line numbers do not change. null = does not use sleep from 'k6'. */
 export function swapSleep(code) {
   let found = false;
   const out = code.replace(/^import\s*\{([^}]*)\}\s*from\s*(['"])k6\2;?/gm, (all, list) => {
@@ -126,14 +126,14 @@ export function swapSleep(code) {
 export function readScript(scriptsDir, { channel, bp }) {
   checkNames(channel, bp);
   const code = read(path.join(scriptsDir, channel, bp, `${bp}.js`));
-  if (code === null) throw fail(404, `workspace/scripts/${channel}/${bp}/${bp}.js tidak ditemukan.`);
+  if (code === null) throw fail(404, `workspace/scripts/${channel}/${bp}/${bp}.js not found.`);
   return { code: lf(code) };
 }
 
-/* → { path, importPath, created: file lain yang ikut dibuat, backup, baseUrl di config } */
+/* → { path, importPath, created: other files created along with it, backup, baseUrl in config } */
 export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite, baseUrl = '', csvColumns = null }) {
   checkNames(channel, bp);
-  if (typeof code !== 'string' || !/export\s+function\s/.test(code)) throw fail(400, 'Isi script tidak valid.');
+  if (typeof code !== 'string' || !/export\s+function\s/.test(code)) throw fail(400, 'Invalid script content.');
 
   const dir = path.join(scriptsDir, channel, bp);
   const file = path.join(dir, `${bp}.js`);
@@ -149,7 +149,7 @@ export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite,
   createIfMissing(config, newConfig(channel, baseUrl));
   if (Array.isArray(csvColumns)) {
     const cols = csvColumns.length ? csvColumns.map(String) : ['username'];
-    createIfMissing(path.join(dir, `${bp}_data.csv`), `${cols.map(csvCell).join(',')}\n${cols.map((c) => csvCell(`isi_${c}`)).join(',')}\n`);
+    createIfMissing(path.join(dir, `${bp}_data.csv`), `${cols.map(csvCell).join(',')}\n${cols.map((c) => csvCell(`value_${c}`)).join(',')}\n`);
   }
   return { path: show(scriptsDir, file), importPath: `../scripts/${channel}/${bp}/${bp}.js`, created, backup, baseUrl: baseUrlOf(read(config)) };
 }
@@ -158,7 +158,7 @@ const newConfig = (channel, baseUrl = '') =>
   `export const parameter = {\n    BASE_URL: ${quote(/^https?:\/\//.test(baseUrl) ? baseUrl : '')},\n    CHANNEL : ${quote(channel)},\n};\n`;
 
 // ── parameter.config.js ──────────────────────────────────────────────────────
-/* Channel yang belum ada: isi awalnya disiapkan, file baru dibuat saat disimpan. */
+/* A channel that does not exist yet: its initial content is prepared, the file is created on save. */
 export function readConfig(scriptsDir, { channel }) {
   checkName('Channel', channel);
   const code = read(path.join(scriptsDir, channel, 'parameter.config.js'));
@@ -172,16 +172,16 @@ export function readConfig(scriptsDir, { channel }) {
 }
 export function saveConfig(scriptsDir, { channel, code, previous, overwrite }) {
   checkName('Channel', channel);
-  if (typeof code !== 'string' || !/export\s+const\s+parameter\b/.test(code)) throw fail(400, 'parameter.config.js harus berisi export const parameter = { … }.');
+  if (typeof code !== 'string' || !/export\s+const\s+parameter\b/.test(code)) throw fail(400, 'parameter.config.js must contain export const parameter = { … }.');
   const file = path.join(scriptsDir, channel, 'parameter.config.js');
   return { path: show(scriptsDir, file), backup: store(scriptsDir, file, code, { previous, overwrite }) };
 }
 
-// ── Data CSV satu BP ─────────────────────────────────────────────────────────
+// ── CSV data of one BP ───────────────────────────────────────────────────────
 function dataFile(scriptsDir, { channel, bp, file }) {
   checkNames(channel, bp);
   const name = file || `${bp}_data.csv`;
-  if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.(csv|dat)$/i.test(name)) throw fail(400, 'Nama file data tidak valid: harus berakhiran .csv atau .dat.');
+  if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.(csv|dat)$/i.test(name)) throw fail(400, 'Invalid data file name: it must end with .csv or .dat.');
   return path.join(scriptsDir, channel, bp, name);
 }
 export function readData(scriptsDir, q) {
@@ -191,15 +191,15 @@ export function readData(scriptsDir, q) {
 }
 export function saveData(scriptsDir, { text, previous, overwrite, ...q }) {
   const file = dataFile(scriptsDir, q);
-  if (typeof text !== 'string' || !text.trim()) throw fail(400, 'Isi CSV kosong.');
+  if (typeof text !== 'string' || !text.trim()) throw fail(400, 'The CSV content is empty.');
   return { path: show(scriptsDir, file), backup: store(scriptsDir, file, text, { previous, overwrite }) };
 }
 
-// ── File scenario yang diedit sebagai kode ───────────────────────────────────
+// ── Scenario files edited as code ────────────────────────────────────────────
 export function saveScenarioCode(scenariosDir, { name, code, previous, overwrite }) {
-  if (typeof code !== 'string' || !/export\s+default\b/.test(code)) throw fail(400, 'Scenario harus punya export default function.');
+  if (typeof code !== 'string' || !/export\s+default\b/.test(code)) throw fail(400, 'A scenario must have an export default function.');
   const problem = moduleError(code);
-  if (problem) throw fail(400, `Kode tidak valid: ${problem}`);
+  if (problem) throw fail(400, `Invalid code: ${problem}`);
   const file = path.join(scenariosDir, `${name}.js`);
   const backup = store(scenariosDir, file, code, { previous, overwrite });
   return { name, backup: backup && `workspace/scenarios/${name}.js.bak` };

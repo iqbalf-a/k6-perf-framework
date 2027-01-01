@@ -1,141 +1,141 @@
-# Sumber Variabel
+# Variable Sources
 
-Ada tiga sumber variabel dalam script BP. Di dashboard, ketiganya tampil di tab **Parameter** milik script itu, terpisah per kelompok:
+A BP script has three sources of variables. In the dashboard, all of them are listed in the script's **Parameters** tab, one group each:
 
-| Kelompok | Sumber | Cara akses | Lifecycle |
-|---|--------|------------|-----------|
-| **Dideklarasikan** | [Parameter BP](#parameter-bp) | `data.tanggal`, `data.noRef` | Disiapkan sebelum iterasi dimulai: waktu, teks, angka acak, dan lainnya |
-| | Kolom CSV (opsional) | `data.userName`, `data.companyId` | VU 1 selalu baris 1, VU 2 baris 2. Bisa diubah, lihat [Aturan baris CSV](#aturan-baris-csv) |
-| **Dari respons** | Session | `session.token`, `session.userId` | Dinamis — hasil extract. Bila extract tidak menemukan nilainya, nilai lama dihapus |
-| **Milik channel** | `parameter.config.js` | `parameter.BASE_URL`, `parameter.CHANNEL` | Konstan, sama untuk semua BP dan semua VU sepanjang test |
+| Group | Source | Access | Lifecycle |
+|---|--------|--------|-----------|
+| **Declared** | [BP parameters](#bp-parameters) | `data.date`, `data.refNo` | Prepared before the iteration starts: time, text, random numbers, and more |
+| | CSV columns (optional) | `data.userName`, `data.companyId` | VU 1 always uses row 1, VU 2 row 2. Can be changed, see [CSV row rules](#csv-row-rules) |
+| **From responses** | Session | `session.token`, `session.userId` | Dynamic: extracted values. When an extract finds nothing, the old value is removed |
+| **From channel** | `parameter.config.js` | `parameter.BASE_URL`, `parameter.CHANNEL` | Constant, the same for all BPs and all VUs throughout the test |
 
 ```js
 import { parameter } from '../parameter.config.js';
 
-const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));   // hapus bila tidak butuh CSV
+const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));   // remove if no CSV is needed
 
 runScript({ dataset, name: 'BPxxx', parameter, fn: (data, session) => {
-    // parameter → config    — konstan, dari parameter.config.js
-    // data      → CSV data  — 1 baris sesuai VU, disiapkan runScript
-    // session   → runtime   — diisi saat extract response
+    // parameter → config    : constant, from parameter.config.js
+    // data      → CSV data  : 1 row for this VU, prepared by runScript
+    // session   → runtime   : filled when a response is extracted
 
-    addAutoHeader('X-Company-Id',  data.companyId)                      // dari CSV
-    addAutoHeader('Authorization', `Bearer ${session.token}`)           // dari session
-    api({ url: '/path' })                                               // diawali parameter.BASE_URL
+    addAutoHeader('X-Company-Id',  data.companyId)                      // from the CSV
+    addAutoHeader('Authorization', `Bearer ${session.token}`)           // from the session
+    api({ url: '/path' })                                               // prefixed with parameter.BASE_URL
 }});
 ```
 
-BP yang tidak butuh data per VU cukup memanggil `runScript({ name, parameter, fn })` tanpa `dataset`. Lihat [Tambah BP](./tambah-bp).
+A BP that needs no data per VU simply calls `runScript({ name, parameter, fn })` without `dataset`. See [Add a BP](./add-bp).
 
-## Parameter BP
+## BP Parameters
 
-Setara Parameter List di VuGen. Di dashboard, buka script, pilih tab **Parameter**, lalu klik **Tambah parameter**. Di kode, tulis di `params`:
+Equivalent to the Parameter List in VuGen. In the dashboard, open the script, choose the **Parameters** tab, and click **Add parameter**. In code, write them in `params`:
 
 ```js
 runScript({
     name: 'BPxxx', parameter,
     params: {
-        tanggal: { type: 'time', format: 'YYYY-MM-DD', offset: -1, unit: 'day' },
-        noRef  : { type: 'time', format: 'uniqHHMMSS' },                  // uniq070957
+        date   : { type: 'time', format: 'YYYY-MM-DD', offset: -1, unit: 'day' },
+        refNo  : { type: 'time', format: 'uniqHHMMSS' },                  // uniq070957
         vu     : { type: 'vuser', digits: 4 },                            // 0001
-        nota   : { type: 'text', value: 'INV-{noRef}-{vu}' },             // INV-uniq070957-0001
-        jumlah : { type: 'number', min: 1, max: 10 },
+        invoice: { type: 'text', value: 'INV-{refNo}-{vu}' },             // INV-uniq070957-0001
+        amount : { type: 'number', min: 1, max: 10 },
     },
     fn: (data, session) => {
-        api({ url: `/api/orders?date=${data.tanggal}`, method: 'POST', body: { ref: data.nota, qty: data.jumlah } });
+        api({ url: `/api/orders?date=${data.date}`, method: 'POST', body: { ref: data.invoice, qty: data.amount } });
     },
 });
 ```
 
-| `type` | VuGen | Isian |
-|--------|-------|-------|
-| `time` | Date/Time | `format`, `offset` dan `unit` (`second`, `minute`, `hour`, `day`, `month`, `year`) untuk menggeser waktu |
-| `text` | Custom | `value`. `{nama}` di dalamnya diganti isi parameter atau kolom CSV itu |
-| `csv` | File | `file` (hasil `loadCSV()`), `column`, `next`, `update`, `end`. Lihat [di bawah](#lebih-dari-satu-file-csv) |
-| `number` | Random Number | `min`, `max`, `digits` (ditambah nol di depan) |
-| `list` | | `values`, `next`: `random` (bawaan) atau `sequential` |
-| `unique` | Unique Number | `prefix`. Tidak pernah berulang, di semua VU dan di run berikutnya |
-| `randomText` | | `length`, `chars`: `alnum` (bawaan), `digits`, `letters`, `upper`, atau karakter pilihan sendiri |
+| `type` | VuGen | Fields |
+|--------|-------|--------|
+| `time` | Date/Time | `format`, plus `offset` and `unit` (`second`, `minute`, `hour`, `day`, `month`, `year`) to shift the time |
+| `text` | Custom | `value`. `{name}` inside it is replaced with the content of that parameter or CSV column |
+| `csv` | File | `file` (result of `loadCSV()`), `column`, `next`, `update`, `end`. See [below](#more-than-one-csv-file) |
+| `number` | Random Number | `min`, `max`, `digits` (padded with leading zeros) |
+| `list` | | `values`, `next`: `random` (default) or `sequential` |
+| `unique` | Unique Number | `prefix`. Never repeats, across all VUs and later runs |
+| `randomText` | | `length`, `chars`: `alnum` (default), `digits`, `letters`, `upper`, or your own characters |
 | `uuid` | | |
 | `vuser` | Vuser ID | `digits` |
 | `iteration` | Iteration Number | `digits` |
 
-`update` menentukan kapan nilainya berganti (Update value on di VuGen). `vuser`, `iteration`, dan `text` tidak memakainya.
+`update` decides when the value changes (Update value on in VuGen). `vuser`, `iteration`, and `text` do not use it.
 
-| `update` | VuGen | Arti |
-|----------|-------|------|
-| `iteration` (bawaan) | Each iteration | Satu nilai untuk semua request di iterasi itu |
-| `once` | Once | Satu nilai terus untuk tiap VU |
-| `use` | Each occurrence | Nilai baru setiap kali dibaca |
+| `update` | VuGen | Meaning |
+|----------|-------|---------|
+| `iteration` (default) | Each iteration | One value for every request in that iteration |
+| `once` | Once | One value per VU throughout |
+| `use` | Each occurrence | A new value every time it is read |
 
-### Format waktu
+### Time Format
 
-Bagian yang dikenali diganti nilainya, teks lain ditulis apa adanya.
+Recognized parts are replaced with their values; other text is written as is.
 
-| Tulis | Arti | Tulis | Arti |
-|-------|------|-------|------|
-| `YYYY`, `YY` | Tahun | `HH` | Jam, 00 sampai 23 |
-| `MM`, `MMM`, `MMMM` | Bulan: 03, Mar, March | `mm` | Menit |
-| `DD` | Tanggal | `ss`, `SSS` | Detik, milidetik |
+| Write | Meaning | Write | Meaning |
+|-------|---------|-------|---------|
+| `YYYY`, `YY` | Year | `HH` | Hour, 00 to 23 |
+| `MM`, `MMM`, `MMMM` | Month: 03, Mar, March | `mm` | Minute |
+| `DD` | Day | `ss`, `SSS` | Second, millisecond |
 
-- `MM` sesudah jam atau sebelum detik dibaca menit, jadi `HHMMSS` sama dengan `HHmmss`.
-- Teks yang kebetulan berisi salah satu tulisan di atas ditaruh di dalam `[ ]`: `[ADD]-YYYY` menjadi `ADD-2026`.
-- `EPOCH_MS` dan `EPOCH` menghasilkan waktu sejak 1970 dalam milidetik dan detik.
-- Format yang sama berlaku untuk `today()`, `daysAgo()`, dan fungsi tanggal lain.
+- `MM` after an hour or before seconds is read as minutes, so `HHMMSS` equals `HHmmss`.
+- Text that happens to contain one of these goes inside `[ ]`: `[ADD]-YYYY` becomes `ADD-2026`.
+- `EPOCH_MS` and `EPOCH` give the time since 1970 in milliseconds and seconds.
+- The same format applies to `today()`, `daysAgo()`, and the other date functions.
 
 ::: warning
-Waktu sampai detik tidak unik: dua VU di detik yang sama mendapat nilai yang sama. Gabungkan dengan nomor VU lewat parameter `text` seperti `nota` di atas, atau pakai `unique`.
+Time down to the second is not unique: two VUs in the same second get the same value. Combine it with the VU number in a `text` parameter, like `invoice` above, or use `unique`.
 :::
 
-### Lebih dari satu file CSV
+### More Than One CSV File
 
-File CSV pertama menjadi `dataset`, dan semua kolomnya langsung terbaca. File berikutnya dipakai per kolom:
+The first CSV file becomes the `dataset`, and all of its columns are readable right away. Further files are used per column:
 
 ```js
-const stok = loadCSV(import.meta.resolve('./stok.csv'));
-// di params:
-kode : { type: 'csv', file: stok, column: 'kode',  next: 'unique', update: 'iteration' },
-harga: { type: 'csv', file: stok, column: 'harga', next: 'unique', update: 'iteration' },
+const stock = loadCSV(import.meta.resolve('./stock.csv'));
+// in params:
+code : { type: 'csv', file: stock, column: 'code',  next: 'unique', update: 'iteration' },
+price: { type: 'csv', file: stock, column: 'price', next: 'unique', update: 'iteration' },
 ```
 
-Parameter dari file yang sama dengan aturan yang sama selalu memakai baris yang sama (Same line as di VuGen). Arti `next`, `update`, dan `end` sama dengan aturan di bawah ini; bawaan `update` di sini `iteration`.
+Parameters from the same file with the same rule always use the same row (Same line as in VuGen). `next`, `update`, and `end` mean the same as in the rules below; here the default `update` is `iteration`.
 
-## Aturan baris CSV
+## CSV Row Rules
 
-Setara jendela Parameter di VuGen. Di dashboard, klik salah satu kolomnya di tab **Parameter**, atau baris teratas script di Tree. Di kode, tulis `dataRule`:
+Equivalent to the Parameter window in VuGen. In the dashboard, click one of the columns in the **Parameters** tab, or the top row of the script in the Tree. In code, write a `dataRule`:
 
 ```js
 runScript({
     name: 'BPxxx', parameter, dataset,
     dataRule: { next: 'unique', update: 'iteration', end: 'abort' },
-    fn: (data, session) => { /* data = baris untuk iterasi ini */ },
+    fn: (data, session) => { /* data = the row for this iteration */ },
 });
 ```
 
-| `dataRule` | VuGen | Pilihan |
+| `dataRule` | VuGen | Options |
 |------------|-------|---------|
-| `next` | Select next row | `unique` (bawaan), `sequential`, `random` |
-| `update` | Update value on | `once` (bawaan), `iteration` |
-| `end` | When out of values | `abort`, `cycle`, `last`. Bawaannya `abort` untuk `unique` dan `cycle` untuk `sequential` |
+| `next` | Select next row | `unique` (default), `sequential`, `random` |
+| `update` | Update value on | `once` (default), `iteration` |
+| `end` | When out of values | `abort`, `cycle`, `last`. Defaults to `abort` for `unique` and `cycle` for `sequential` |
 
-Contoh dengan 6 baris dan 2 VU:
+Example with 6 rows and 2 VUs:
 
-| Aturan | VU 1 | VU 2 | Cocok untuk |
-|--------|------|------|-------------|
-| `unique` + `once` (tanpa `dataRule`) | 1, 1, 1 | 2, 2, 2 | Satu akun untuk satu VU |
-| `unique` + `iteration` | 1, 2, 3 | 4, 5, 6 | Data sekali pakai, mis. nomor tagihan |
-| `sequential` + `iteration` | 1, 2, 3 | 1, 2, 3 | Data yang boleh dipakai bersama |
-| `random` + `iteration` | acak | acak | Pencarian, pilihan produk |
+| Rule | VU 1 | VU 2 | Suited to |
+|------|------|------|-----------|
+| `unique` + `once` (without `dataRule`) | 1, 1, 1 | 2, 2, 2 | One account per VU |
+| `unique` + `iteration` | 1, 2, 3 | 4, 5, 6 | Single-use data, e.g. invoice numbers |
+| `sequential` + `iteration` | 1, 2, 3 | 1, 2, 3 | Data that may be shared |
+| `random` + `iteration` | random | random | Searches, product choices |
 
-- `unique` + `iteration` membagi file rata ke semua VU di BP itu, jadi satu baris tidak pernah dipakai dua VU. Siapkan minimal VU × jumlah iterasi tiap VU. Baris sisa pembagian tidak dipakai.
-- Saat jatahnya habis: `abort` membuat VU itu berhenti mengirim request dan menulis satu error di log, `cycle` mengulang dari baris pertamanya, `last` memakai baris terakhirnya terus.
-- Dengan `unique` + `abort`, test dihentikan bila baris lebih sedikit dari VU.
-- Aturannya berlaku untuk satu baris utuh, jadi username dan password selalu berpasangan.
-- Nilai di `init` dibaca sekali. Bila login memakai `data` di `init`, login-nya tetap memakai baris pertama VU itu.
-- Modul **Run** menghitung cukup tidaknya baris sebelum test dimulai.
+- `unique` + `iteration` divides the file evenly among all VUs of the BP, so no row is ever used by two VUs. Prepare at least VUs × iterations per VU. Rows left over from the division are not used.
+- When a VU's share runs out: `abort` makes that VU stop sending requests and write one error to the log, `cycle` starts again from its first row, `last` keeps using its last row.
+- With `unique` + `abort`, the test stops when there are fewer rows than VUs.
+- The rule applies to a whole row, so usernames and passwords always belong together.
+- Values in `init` are read once. If the login uses `data` in `init`, it keeps using that VU's first row.
+- The **Run** module checks whether there are enough rows before the test starts.
 
-File `.dat` dari VuGen bisa langsung dipakai dengan `loadCSV()`, dengan pemisah koma, titik koma, atau tab, asalkan baris pertamanya berisi nama kolom.
+`.dat` files from VuGen can be used directly with `loadCSV()`, separated by commas, semicolons, or tabs, as long as the first row contains the column names.
 
 ::: tip
-Cara bedain sekilas: `parameter.xxx` = config statis, `data.xxx` = parameter BP dan CSV, `session.xxx` = hasil extract runtime.
+At a glance: `parameter.xxx` = static config, `data.xxx` = BP parameters and CSV, `session.xxx` = values extracted at run time.
 :::

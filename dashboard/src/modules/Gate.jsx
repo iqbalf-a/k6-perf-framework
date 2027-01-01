@@ -5,15 +5,15 @@ import { BTN, BTN_OUTLINE, cx } from '../lib/ui.js';
 import { Notice, TextInput } from '../components/common.jsx';
 
 const FIELD = { required: true, maxLength: 200 };
-/* Password baru + ulangannya, dipakai di semua tempat yang membuat password. */
+/* New password + repetition, used wherever a password is created. */
 export const NewPassword = ({ autoFocus }) => (
   <>
-    <TextInput label="Password baru" name="password" type="password" autoComplete="new-password" minLength={8} hint="Minimal 8 karakter." autoFocus={autoFocus} {...FIELD} />
-    <TextInput label="Ulangi password baru" name="again" type="password" autoComplete="new-password" {...FIELD} />
+    <TextInput label="New password" name="password" type="password" autoComplete="new-password" minLength={8} hint="At least 8 characters." autoFocus={autoFocus} {...FIELD} />
+    <TextInput label="Repeat new password" name="again" type="password" autoComplete="new-password" {...FIELD} />
   </>
 );
 export function readPassword(form) {
-  if (form.get('password') !== form.get('again')) throw new Error('Kedua password baru tidak sama.');
+  if (form.get('password') !== form.get('again')) throw new Error('The new passwords do not match.');
   return form.get('password');
 }
 
@@ -31,15 +31,15 @@ export function GateForm({ title, text, submit, onSubmit, children }) {
       <div><h1 className="m-0 text-[20px] font-semibold text-head">{title}</h1>{text && <p className="m-0 mt-1 text-muted">{text}</p>}</div>
       {children}
       {error && <Notice>{error}</Notice>}
-      <button type="submit" disabled={busy} className={cx(BTN, '!h-9')}>{busy ? 'Sebentar…' : submit}</button>
+      <button type="submit" disabled={busy} className={cx(BTN, '!h-9')}>{busy ? 'Please wait…' : submit}</button>
     </form>
   );
 }
 
-/* Layar sebelum aplikasi: login, password baru, atau server yang tidak menjawab. */
+/* Screen before the app: sign-in, new password, or a server that does not respond. */
 export function Gate() {
   const { user, error, loaded } = useStore(session);
-  const [typed, setTyped] = React.useState('');   // password sementara yang baru dipakai login
+  const [typed, setTyped] = React.useState('');   // the temporary password just used to sign in
   return (
     <main className="fixed inset-0 z-40 grid grid-rows-[52px_minmax(0,1fr)] bg-bg overflow-auto">
       <header className="flex items-center gap-2.5 pl-3 bg-bar text-bar-text border-b border-bar-edge text-[15px] font-semibold">
@@ -49,18 +49,18 @@ export function Gate() {
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" className="absolute inset-x-0 bottom-0 w-full h-[46%]"><polygon points="0,100 26,22 78,22 100,100" fill="var(--plan)" /></svg>
         <div className="relative w-[380px] p-6 bg-surface border border-border rounded-md shadow-xl">
           {!loaded ? (
-            <div className="grid gap-4"><Notice>{error}</Notice><button type="button" className={BTN_OUTLINE} onClick={loadMe}>Coba lagi</button></div>
+            <div className="grid gap-4"><Notice>{error}</Notice><button type="button" className={BTN_OUTLINE} onClick={loadMe}>Try again</button></div>
           ) : user ? (
-            <GateForm key="new" title="Buat password baru" text={`Halo ${user.name}. Password sementara dari admin hanya berlaku sampai kamu menggantinya.`} submit="Simpan dan masuk"
+            <GateForm key="new" title="Create a new password" text={`Hello ${user.name}. The temporary password from your admin is only valid until you replace it.`} submit="Save and sign in"
               onSubmit={(f) => changePassword({ current: typed || f.get('current'), password: readPassword(f) })}>
-              {!typed && <TextInput label="Password sementara" name="current" type="password" autoComplete="current-password" autoFocus {...FIELD} />}
+              {!typed && <TextInput label="Temporary password" name="current" type="password" autoComplete="current-password" autoFocus {...FIELD} />}
               <NewPassword autoFocus={Boolean(typed)} />
             </GateForm>
           ) : (
-            <GateForm key="login" title="Masuk" submit="Masuk" onSubmit={async (f) => { await login({ username: f.get('username'), password: f.get('password') }); setTyped(f.get('password')); }}>
+            <GateForm key="login" title="Sign in" submit="Sign in" onSubmit={async (f) => { await login({ username: f.get('username'), password: f.get('password') }); setTyped(f.get('password')); }}>
               <TextInput label="Username" name="username" autoComplete="username" autoCapitalize="none" spellCheck="false" autoFocus {...FIELD} />
               <TextInput label="Password" name="password" type="password" autoComplete="current-password" {...FIELD} />
-              <p className="m-0 text-[12.5px] text-muted">Belum punya akun atau lupa password? Minta ke admin.</p>
+              <p className="m-0 text-[12.5px] text-muted">No account, or forgot your password? Ask your admin.</p>
             </GateForm>
           )}
         </div>

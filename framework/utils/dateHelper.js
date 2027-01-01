@@ -1,14 +1,14 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Format tanggal & jam bebas: token diganti nilainya, teks lain ditulis apa adanya.
-//   YYYY YY      tahun            HH      jam (00-23)
-//   MMMM MMM MM  bulan            mm      menit
-//   DD           tanggal          ss SSS  detik, milidetik
-// Huruf besar/kecil boleh tertukar: MM sesudah jam atau sebelum detik dibaca menit,
-// jadi uniqHHMMSS → uniq070957. Teks yang kebetulan berisi token ditulis di dalam
-// [ ], mis. [ADD]-YYYY → ADD-2026.
+// Free-form date & time format: tokens are replaced by their values, other text is written as is.
+//   YYYY YY      year             HH      hour (00-23)
+//   MMMM MMM MM  month            mm      minute
+//   DD           day              ss SSS  second, millisecond
+// Upper/lower case may be mixed up: MM after an hour or before seconds is read as minutes,
+// so uniqHHMMSS → uniq070957. Text that happens to contain a token is written inside
+// [ ], e.g. [ADD]-YYYY → ADD-2026.
 // ─────────────────────────────────────────────────────────────────────────────
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
-// Regex baru tiap dipakai: di k6, matchAll pada regex /g yang sama mulai dari posisi terakhirnya.
+// A new regex on every use: in k6, matchAll on the same /g regex starts at its last position.
 const token  = () => /\[([^\]]*)\]|YYYY|yyyy|YY|yy|MMMM|MMM|MM|DD|dd|HH|hh|mm|(?:SS|ss)SSS|SSS|SS|ss/g;
 const pad    = (n, size = 2) => String(n).padStart(size, '0');
 
@@ -18,17 +18,17 @@ const NAMED = {
     END_OF_DAY      : (d) => `${day(d)}T23:59:59`,
     START_OF_DAY_TZ : (d) => `${day(d)}T00:00:00+07:00`,
     END_OF_DAY_TZ   : (d) => `${day(d)}T23:59:59+07:00`,
-    EPOCH           : (d) => String(Math.floor(d.getTime() / 1000)),   // detik sejak 1970
+    EPOCH           : (d) => String(Math.floor(d.getTime() / 1000)),   // seconds since 1970
     EPOCH_MS        : (d) => String(d.getTime()),
 };
 
-// Adakah bagian tanggal/jam di format ini?
+// Does this format contain a date/time part?
 export const isDateFormat = (format) => Boolean(NAMED[format]) || [...String(format).matchAll(token())].some((m) => m[1] === undefined);
 
 export function formatDate(date, format) {
     const d = new Date(date);
     if (!isDateFormat(format)) {
-        console.warn(`[dateHelper] Format "${format}" tidak berisi tanggal atau jam. Menggunakan YYYY/MM/DD.`);
+        console.warn(`[dateHelper] Format "${format}" contains no date or time. Using YYYY/MM/DD.`);
         return formatDate(d, 'YYYY/MM/DD');
     }
     if (NAMED[format]) return NAMED[format](d);
@@ -52,7 +52,7 @@ export function formatDate(date, format) {
     });
 }
 
-// Geser tanggal. Bulan & tahun tidak melompat: 31 Jan + 1 bulan = 28/29 Feb.
+// Shift a date. Months & years do not overflow: 31 Jan + 1 month = 28/29 Feb.
 const MS = { second: 1000, minute: 60000, hour: 3600000 };
 export const DATE_UNITS = ['second', 'minute', 'hour', 'day', 'month', 'year'];
 export function moveDate(date, amount, unit) {
@@ -87,4 +87,4 @@ export const customDate   = (date, fmt = 'YYYY/MM/DD') => formatDate(date, fmt);
 export function startOfYear(fmt = 'YYYY/MM/DD')  { const d = new Date(); d.setMonth(0);  d.setDate(1);  return formatDate(d, fmt); }
 export function endOfYear(fmt = 'YYYY/MM/DD')    { const d = new Date(); d.setMonth(11); d.setDate(31); return formatDate(d, fmt); }
 export function startOfMonth(fmt = 'YYYY/MM/DD') { const d = new Date(); d.setDate(1);                  return formatDate(d, fmt); }
-export function endOfMonth(fmt = 'YYYY/MM/DD')   { const n = new Date(); return formatDate(new Date(n.getFullYear(), n.getMonth() + 1, 0), fmt); } // hari ke-0 bulan depan
+export function endOfMonth(fmt = 'YYYY/MM/DD')   { const n = new Date(); return formatDate(new Date(n.getFullYear(), n.getMonth() + 1, 0), fmt); } // day 0 of the next month

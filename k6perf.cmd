@@ -1,10 +1,10 @@
 @echo off
 setlocal
 :: ============================================================================
-::  k6perf.cmd - Entry point BATCH MURNI (tidak butuh PowerShell)
-::  Aman di mesin yang memblokir powershell.exe via group policy.
+::  k6perf.cmd - PURE BATCH entry point (no PowerShell needed)
+::  Works on machines that block powershell.exe through group policy.
 ::
-::  k6perf run [-Scenario <nama>] [-Mode <mode>] [-Vus N] [-Iterations N]
+::  k6perf run [-Scenario <name>] [-Mode <mode>] [-Vus N] [-Iterations N]
 ::             [-Debug] [-Dashboard] [-Csv] [-Prometheus]
 ::  k6perf list
 ::  k6perf dashboard [-Dev]
@@ -26,15 +26,15 @@ if /i "%CMD%"=="run"       goto :run
 if /i "%CMD%"=="list"      goto :list
 if /i "%CMD%"=="dashboard" goto :dashboard
 if /i "%CMD%"=="help"      goto :help
-echo [!] Command tidak dikenal: %CMD%
+echo [!] Unknown command: %CMD%
 goto :help
 
 :: ---------------------------------------------------------------------------
 :run
 set "MODE=testhit"
 set "SCENARIO=scenario_template"
-:: Kosong = tidak dikirim ke k6, jadi default mode / totalVus di scenario yang
-:: berlaku. Jangan diisi 1: itu menimpa totalVus scenario saat loadtest.
+:: Empty = not passed to k6, so the mode default / totalVus in the scenario
+:: applies. Do not use 1: that overrides the scenario's totalVus in a loadtest.
 set "VUS="
 set "ITER="
 set "FDEBUG=0"
@@ -53,25 +53,25 @@ if /i "%~1"=="-dashboard"  ( set "FDASH=1"      & shift & goto :run_parse )
 if /i "%~1"=="-csv"        ( set "FCSV=1"       & shift & goto :run_parse )
 if /i "%~1"=="-prometheus" ( set "FPROM=1"      & shift & goto :run_parse )
 if /i "%~1"=="-prom"       ( set "FPROM=1"      & shift & goto :run_parse )
-echo [ERROR] Parameter tidak dikenal: %~1
-echo Ketik  k6perf help  untuk daftar parameter.
+echo [ERROR] Unknown parameter: %~1
+echo Type  k6perf help  for the list of parameters.
 exit /b 1
 
 :run_go
 set "SCEN_PATH=%SCEN_DIR%\%SCENARIO%.js"
 if not exist "%SCEN_PATH%" (
-    echo [ERROR] Scenario tidak ditemukan: %SCEN_PATH%
-    echo Scenario tersedia:
+    echo [ERROR] Scenario not found: %SCEN_PATH%
+    echo Available scenarios:
     for %%f in ("%SCEN_DIR%\*.js") do echo    - %%~nf
     exit /b 1
 )
 if not exist "%K6%" (
-    echo [ERROR] k6 tidak ditemukan: %K6%
-    echo Letakkan k6.exe di folder bin\.
+    echo [ERROR] k6 not found: %K6%
+    echo Put k6.exe in the bin\ folder.
     exit /b 1
 )
 
-:: Test ID (tanggal+jam disanitasi dari spasi/slash/titik dua/titik)
+:: Test ID (date+time with spaces/slashes/colons/dots removed)
 set "TS=%DATE%_%TIME%"
 set "TS=%TS: =0%"
 set "TS=%TS:/=-%"
@@ -83,20 +83,20 @@ set "TESTID=%SCENARIO%_%MODE%_%TS%"
 set "EXTRA="
 if "%FDASH%"=="1"  set "EXTRA=%EXTRA% --out web-dashboard"
 if not exist "%RESULTS%" mkdir "%RESULTS%"
-:: Tanda kutip wajib: path repo bisa mengandung spasi.
+:: Quotes are required: the repo path may contain spaces.
 if "%FCSV%"=="1"   set "EXTRA=%EXTRA% --out "csv=%RESULTS%\%TESTID%.csv""
 if "%FDEBUG%"=="1" set "EXTRA=%EXTRA% --http-debug=full"
 if defined VUS     set "EXTRA=%EXTRA% -e VUS=%VUS%"
 if defined ITER    set "EXTRA=%EXTRA% -e ITERATIONS=%ITER%"
 
 set "VUS_INFO=%VUS%"
-if not defined VUS set "VUS_INFO=(sesuai scenario/mode)"
+if not defined VUS set "VUS_INFO=(from scenario/mode)"
 set "ITER_INFO=%ITER%"
 if not defined ITER set "ITER_INFO=(default)"
 
-:: Prometheus remote write (-Prometheus / -Prom). Config dibaca dari
-:: framework\observability\prometheus.env (KEY=VALUE). Env yang sudah di-set
-:: user tetap diprioritaskan (if not defined). Ganti host di file itu.
+:: Prometheus remote write (-Prometheus / -Prom). Config is read from
+:: framework\observability\prometheus.env (KEY=VALUE). Variables already set
+:: by the user take precedence (if not defined). Change the host in that file.
 if "%FPROM%"=="1" if exist "%ROOT%framework\observability\prometheus.env" for /f "usebackq eol=# tokens=1,* delims==" %%a in ("%ROOT%framework\observability\prometheus.env") do if not defined %%a set "%%a=%%b"
 if "%FPROM%"=="1" set "EXTRA=%EXTRA% --out experimental-prometheus-rw"
 
@@ -135,7 +135,7 @@ if not exist "%DASH_DIR%\dist" set "USEDEV=1"
 if /i "%~1"=="-dev" set "USEDEV=1"
 
 if not exist "%DASH_DIR%\node_modules" (
-    echo [info] Dependency dashboard belum ada. Menjalankan npm install...
+    echo [info] Dashboard dependencies are missing. Running npm install...
     pushd "%DASH_DIR%"
     call npm install
     popd
@@ -143,12 +143,12 @@ if not exist "%DASH_DIR%\node_modules" (
 
 pushd "%DASH_DIR%"
 if "%USEDEV%"=="1" (
-    echo [info] Dashboard mode DEV ^(Vite HMR^) - setara 'npm run dev'.
-    echo [info] Buka http://localhost:3000
+    echo [info] Dashboard DEV mode ^(Vite HMR^) - same as 'npm run dev'.
+    echo [info] Open http://localhost:3000
     call node server.js --dev
 ) else (
-    echo [info] Dashboard mode PRODUKSI ^(serve build dari dist/^).
-    echo [info] Buka http://localhost:3000
+    echo [info] Dashboard PRODUCTION mode ^(serving the build in dist/^).
+    echo [info] Open http://localhost:3000
     call node server.js
 )
 popd
@@ -157,19 +157,19 @@ exit /b %ERRORLEVEL%
 :: ---------------------------------------------------------------------------
 :help
 echo.
-echo k6perf - k6 performance testing framework (batch, tanpa PowerShell)
+echo k6perf - k6 performance testing framework (batch, no PowerShell)
 echo.
-echo   k6perf run [-Scenario ^<nama^>] [-Mode ^<mode^>] [-Vus N] [-Iterations N]
+echo   k6perf run [-Scenario ^<name^>] [-Mode ^<mode^>] [-Vus N] [-Iterations N]
 echo              [-Debug] [-Dashboard] [-Csv] [-Prometheus]
-echo   k6perf list                 Daftar scenario ^& channel
-echo   k6perf dashboard [-Dev]     Web dashboard di http://localhost:3000
+echo   k6perf list                 List scenarios ^& channels
+echo   k6perf dashboard [-Dev]     Web dashboard at http://localhost:3000
 echo   k6perf help
 echo.
 echo   Mode   : testhit (default) ^| loadtest ^| stress ^| spike
-echo   -Csv         simpan hasil CSV ke results\ (dipakai dashboard)
-echo   -Prometheus  kirim metric via remote write ke Grafana/Prometheus
+echo   -Csv         save CSV results to results\ (used by the dashboard)
+echo   -Prometheus  send metrics through remote write to Grafana/Prometheus
 echo                (default host localhost:9090; override: set K6_PROMETHEUS_RW_SERVER_URL=...)
-echo   Contoh : k6perf run -Scenario scenario_example -Mode loadtest -Csv
+echo   Example: k6perf run -Scenario scenario_example -Mode loadtest -Csv
 echo            k6perf run -Scenario scenario_example -Mode stress -Prometheus
 echo.
 exit /b 0

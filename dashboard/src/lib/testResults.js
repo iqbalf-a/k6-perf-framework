@@ -1,15 +1,15 @@
-/* Menghubungkan hasil uji script dengan langkah di script. Fungsi murni. */
+/* Links script test results to the steps in the script. Pure functions. */
 import { between } from '../../../framework/utils/boundary.js';
 import { jsonpath } from '../../../framework/utils/jsonpath.js';
 import { readText, walk } from './scriptTree.js';
 
 const prop = (node, key) => node.object.items.find((it) => it.key === key)?.value?.source;
 const isPlain = (text) => !text.includes('${');
-// `/api/${x}/detail` → pola untuk mencocokkan alamat yang benar-benar dikirim
+// `/api/${x}/detail` → pattern to match the address actually sent
 const pattern = (text) => text.split(/\$\{[^}]*\}/).map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*');
 
-/* roots = parseScript(kode).roots, calls = request yang terkirim, menurut urutan.
-   → Map: path node api → [indeks di calls]. Request dari helper di file lain tidak ikut. */
+/* roots = parseScript(code).roots, calls = requests sent, in order.
+   → Map: api node path → [indexes in calls]. Requests from helpers in other files are not included. */
 export function matchCalls(roots, calls) {
   const apis = [];
   const collect = (nodes, tx) => nodes.forEach((n) => {
@@ -23,7 +23,7 @@ export function matchCalls(roots, calls) {
     const path = new RegExp(`${url.startsWith('/') ? '' : '^'}${pattern(url)}$`);
     return { node, fits: (c) => (!isPlain(method) || c.method === method) && path.test(c.url) && (tx === null || !isPlain(tx) || c.tx === tx) };
   });
-  // Tiap langkah dapat satu request dulu sesuai urutan; sisanya (perulangan) menyusul.
+  // Each step first gets one request in order; the rest (loops) follow.
   for (const { node, fits } of wanted) {
     const i = calls.findIndex((c, at) => !used.has(at) && fits(c));
     if (i >= 0) { used.add(i); out.set(node.path, [i]); }
@@ -38,7 +38,7 @@ export function matchCalls(roots, calls) {
 
 export const parseBody = (clip) => { if (!clip?.body || clip.truncated) return undefined; try { return JSON.parse(clip.body); } catch { return undefined; } };
 
-/* Nilai yang didapat satu aturan extract dari respons itu. undefined = tidak ketemu. */
+/* Value obtained by one extract rule from that response. undefined = not found. */
 export function tryExtract({ type, rule, right, all }, call) {
   try {
     if (type === 'boundary') { const found = between(call.resBody?.body, rule, right); return all && found.length ? found : found[0]; }
@@ -58,10 +58,10 @@ export function tryExtract({ type, rule, right, all }, call) {
 /* ['data', 'items', 0, 'x-id'] → $.data.items[0]['x-id'] */
 export const pathOf = (keys) => keys.reduce((s, k) => s + (typeof k === 'number' ? `[${k}]` : /^[\w$]+$/.test(k) ? `.${k}` : `['${k}']`), '$');
 
-/* Nama variabel dari kunci JSON / header, belum dipakai di script. */
+/* Variable name from a JSON key / header, not yet used in the script. */
 export function nameFor(key, taken) {
   const words = String(key).split(/[^A-Za-z0-9]+/).filter(Boolean);
-  let base = words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w[0].toLowerCase() + w.slice(1))).join('') || 'nilai';
+  let base = words.map((w, i) => (i ? w[0].toUpperCase() + w.slice(1) : w[0].toLowerCase() + w.slice(1))).join('') || 'value';
   if (/^\d/.test(base)) base = `n${base}`;
   let name = base;
   for (let i = 2; taken.includes(name); i++) name = `${base}${i}`;
@@ -73,8 +73,8 @@ export const extractNames = (roots, readExtract) => {
   return names.filter(Boolean);
 };
 
-/* Teks yang dipilih di respons → aturan boundary yang pertama kali cocok tepat di situ,
-   dengan batas sependek mungkin. null = tidak bisa dibuat. */
+/* Text selected in a response → a boundary rule whose first match is exactly there, with boundaries
+   as short as possible. null = cannot be built. */
 export function boundaryAt(text, start, end) {
   const value = text.slice(start, end);
   if (!value.trim() || /\n/.test(value) || start === 0 || end >= text.length) return null;
@@ -82,7 +82,7 @@ export function boundaryAt(text, start, end) {
   const before = text.slice(line, start), after = text.slice(end, rest < 0 ? text.length : rest);
   for (let size = 1; size <= 80; size++) {
     const rule = before.slice(-size);
-    // Batas yang terpotong di tengah kata mudah cocok di tempat lain: lanjut sampai awal kata.
+    // A boundary cut mid-word easily matches elsewhere: extend it to the start of the word.
     if (!rule || (/^\w/.test(rule) && /\w$/.test(before.slice(0, -size))) || text.indexOf(rule) !== start - rule.length) continue;
     for (let n = 1; n <= Math.min(12, after.length); n++) {
       if (between(text, rule, after.slice(0, n))[0] === value) return { type: 'boundary', rule, right: after.slice(0, n) };
@@ -91,33 +91,33 @@ export function boundaryAt(text, start, end) {
   return null;
 }
 
-/* Pasangan langkah → request untuk satu iterasi. Bagian "Sekali per VU" biasanya hanya
-   jalan di iterasi pertama (diulang bila gagal): yang terakhir sampai iterasi itu ikut
-   ditampilkan. Indeksnya milik `calls`. */
+/* Step → request pairs for one iteration. The "Once per VU" section usually only runs in the first
+   iteration (repeated when it fails): the latest one up to that iteration is shown as well.
+   Indexes refer to `calls`. */
 export function matchIteration(roots, calls, iter) {
   const init = Math.max(0, ...calls.filter((c) => c.init && c.iter <= iter).map((c) => c.iter));
   const at = calls.flatMap((c, i) => (c.iter === (c.init ? init : iter) ? [i] : []));
   return new Map([...matchCalls(roots, at.map((i) => calls[i]))].map(([path, list]) => [path, list.map((i) => at[i])]));
 }
 
-/* Nama variabel untuk teks yang dipilih: name / id di tag yang sama, atau kata sebelum nilainya. */
+/* Variable name for the selected text: name / id in the same tag, or the word before the value. */
 export function wordBefore(text, start) {
   const before = text.slice(Math.max(0, start - 160), start), tag = before.slice(before.lastIndexOf('<') + 1);
   const words = (tag.match(/[A-Za-z][\w-]*/g) || []).filter((w) => !['value', 'content', 'input', 'type', 'hidden', 'name', 'id'].includes(w.toLowerCase()));
-  return /(?:name|id|property)\s*=\s*["']([\w-]+)/i.exec(tag)?.[1] ?? words.at(-1) ?? 'nilai';
+  return /(?:name|id|property)\s*=\s*["']([\w-]+)/i.exec(tag)?.[1] ?? words.at(-1) ?? 'value';
 }
 
-/* Isi session sesudah request ke-`at`:
-   → [{ name, value, from: indeks request yang mengisinya, extracted, changed }] menurut nama */
+/* Session content after request number `at`:
+   → [{ name, value, from: index of the request that set it, extracted, changed }] by name */
 export function variablesAt(calls, at) {
   const now = new Map();
   for (let i = 0; i <= at && i < calls.length; i++) {
     const saved = calls[i].saved || [];
-    // session.token = alias otomatis dari accessToken, authToken, dst.
+    // session.token = automatic alias of accessToken, authToken, etc.
     const isSaved = (name) => saved.some((s) => name === s || (name.startsWith(`${s}_`) && /_(\d+|count)$/.test(name)) || (name === 'token' && /token/i.test(s)));
     for (const name of calls[i].gone || []) now.delete(name);
-    // Diambil ulang dengan nilai yang sama: tidak tercatat berubah, tapi berasal dari request ini.
-    // (Extract yang gagal menghapus nilainya, jadi yang masih ada pasti berhasil.)
+    // Extracted again with the same value: not recorded as changed, but it comes from this request.
+    // (A failed extract removes its value, so whatever remains must have succeeded.)
     for (const [name, v] of now) if (saved.includes(name) || (v.extracted && isSaved(name))) now.set(name, { ...v, from: i, extracted: true, changed: i === at });
     for (const [name, value] of Object.entries(calls[i].vars || {})) {
       now.set(name, { name, value, from: i, extracted: isSaved(name), changed: i === at });
@@ -126,8 +126,8 @@ export function variablesAt(calls, at) {
   return [...now.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-/* Ringkasan tiap transaksi dari semua iterasi, menurut urutan pertama kali dijalankan.
-   Waktu = seluruh isi transaksi, sama dengan yang dicatat saat load test. */
+/* Summary of each transaction over all iterations, in the order first run.
+   Time = the whole transaction, same as what is recorded during a load test. */
 export function summarize(trx) {
   const rows = new Map();
   for (const { name, ok, duration, init } of trx) {

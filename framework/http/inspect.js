@@ -1,10 +1,10 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Inspect mode — dipakai tombol Uji di dashboard.
-// Saat k6 dijalankan dengan -e INSPECT=1, api()/batch() menulis satu baris JSON
-// per request via console.log dengan prefix @@REQRES, satu baris @@ITER di awal
-// tiap iterasi, dan satu baris @@TRX tiap transaksi selesai. Dashboard mem-parse
-// baris ini dari stream log untuk menampilkan detail request/response per API.
-// Di run normal (tanpa INSPECT) modul ini tidak melakukan apa-apa.
+// Inspect mode, used by the Test button in the dashboard.
+// When k6 runs with -e INSPECT=1, api()/batch() write one line of JSON per request
+// through console.log with the prefix @@REQRES, one @@ITER line at the start of each
+// iteration, and one @@TRX line for each finished transaction. The dashboard parses
+// these lines from the log stream to show request/response details per API.
+// In a normal run (without INSPECT) this module does nothing.
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { getSession } from '../core/session.js';
@@ -12,7 +12,7 @@ import { trackChanges } from '../utils/changes.js';
 
 export const inspectActive = __ENV.INSPECT === '1';
 
-const MAX_BODY = 64 * 1024; // potong body besar agar baris log tetap wajar
+const MAX_BODY = 64 * 1024; // cut large bodies to keep log lines reasonable
 
 export function clipBody(raw) {
     if (raw == null) return null;
@@ -22,22 +22,22 @@ export function clipBody(raw) {
         : { body: str, truncated: false, size: str.length };
 }
 
-// Awal satu iterasi: isi data (baris CSV & parameter) dan nomor barisnya (null = tanpa CSV).
-// live = parameter yang nilainya berganti setiap dibaca, jadi tidak ada satu nilai untuk iterasi ini.
+// Start of an iteration: data content (CSV row & parameters) and its row number (null = no CSV).
+// live = parameters whose value changes on every read, so there is no single value for this iteration.
 export function emitIteration(data, row, live = []) {
     const values = {};
     for (const key of Object.keys(data)) if (!live.includes(key)) values[key] = data[key];
     write('@@ITER ', { iter: __ITER + 1, row, data: values, ...(live.length && { live }) });
 }
 
-// Satu transaksi selesai: { name, ok, duration, init }
+// A finished transaction: { name, ok, duration, init }
 export function emitTransaction(entry) {
     write('@@TRX ', { iter: __ITER + 1, ...entry });
 }
 
-const last = new Map();   // isi session saat baris terakhir ditulis
+const last = new Map();   // session content when the last line was written
 
-// vars / gone = perubahan session sejak request sebelumnya, termasuk hasil extract request ini.
+// vars / gone = session changes since the previous request, including this request's extracts.
 export function emitInspect(entry) {
     write('@@REQRES ', { iter: __ITER + 1, ...entry, ...trackChanges(last, getSession()) });
 }
@@ -47,6 +47,6 @@ function write(prefix, entry) {
     try {
         console.log(prefix + JSON.stringify(entry));
     } catch {
-        // entry tidak bisa di-serialize — jangan ganggu jalannya test
+        // the entry cannot be serialized: do not disturb the test
     }
 }

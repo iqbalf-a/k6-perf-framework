@@ -1,8 +1,8 @@
 # Extract & Batch
 
-## Extract — Ambil Nilai dari Response
+## Extract: Get Values from a Response
 
-Tambahkan `extract` di dalam `api()` untuk menyimpan nilai ke `session`:
+Add `extract` to `api()` to store values in `session`:
 
 ```js
 api({
@@ -15,28 +15,28 @@ api({
         { name: 'csrf',        type: 'regex',     pattern: '"csrf":"(.*?)"'  },
     ],
 });
-// session.accessToken, session.sessionId, session.csrf tersedia setelah ini
+// session.accessToken, session.sessionId, and session.csrf are available from here on
 ```
 
-### Type
+### Types
 
-| `type` | Field wajib | Keterangan |
-|--------|-------------|------------|
+| `type` | Required fields | Description |
+|--------|-----------------|-------------|
 | `jsonpath` | `path` | JSONPath: `$.data.token` |
-| `header` | `header` | Nama response header |
-| `regex` | `pattern` | Regex — capture group pertama |
-| `boundary` | `left`, `right` | Teks di antara dua batas, seperti LB dan RB di `web_reg_save_param` |
+| `header` | `header` | Response header name |
+| `regex` | `pattern` | Regex: first capture group |
+| `boundary` | `left`, `right` | Text between two boundaries, like LB and RB in `web_reg_save_param` |
 
 ### Boundary
 
-Untuk response HTML atau teks. Batas dicocokkan apa adanya, termasuk spasi dan huruf besar:
+For HTML or text responses. Boundaries are matched exactly, including spaces and upper/lower case:
 
 ```js
 // <input type="hidden" name="_csrf" value="a1b2c3">
 { name: 'csrf', type: 'boundary', left: 'name="_csrf" value="', right: '"' }
 ```
 
-Tanpa `all: true`, yang diambil adalah yang pertama ditemukan.
+Without `all: true`, the first match is used.
 
 ### JSONPath Syntax
 
@@ -52,23 +52,23 @@ extract: [
 ]
 ```
 
-| Syntax | Contoh | Keterangan |
-|--------|--------|------------|
-| `$.field` | `$.data.token` | Field dari root |
-| `$.a.b.c` | `$.data.user.id` | Path bersarang |
-| `[*]` | `$.data.items[*].id` | Semua item array |
-| `[n]` / `[-n]` | `[-1]` | Index ke-n / dari belakang |
+| Syntax | Example | Description |
+|--------|---------|-------------|
+| `$.field` | `$.data.token` | Field from the root |
+| `$.a.b.c` | `$.data.user.id` | Nested path |
+| `[*]` | `$.data.items[*].id` | Every array item |
+| `[n]` / `[-n]` | `[-1]` | Item n / counted from the end |
 | `[start:end]` | `[0:3]` | Slice |
-| `[?(@.f==v)]` | `[?(@.status=="active")]` | Filter kondisi |
+| `[?(@.f==v)]` | `[?(@.status=="active")]` | Filter by condition |
 | `$..field` | `$..token` | Recursive search |
 
 ### notFound
 
-| Nilai | Perilaku | Kapan dipakai |
-|-------|----------|---------------|
-| `'warning'` | `console.warn` lalu lanjut **(default)** | Kebanyakan kasus |
-| `'error'` | `console.error` lalu lanjut | Field wajib |
-| `'ignore'` | Silent | Pagination / field boleh kosong |
+| Value | Behavior | When to use it |
+|-------|----------|----------------|
+| `'warning'` | `console.warn`, then continue **(default)** | Most cases |
+| `'error'` | `console.error`, then continue | Required fields |
+| `'ignore'` | Silent | Pagination / fields that may be empty |
 
 ```js
 extract: [
@@ -80,9 +80,9 @@ extract: [
 
 ---
 
-## Batch — Request Paralel
+## Batch: Parallel Requests
 
-`batch()` mengumpulkan semua `api()` di dalam callback, lalu mengirimnya serentak via `http.batch()` k6.
+`batch()` collects every `api()` inside its callback, then sends them all at once through k6's `http.batch()`.
 
 ```js
 import { batch } from '../../../../framework/index.js';
@@ -104,11 +104,11 @@ transaction('BPxxx_03_LoadAssets', () => {
 });
 ```
 
-- `api()` di dalam `batch()` mendukung semua field yang sama: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `timeout`, `excludeHeaders`, `debug`.
-- Nama transaksi mengikuti `transaction()` yang membungkusnya. Bentuk lama `batch(tx, fn)` tetap bisa dipakai.
-- `check`, `extract`, dan `api_duration` diproses per item setelah semua response kembali.
-- Bila ada request yang gagal, transaksinya ikut gagal — lihat [Menangani Transaksi Gagal](./transaction-fail).
+- `api()` inside `batch()` supports all the same fields: `name`, `url`, `method`, `body`, `headers`, `extract`, `expectedStatus`, `timeout`, `excludeHeaders`, `debug`.
+- The transaction name follows the surrounding `transaction()`. The old form `batch(tx, fn)` still works.
+- `check`, `extract`, and `api_duration` are processed per item after all responses are back.
+- When a request fails, its transaction fails too; see [Handling Failed Transactions](./transaction-fail).
 
 ::: warning
-Gunakan `batch()` hanya jika request memang perlu dikirim serentak (load aset paralel). Untuk sequential flow, gunakan beberapa `api()` biasa dalam satu `transaction()`.
+Only use `batch()` when requests really have to be sent at the same time (loading assets in parallel). For a sequential flow, use several regular `api()` calls in one `transaction()`.
 :::

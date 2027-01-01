@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// TEMPLATE: Transaksi Logout
-// Salin dan sesuaikan dengan mekanisme logout aplikasi target.
-// Contoh pemanggilan: Logout('BP001_99_Logout')
+// TEMPLATE: Logout transaction
+// Copy and adapt it to the logout mechanism of the target application.
+// Example call: Logout('BP001_99_Logout')
 // ─────────────────────────────────────────────────────────────────────────────
 import { transaction, api } from '../../../../framework/index.js';
 

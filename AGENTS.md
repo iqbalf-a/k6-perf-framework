@@ -1,97 +1,101 @@
 # k6-perf-framework — Project Instructions
 
 ## Project Overview
-Framework performance/load testing berbasis k6 (Grafana), terinspirasi LoadRunner/VuGen.
-Dibuat oleh "ian", semua komentar/docs dalam Bahasa Indonesia.
+Performance/load testing framework based on k6 (Grafana), inspired by LoadRunner/VuGen.
+Created by "ian".
+
+## Language
+- **Everything in the repo is in English**: UI text, server and framework messages, code, comments, identifiers, tests, docs, and generated files. Sentence case, short, professional.
+- **Talk to the user in Bahasa Indonesia.**
 
 ## Tech Stack
-- **Runtime**: k6 (portable binary di `bin/k6.exe`)
+- **Runtime**: k6 (portable binary at `bin/k6.exe`)
 - **Backend**: Node.js + Express + DuckDB (CSV parsing)
 - **Frontend**: React + Vite + Tailwind CSS + Chart.js
-- **Entry Point**: `k6perf.cmd` (batch murni, tanpa PowerShell)
+- **Entry point**: `k6perf.cmd` (pure batch, no PowerShell)
 
 ## Commands
 ```cmd
-k6perf run -Scenario <nama> -Mode <mode> -Csv    # Jalankan test
-k6perf dashboard -dev                             # Dashboard mode development
-k6perf dashboard                                  # Dashboard mode production (perlu build dulu)
-k6perf list                                       # List scenario & channel
-npm test                                          # Unit test (node --test)
+k6perf run -Scenario <name> -Mode <mode> -Csv    # Run a test
+k6perf dashboard -dev                             # Dashboard in development mode
+k6perf dashboard                                  # Dashboard in production mode (build first)
+k6perf list                                       # List scenarios & channels
+npm test                                          # Unit tests (node --test)
 ```
 
 ## Build & Run
-- **Dashboard dev**: `k6perf dashboard -dev` (Vite HMR, langsung dari source)
-- **Dashboard prod**: `cd dashboard && npm run build` dulu, baru `k6perf dashboard`
-- **Framework**: Zero npm dependency, semua custom (JSONPath, CSV parser)
+- **Dashboard dev**: `k6perf dashboard -dev` (Vite HMR, straight from source)
+- **Dashboard prod**: `cd dashboard && npm run build` first, then `k6perf dashboard`
+- **Framework**: zero npm dependencies, everything is custom (JSONPath, CSV parser)
 
 ## Code Conventions
-- ES Modules (`import/export`) di seluruh project
-- 4-space indent di framework, Tailwind CSS di dashboard
-- Naming: `camelCase.js` modul, `PascalCase.js` script BP, `BPxxx_NamaBP` pola nama
-- Error handling: `IterationAbortError`, `TransactionAbortError` (mirip `lr_abort` LoadRunner)
+- ES Modules (`import/export`) throughout the project
+- 4-space indent in the framework, Tailwind CSS in the dashboard
+- Naming: `camelCase.js` for modules, `PascalCase.js` for BP scripts, `BPxxx_Name` as the name pattern
+- Error handling: `IterationAbortError`, `TransactionAbortError` (like LoadRunner's `lr_abort`)
 
 ## Structure
-- `framework/` — Core framework (jarang diubah)
-- `workspace/scenarios/` — Definisi skenario
+- `framework/` — Framework core (rarely changed)
+- `workspace/scenarios/` — Scenario definitions
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
-  - `lib/users.js`, `lib/presence.js`, `routes/users.js` — akun, sesi login, peran, dan siapa yang online; `reset-password.js` untuk admin yang lupa password
-  - `lib/trash.js` — hapus & pulihkan script, CSV, channel, dan scenario; file dipindah ke `.studio/trash`, layarnya di `src/components/Trash.jsx`
-  - `lib/machine.js` — keadaan komputer dashboard, tampil di `src/components/ServerStatus.jsx`
-  - `shared/scenario.js`, `shared/csv.js` — baca/tulis file scenario & data CSV (dipakai server & UI)
-  - `src/modules`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css` (terang & gelap memakai susunan yang sama)
-  - `src/lib/nav.js` — empat modul `/script`, `/scenario`, `/run`, `/analisa`, dan panduan `/docs`
-  - `src/lib/session.js` — pengguna yang sedang login & perannya; hak ditegakkan server di `routes/users.js`
-  - `src/lib/runs.js` — status run & uji script yang sedang berjalan, dipakai semua modul
-  - `src/lib/useFileDoc.js` — buka, ubah, urungkan, dan simpan satu file `workspace/`
-  - `src/lib/compare.js` — aturan penilaian saat membandingkan dua hasil
-  - `src/lib/dataRule.js` — membaca & menulis `dataRule` di script, dan menghitung cukup tidaknya baris; aturannya di `framework/data/dataRule.js` (dipakai engine & dashboard)
-  - `src/lib/params.js` — parameter BP (`runScript({ params })`): daftar di tab Parameter, baca & tulis kodenya, dan file CSV yang dipakai script. Jenis parameter ada di `framework/data/params.js` (dipakai engine & dashboard); jenis baru: tambahkan juga ke `TYPES` di sini dan isiannya di `src/components/ParamFields.jsx`
-  - `src/lib/report.js` — laporan HTML satu file dari modul Analisa (grafik SVG, tanpa file luar)
-  - `src/lib/scriptTree.js` — kode script ↔ tree di modul Script; langkah nonaktif = komentar bertanda `//~` / `//|`
-  - `src/lib/testResults.js` — hasil uji ↔ langkah script, per iterasi, dan nilai variabelnya
-  - `src/lib/jump.js` — buka file tepat di satu baris; `src/lib/pretty.js` — XML dirapikan & HTML sebagai halaman
-  - `src/components/Splitter.jsx` — tepi panel yang bisa digeser; ukurannya di localStorage. `Shortcuts.jsx` — daftar shortcut, perbarui bila menambah shortcut
-  - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — editor kode buatan sendiri (warna, saran, cari & ganti). Field baru di framework: tambahkan juga ke `KEYS` di `codeText.js`
-  - `src/lib/functions.js` — daftar fungsi framework (saran editor, panel Fungsi, dan pilihan nilai otomatis `{ }`). Fungsi baru di `framework/index.js`: tambahkan di sini
-  - UI selalu menulis file biasa di `workspace/`; file yang diedit manual tidak boleh ditimpa tanpa bertanya
-  - `dist/` — di-commit; build ulang setiap mengubah `src/`
-- `tests/` — Unit test logika murni
-- `results/` — Output CSV hasil test
-- `.studio/trash/` — File yang dihapus dari dashboard, masih bisa dipulihkan
-- `.studio/users.json` — Akun & sesi dashboard (tidak di-commit); selama belum ada, dashboard terbuka tanpa login
+  - `lib/users.js`, `lib/presence.js`, `routes/users.js` — accounts, sign-in sessions, roles, and who is online; `reset-password.js` for an admin who forgot their password
+  - `lib/trash.js` — delete & restore scripts, CSVs, channels, and scenarios; files move to `.studio/trash`, the screen is `src/components/Trash.jsx`
+  - `lib/machine.js` — state of the dashboard computer, shown in `src/components/ServerStatus.jsx`
+  - `shared/scenario.js`, `shared/csv.js` — read/write scenario files & CSV data (used by server & UI). `OLD_TEXT` keeps files generated by earlier (Indonesian) versions recognizable
+  - `src/modules`, `src/components`, `src/lib` — frontend; colors through the tokens in `src/index.css` (light & dark share the same layout)
+  - `src/lib/nav.js` — the four modules `/script`, `/scenario`, `/run`, `/analysis`, and the guide `/docs`; `OLD` redirects earlier addresses
+  - `src/lib/session.js` — the signed-in user & their role; permissions are enforced by the server in `routes/users.js`
+  - `src/lib/runs.js` — state of the running test & script test, used by every module
+  - `src/lib/useFileDoc.js` — open, change, undo, and save one `workspace/` file
+  - `src/lib/compare.js` — rating rules when comparing two results
+  - `src/lib/dataRule.js` — reads & writes `dataRule` in scripts, and checks whether there are enough rows; the rules are in `framework/data/dataRule.js` (used by engine & dashboard)
+  - `src/lib/params.js` — BP parameters (`runScript({ params })`): the list in the Parameters tab, reading & writing their code, and the CSV files a script uses. Parameter types are in `framework/data/params.js` (used by engine & dashboard); for a new type, also add it to `TYPES` here and its fields in `src/components/ParamFields.jsx`
+  - `src/lib/report.js` — single-file HTML report of the Analysis module (SVG charts, no external files)
+  - `src/lib/scriptTree.js` — script code ↔ tree in the Script module; disabled steps = comments marked `//~` / `//|`
+  - `src/lib/testResults.js` — test results ↔ script steps, per iteration, with variable values
+  - `src/lib/jump.js` — opens a file at an exact line; `src/lib/pretty.js` — formats XML & shows HTML as a page
+  - `src/components/Splitter.jsx` — draggable panel edges; sizes in localStorage. `Shortcuts.jsx` — shortcut list, update it when adding a shortcut
+  - `src/components/CodeEditor.jsx`, `src/lib/codeText.js` — custom code editor (colors, suggestions, find & replace). For a new framework field, also add it to `KEYS` in `codeText.js`
+  - `src/lib/functions.js` — list of framework functions (editor suggestions, Functions panel, and the `{ }` value picker). For a new function in `framework/index.js`, add it here
+  - The UI always writes regular files in `workspace/`; files edited by hand must not be overwritten without asking
+  - `dist/` — committed; rebuild after every change to `src/`
+- `tests/` — Unit tests of pure logic
+- `results/` — CSV output of tests
+- `.studio/trash/` — Files deleted from the dashboard, still restorable
+- `.studio/users.json` — Dashboard accounts & sessions (not committed); as long as it does not exist, the dashboard is open without sign-in
 
 ## Key API Endpoints
-Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login aktif. Peran `pemantau` hanya boleh yang ada di daftar `VIEWER` (`routes/users.js`): endpoint baru otomatis tertutup untuknya.
-- `GET /api/me`, `POST /api/login|logout|password` — Akun sendiri
-- `POST /api/setup` — Buat admin pertama (hanya dari komputer yang menjalankan dashboard)
-- `GET|POST /api/users`, `POST|DELETE /api/users/:id`, `POST /api/users/:id/reset` — Atur pengguna (admin)
-- `GET /api/server` — CPU, memori, disk, dan lama menyala komputer dashboard (admin; tanpa login hanya dari komputer itu)
+Except `/api/me`, `/api/login`, and `/api/setup`, all require sign-in when it is enabled. The `viewer` role may only use what is listed in `VIEWER` (`routes/users.js`): new endpoints are closed to it automatically.
+- `GET /api/me`, `POST /api/login|logout|password` — Own account
+- `POST /api/setup` — Create the first admin (only from the computer running the dashboard)
+- `GET|POST /api/users`, `POST|DELETE /api/users/:id`, `POST /api/users/:id/reset` — Manage users (admin)
+- `GET /api/server` — CPU, memory, disk, and uptime of the dashboard computer (admin; without sign-in only from that computer)
 - `GET /api/scenarios` — List scenario files
-- `GET /api/scenarios/detail` — List scenario + BP breakdown
-- `POST /api/scenarios/:name` — Simpan scenario dari form
-- `GET|POST /api/scenarios/:name/source` — Buka & simpan kode scenario apa adanya
-- `GET /api/scenarios/:name/check` — Cek kesiapan: k6, script, data CSV, `BASE_URL`
-- `GET /api/scripts` — List channel, BP, dan file CSV
-- `GET /api/scripts/source`, `POST /api/scripts` — Buka & simpan file script (tanpa login, semua `/api/scripts/*` untuk isi file hanya dari komputer yang menjalankan dashboard)
-- `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
-- `GET /api/scripts/search?q=` — Baris yang memuat teks itu di semua script & `parameter.config.js`
-- `GET /api/scripts/transactions` — Semua transaksi dari seluruh script (`listTransactions`)
-- `GET|POST /api/trash`, `GET /api/trash/check`, `POST /api/trash/:id/restore` — Yang baru dihapus, hapus, cek pemakaian, dan pulihkan (akses sama dengan isi script)
-- `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
-- `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
-- `GET /api/results` — List CSV hasil test + ringkasannya
-- `POST /api/run` — Jalankan scenario. `queue: true` = masuk antrean bila k6 sedang dipakai (`lib/queue.js`, hanya di memori)
-- `DELETE /api/run/queue/:id` — Batalkan dari antrean (pemiliknya atau admin)
-- `GET /api/run/live?kind=run|inspect` — Ikuti run via SSE (log, statistik); boleh menyambung kapan saja
-- `GET /api/run/status` — Run terakhir, pemiliknya, antrean, siapa yang online, dan `rev` (naik tiap ada file yang disimpan). Ditanya tiap tab tiap 4 detik
-- `POST /api/run/stop` — Stop proses k6 (pemilik run atau admin)
-- `POST /api/inspect` — Uji satu script dengan 1 VU (`iterations` 1–20, `row` baris CSV, `delay` antar iterasi, `noThink`, `keepGoing`), request/response-nya lewat `/api/run/live?kind=inspect`
-- `POST /api/upload`, `POST /api/parse-path` — Muat CSV hasil test
-- `POST /api/analyze` — Hitung ulang hasil untuk rentang waktu tertentu
+- `GET /api/scenarios/detail` — List scenarios + BP breakdown
+- `POST /api/scenarios/:name` — Save a scenario from the form
+- `GET|POST /api/scenarios/:name/source` — Open & save scenario code as is
+- `GET /api/scenarios/:name/check` — Readiness check: k6, scripts, CSV data, `BASE_URL`
+- `GET /api/scripts` — List channels, BPs, and CSV files
+- `GET /api/scripts/source`, `POST /api/scripts` — Open & save a script file (without sign-in, every `/api/scripts/*` for file content only works from the computer running the dashboard)
+- `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & CSV data
+- `GET /api/scripts/search?q=` — Lines containing that text in all scripts & `parameter.config.js`
+- `GET /api/scripts/transactions` — All transactions of every script (`listTransactions`)
+- `GET|POST /api/trash`, `GET /api/trash/check`, `POST /api/trash/:id/restore` — Recently deleted items, delete, usage check, and restore (same access as script content)
+- `POST /api/scripts/ping` — Test the connection to `BASE_URL`
+- `GET /api/bp-catalog` — BPs + functions available to scenarios
+- `GET /api/results` — List test result CSVs + their summaries
+- `POST /api/run` — Run a scenario. `queue: true` = join the queue when k6 is busy (`lib/queue.js`, in memory only)
+- `DELETE /api/run/queue/:id` — Remove from the queue (owner or admin)
+- `GET /api/run/live?kind=run|inspect` — Follow a run through SSE (log, statistics); can be joined at any time
+- `GET /api/run/status` — Last run, its owner, the queue, who is online, and `rev` (increases whenever a file is saved). Polled by every tab every 4 seconds
+- `POST /api/run/stop` — Stop the k6 process (run owner or admin)
+- `POST /api/inspect` — Test one script with 1 VU (`iterations` 1–20, `row` CSV row, `delay` between iterations, `noThink`, `keepGoing`); its requests/responses arrive through `/api/run/live?kind=inspect`
+- `POST /api/upload`, `POST /api/parse-path` — Load a test result CSV
+- `POST /api/analyze` — Recompute results for a time range
 
 ## User Preferences
-- Bahasa Indonesia untuk komunikasi
-- Dashboard selalu pakai mode `-dev` (tidak perlu build)
-- Admin access terbatas, tidak bisa install .exe atau buka PowerShell
+- Communication in Bahasa Indonesia
+- The dashboard always runs in `-dev` mode (no build needed)
+- Limited admin access: cannot install .exe files or open PowerShell

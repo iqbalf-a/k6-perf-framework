@@ -4,8 +4,8 @@ import { system } from './runs.js';
 import { useStore } from './store.js';
 import { uid } from './ui.js';
 
-/* Tab file di satu modul. Alamat = /<module>/<path>; membuka alamat = membuka tabnya.
-   Tab: { id, path, dirty?, … }. fallback: path yang dibuka bila alamatnya kosong. */
+/* File tabs in one module. Address = /<module>/<path>; opening an address = opening its tab.
+   Tab: { id, path, dirty?, … }. fallback: path to open when the address is empty. */
 export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t.path }) {
   const [tabs, setTabs] = React.useState([]);
   const current = tabs.find((t) => t.path === path);
@@ -20,12 +20,12 @@ export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t
   const rename = (tab, to) => { patch(tab.id, { path: to }); go(`${module}/${to}`, true); };
   const close = (id) => {
     const i = tabs.findIndex((t) => t.id === id), t = tabs[i];
-    if (t.dirty && !window.confirm(`${labelOf(t)} belum disimpan. Tutup dan buang perubahannya?`)) return;
+    if (t.dirty && !window.confirm(`${labelOf(t)} has unsaved changes. Close it and discard them?`)) return;
     const rest = tabs.filter((x) => x.id !== id);
     setTabs(rest);
     if (t === current) go(rest.length ? `${module}/${rest[Math.min(i, rest.length - 1)].path}` : module, true);
   };
-  // File yang sudah dihapus: tabnya ditutup tanpa bertanya.
+  // Deleted files: their tabs are closed without asking.
   const drop = (gone) => {
     const rest = tabs.filter((t) => !gone(t));
     setTabs(rest);
@@ -39,11 +39,11 @@ export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t
   return { tabs, current, patch, open, rename, drop, bar };
 }
 
-/* Ambil ulang tiap modul dilihat atau jendela difokuskan: file bisa berubah di luar. */
+/* Reload whenever the module is viewed or the window is focused: files can change outside. */
 export function useList(url, pick, active) {
   const [list, setList] = React.useState(null);
   const [error, setError] = React.useState('');
-  const rev = useStore(system, (s) => s.rev);   // orang lain menyimpan sesuatu
+  const rev = useStore(system, (s) => s.rev);   // someone else saved something
   const reload = React.useCallback(() => getJson(url).then((d) => { setList(pick(d)); setError(''); }).catch((e) => setError(e.message)), [url]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!active) return undefined;

@@ -1,8 +1,8 @@
-const GAP_MINUTES = 10 / 60;   // sama dengan GAP_MS di lib/queue.js
+const GAP_MINUTES = 10 / 60;   // same as GAP_MS in lib/queue.js
 
-/* Perkiraan berapa menit lagi tiap test di antrean mulai. left: sisa test yang berjalan
-   (menit), null = tidak diketahui. Test tanpa lama yang pasti (testhit) membuat yang di
-   belakangnya tidak bisa diperkirakan. → { [id]: menit | null } */
+/* Estimated minutes until each queued test starts. left: time left in the running test (minutes),
+   null = unknown. A test without a fixed duration (testhit) makes the ones behind it
+   unpredictable. → { [id]: minutes | null } */
 export function waitTimes(queue, left) {
   let at = left;
   const out = {};

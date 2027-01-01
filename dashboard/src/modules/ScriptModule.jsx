@@ -18,19 +18,19 @@ import { TransactionList } from './TransactionList.jsx';
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const partsOf = (t) => { const [channel, bp, file] = t.path.split('/'); return { channel, bp, file }; };
 const KINDS = ['bp', 'data', 'channel'];
-const TRX = '~transaksi';                                 // bukan nama channel yang sah
+const TRX = '~transactions';                                 // not a valid channel name
 const labelOf = (t) => {
-  if (t.path === TRX) return 'Semua transaksi';
+  if (t.path === TRX) return 'All transactions';
   const { channel, bp, file } = partsOf(t); return file || bp || channel;
 };
-const byName = (a, b) => (a.channel === '_template') - (b.channel === '_template') || a.channel.localeCompare(b.channel); // contoh bawaan paling bawah
+const byName = (a, b) => (a.channel === '_template') - (b.channel === '_template') || a.channel.localeCompare(b.channel); // built-in sample at the bottom
 
-/* Semua isi workspace/scripts: channel → script → data CSV-nya. Satu script satu baris;
-   file datanya dilipat di bawahnya, mengikuti susunan folder di disk.
-   path = potongan alamat sesudah /script. Tab yang terbuka tetap hidup. */
+/* Everything in workspace/scripts: channel → script → its CSV data. One script, one row; its data
+   files are collapsed underneath, following the folder structure on disk.
+   path = address segments after /script. Open tabs stay mounted. */
 export function ScriptModule({ active, path, go }) {
   const { list: channels, error, reload } = useList('/api/scripts', (d) => d.channels.sort(byName), active);
-  const [folds, setFolds] = React.useState({});            // channel atau channel/bp → terbuka? (pilihan user)
+  const [folds, setFolds] = React.useState({});            // channel or channel/bp → expanded? (user choice)
   const [filter, setFilter] = React.useState('');
   const [creating, setCreating] = React.useState(null);    // { channel, importing, copy }
   const testing = useStore(inspect, (s) => (isBusy(s) ? s.target?.folder : null));
@@ -47,9 +47,9 @@ export function ScriptModule({ active, path, go }) {
 
   const create = (form) => {
     const at = form.get('channel').trim(), raw = form.get('bp').trim(), name = toIdent(raw, '');
-    if (!NAME.test(at) || at === '_template') throw new Error('Isi nama channel dengan huruf, angka, _ atau -.');
-    if (!name || name !== raw) throw new Error('Nama BP hanya boleh huruf, angka, dan _, tidak diawali angka.');
-    if (channels?.some((c) => c.channel === at && c.bps.some((b) => b.bp === name && b.script)) || tabs.some((t) => t.path === `${at}/${name}`)) throw new Error(`${name} sudah ada di channel ${at}.`);
+    if (!NAME.test(at) || at === '_template') throw new Error('Enter a channel name using letters, digits, _ or -.');
+    if (!name || name !== raw) throw new Error('BP names may only contain letters, digits, and _, and cannot start with a digit.');
+    if (channels?.some((c) => c.channel === at && c.bps.some((b) => b.bp === name && b.script)) || tabs.some((t) => t.path === `${at}/${name}`)) throw new Error(`${name} already exists in channel ${at}.`);
     const { copy, importing } = creating;
     const code = copy
       ? renameBp(copy.code, copy.bp, name).replace(/^(\/\/ File: workspace\/scripts\/)[^/\n]*/, (_, head) => head + at)
@@ -59,7 +59,7 @@ export function ScriptModule({ active, path, go }) {
 
   const q = filter.trim().toLowerCase();
   const shown = (channels || []).map((c) => (!q || c.channel.toLowerCase().includes(q) ? c : { ...c, bps: c.bps.filter((b) => b.bp.toLowerCase().includes(q)) })).filter((c) => !q || c.bps.length || c.channel.toLowerCase().includes(q));
-  // Script yang belum disimpan ikut tampil di daftar.
+  // Unsaved scripts are listed too.
   const unsaved = tabs.filter((t) => t.fresh).map((t) => ({ ...t, ...partsOf(t) })).filter((t) => !channels?.some((c) => c.channel === t.channel && c.bps.some((b) => b.bp === t.bp && b.script)));
   for (const c of new Set(unsaved.map((t) => t.channel))) if (!shown.some((x) => x.channel === c)) shown.unshift({ channel: c, bps: [], config: false });
   const item = (to, props) => <SideItem key={to} to={`script/${to}`} go={go} on={to === path.join('/')} dirty={tabs.some((t) => t.dirty && t.path === to)} {...props} />;
@@ -67,13 +67,13 @@ export function ScriptModule({ active, path, go }) {
   const scriptItem = (c, b) => {
     const to = `${c}/${b.bp}`, inside = (p) => p.startsWith(`${to}/`);
     const files = b.data.map((f) => item(`${to}/${f}`, { icon: 'file', label: f, depth: 2, onRemove: removable({ kind: 'data', channel: c, bp: b.bp, file: f }) }));
-    const open = folds[to] ?? inside(path.join('/'));      // file datanya sedang dibuka dari tempat lain
+    const open = folds[to] ?? inside(path.join('/'));      // its data file was opened from elsewhere
     return (
       <React.Fragment key={to}>
         {item(b.script ? to : `${to}/${b.data[0]}`, {
           icon: b.script ? 'code' : 'folder', label: b.bp, depth: 1, color: b.script && 'text-accent', on: b.script && to === path.join('/'),
           dirty: tabs.some((t) => t.dirty && (t.path === to || (!open && inside(t.path)))),
-          title: b.script ? `${b.bp}.js${files.length ? ` dan ${files.length} file data` : ''}` : `${b.bp}, belum ada script`,
+          title: b.script ? `${b.bp}.js${files.length ? ` and ${files.length} data files` : ''}` : `${b.bp}, no script yet`,
           onRemove: removable({ kind: 'bp', channel: c, bp: b.bp }), ...(files.length > 0 && toggle(to, open)),
         })}
         {open && files}
@@ -83,10 +83,10 @@ export function ScriptModule({ active, path, go }) {
   const count = (channels || []).reduce((n, c) => n + c.bps.length, 0);
 
   return (
-    <Workspace label="Daftar script" side={(
+    <Workspace label="Script list" side={(
       <>
-        <SideGroup title="Script" add="Script baru" onAdd={() => setCreating({ channel: channel === '_template' ? '' : channel })} />
-        {count > 8 && <SideFilter label="Cari script" value={filter} onChange={setFilter} />}
+        <SideGroup title="Scripts" add="New script" onAdd={() => setCreating({ channel: channel === '_template' ? '' : channel })} />
+        {count > 8 && <SideFilter label="Search scripts" value={filter} onChange={setFilter} />}
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {error && <Notice className="mx-2">{error}</Notice>}
           {shown.map((c) => {
@@ -103,9 +103,9 @@ export function ScriptModule({ active, path, go }) {
               </React.Fragment>
             );
           })}
-          {channels?.length === 0 && <p className="m-0 px-3 text-muted">Belum ada script.</p>}
+          {channels?.length === 0 && <p className="m-0 px-3 text-muted">No scripts yet.</p>}
         </div>
-        {count > 0 && <div className="shrink-0 border-t border-border py-1">{item(TRX, { icon: 'list', label: 'Semua transaksi' })}</div>}
+        {count > 0 && <div className="shrink-0 border-t border-border py-1">{item(TRX, { icon: 'list', label: 'All transactions' })}</div>}
         {trash.footer}
       </>
     )}>
@@ -123,15 +123,15 @@ export function ScriptModule({ active, path, go }) {
         );
       })}
       {!current && (
-        <Empty title="Buat atau buka script" actions={(
+        <Empty title="Create or open a script" actions={(
           <>
-            <button type="button" className={BTN} onClick={() => setCreating({})}><Icon name="plus" />Script baru</button>
-            <button type="button" className={BTN_OUTLINE} onClick={() => setCreating({ importing: true })}><Icon name="downArrow" />Dari rekaman HAR atau cURL</button>
+            <button type="button" className={BTN} onClick={() => setCreating({})}><Icon name="plus" />New script</button>
+            <button type="button" className={BTN_OUTLINE} onClick={() => setCreating({ importing: true })}><Icon name="downArrow" />From a HAR or cURL recording</button>
           </>
-        )}>Pilih script di daftar kiri. Tiap BP punya langkah test, data CSV, dan alamat dari channel-nya.
+        )}>Select a script from the list on the left. Each BP has its test steps, CSV data, and the base URL of its channel.
           {recent.length > 0 && (
-            <nav aria-label="Terakhir dibuka" className="mt-6 text-left text-text">
-              <h3 className="m-0 mb-1 text-[14px] font-semibold text-head">Terakhir dibuka</h3>
+            <nav aria-label="Recently opened" className="mt-6 text-left text-text">
+              <h3 className="m-0 mb-1 text-[14px] font-semibold text-head">Recently opened</h3>
               {recent.map((p) => { const [c, b] = p.split('/'); return <Link key={p} to={`script/${p}`} go={go} className="flex items-center gap-2 h-9 px-2 -mx-2 rounded border-b border-border-soft no-underline text-text hover:bg-surface-2"><span className="flex text-accent"><Icon name="code" /></span><span className="flex-1 truncate font-medium text-head">{b}</span><span className="text-muted">{c}</span></Link>; })}
             </nav>
           )}
@@ -139,13 +139,13 @@ export function ScriptModule({ active, path, go }) {
       )}
       {trash.dialog}
       {creating && (
-        <FormDialog title={creating.copy ? `Salin ${creating.copy.bp}` : creating.importing ? 'Script baru dari rekaman' : 'Script baru'} submit={creating.importing ? 'Lanjut pilih rekaman' : 'Buat'} onClose={() => setCreating(null)} onSubmit={create}>
+        <FormDialog title={creating.copy ? `Copy ${creating.copy.bp}` : creating.importing ? 'New script from a recording' : 'New script'} submit={creating.importing ? 'Continue to recording' : 'Create'} onClose={() => setCreating(null)} onSubmit={create}>
           <label className={LABEL}>Channel
-            <input name="channel" aria-label="Channel" list="channels" autoFocus={!creating.channel} defaultValue={creating.channel || ''} placeholder="NamaProject" className={INPUT} />
-            <span>Folder untuk satu aplikasi. Pilih yang ada, atau ketik nama baru.</span>
+            <input name="channel" aria-label="Channel" list="channels" autoFocus={!creating.channel} defaultValue={creating.channel || ''} placeholder="ProjectName" className={INPUT} />
+            <span>A folder for one application. Select an existing one, or type a new name.</span>
           </label>
           <datalist id="channels">{channels?.filter((c) => c.channel !== '_template').map((c) => <option key={c.channel} value={c.channel} />)}</datalist>
-          <TextInput name="bp" label="Nama BP" autoFocus={Boolean(creating.channel)} defaultValue={creating.copy ? `${creating.copy.bp}_salinan` : ''} placeholder="BP001_LoginInquiry" hint="Jadi nama file dan function." />
+          <TextInput name="bp" label="BP name" autoFocus={Boolean(creating.channel)} defaultValue={creating.copy ? `${creating.copy.bp}_copy` : ''} placeholder="BP001_LoginInquiry" hint="Used as the file and function name." />
         </FormDialog>
       )}
     </Workspace>

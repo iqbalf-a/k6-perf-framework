@@ -1,12 +1,12 @@
 import http from "k6/http";
 
-// Loki bersifat OPT-IN: aktif hanya bila k6 dijalankan dengan
+// Loki is OPT-IN: only active when k6 runs with
 //   -e LOKI_URL=http://<host>:3100
-// Tanpa env itu, pushLoki() no-op — tidak ada request keluar, tidak ada
-// error DNS di log, dan metrik http tidak tercemar request observability.
+// Without that env, pushLoki() is a no-op: no outgoing requests, no DNS errors in the
+// log, and http metrics are not polluted by observability requests.
 const LOKI_URL = (__ENV.LOKI_URL || '').replace(/\/$/, '');
 
-// Cek ini SEBELUM menyusun pesan yang mahal (JSON.stringify body response).
+// Check this BEFORE composing expensive messages (JSON.stringify of a response body).
 export const lokiActive = LOKI_URL !== '';
 
 export function pushLoki(level, message) {
@@ -24,8 +24,8 @@ export function pushLoki(level, message) {
         payload,
         {
             headers: { 'Content-Type': 'application/json' },
-            // Tag khusus supaya request observability mudah dipisahkan dari
-            // metrik API bisnis di hasil test.
+            // Special tag that keeps observability requests separable from the
+            // business API metrics in the test results.
             tags: { api: 'loki_push', transaction: '_observability' },
         }
     );

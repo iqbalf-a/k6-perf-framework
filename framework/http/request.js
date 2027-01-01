@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Jalur tunggal pemrosesan request — dipakai api() DAN batch(), supaya keduanya
-// selalu mendukung field yang sama dan menilai sukses/gagal dengan cara yang sama.
-//   prepareRequest() : normalisasi field user → argumen http.request()/http.batch()
-//   handleResponse() : metrik, check, extract, log error, inspect
+// Single path for processing requests, used by both api() AND batch(), so they always
+// support the same fields and judge success/failure the same way.
+//   prepareRequest() : normalizes the user's fields → arguments for http.request()/http.batch()
+//   handleResponse() : metrics, check, extract, error log, inspect
 // ─────────────────────────────────────────────────────────────────────────────
 import http from 'k6/http';
 import exec from 'k6/execution';
@@ -22,11 +22,11 @@ import { runState, trxState } from './_trxState.js';
 const DEBUG_ALL     = __ENV.DEBUG === 'true';
 const MAX_LOKI_BODY = 16 * 1024;
 
-// Status yang dianggap sukses: 200 saja (OPTIONS: 200/204), kecuali request
-// menyebut `expectedStatus`. Set yang sama dikirim ke k6 sebagai responseCallback
-// supaya tag expected_response / http_req_failed di dashboard & Grafana tidak
-// berbeda dengan hasil check framework. 3xx ikut diterima di callback karena k6
-// menilai tiap lompatan redirect; status akhirnya tetap dinilai oleh check.
+// Status codes treated as success: only 200 (OPTIONS: 200/204), unless the request sets
+// `expectedStatus`. The same set is passed to k6 as responseCallback so the
+// expected_response / http_req_failed tags in the dashboard & Grafana agree with the
+// framework's check. 3xx is also accepted in the callback because k6 judges every
+// redirect hop; the final status is still judged by the check.
 const callbacks = {};
 function responseCallbackFor(expected) {
     const key = expected.join(',');
@@ -37,16 +37,16 @@ function responseCallbackFor(expected) {
 // '/api/login' → parameter.BASE_URL + '/api/login'
 function fullUrl(url) {
     if (!String(url).startsWith('/')) return url;
-    if (!runState.baseUrl) exec.test.abort(`url "${url}" relatif, tapi parameter.BASE_URL tidak ada. Isi BASE_URL di parameter.config.js dan kirim \`parameter\` ke runScript().`);
+    if (!runState.baseUrl) exec.test.abort(`url "${url}" is relative, but parameter.BASE_URL is missing. Set BASE_URL in parameter.config.js and pass \`parameter\` to runScript().`);
     return runState.baseUrl.replace(/\/$/, '') + url;
 }
 
 const isPlainObject = (v) => v !== null && typeof v === 'object' && !(v instanceof ArrayBuffer) && !ArrayBuffer.isView(v);
-// Body berisi http.file() → k6 mengirimnya sebagai multipart dan mengisi Content-Type sendiri.
+// Body contains http.file() → k6 sends it as multipart and sets Content-Type itself.
 const hasFile = (body) => isPlainObject(body) && Object.values(body).some(v => isPlainObject(v) && 'filename' in v && 'content_type' in v);
 
-// Object + Content-Type JSON → JSON. Tanpa ini k6 mengirimnya sebagai form
-// (a=1&b=2) sementara header-nya mengaku JSON. Untuk form, k6 yang meng-encode.
+// Object + JSON Content-Type → JSON. Without this k6 sends it as a form (a=1&b=2) while
+// the header claims JSON. For forms, k6 does the encoding.
 function encodeBody(body, headers) {
     if (!isPlainObject(body) || hasFile(body)) return body;
     const type = Object.keys(headers).find(h => h.toLowerCase() === 'content-type');
@@ -57,11 +57,11 @@ export function prepareRequest(request, defaultTransaction) {
     const {
         body = null,
         headers = {},
-        excludeHeaders = [],   // web_remove_header: hapus header auto-inject untuk request ini
+        excludeHeaders = [],   // web_remove_header: drop an auto-injected header for this request
         extract = [],
         debug = false,
         expectBody,
-        timeout,               // detik; mengalahkan parameter.TIMEOUT
+        timeout,               // seconds; overrides parameter.TIMEOUT
     } = request;
     const url = fullUrl(request.url);
 
@@ -79,8 +79,8 @@ export function prepareRequest(request, defaultTransaction) {
         removeHeader(finalHeaders, 'Content-Type');
     }
 
-    // Query string dan id di path dibuang dari tag & nama check: nilainya biasanya unik per
-    // request (id, timestamp) dan bikin jumlah time series meledak.
+    // Query strings and ids in the path are dropped from tags & check names: their values are
+    // usually unique per request (id, timestamp) and would blow up the number of time series.
     const cleanUrl = url.split('?')[0];
     const origin = /^https?:\/\/[^/]+/.exec(cleanUrl)?.[0] ?? '';
     const path = stablePath(cleanUrl.slice(origin.length));
@@ -107,7 +107,7 @@ export function debugRequest(p) {
     ]));
 }
 
-// Mengembalikan true bila status (dan isi, jika ada expectBody) sesuai harapan.
+// Returns true when the status (and content, if expectBody is set) is as expected.
 export function handleResponse(p, res, { batch = false } = {}) {
     const statusOk  = p.expected.includes(res.status);
     const bodyOk    = !statusOk || p.expectBody === undefined || bodyMatches(p.expectBody, res);
@@ -129,7 +129,7 @@ export function handleResponse(p, res, { batch = false } = {}) {
 
     const label = p.name === p.path ? p.path : `${p.name}_${p.path}`;
     check(res, { [`${label} | status ${res.status}`]: () => statusOk });
-    if (statusOk && p.expectBody !== undefined) check(res, { [`${label} | isi response sesuai`]: () => bodyOk });
+    if (statusOk && p.expectBody !== undefined) check(res, { [`${label} | response content matches`]: () => bodyOk });
 
     if (p.extract.length > 0 && p.method !== 'OPTIONS') {
         runExtract(res, p.extract);
@@ -155,11 +155,11 @@ export function handleResponse(p, res, { batch = false } = {}) {
     }
 
     if (!isSuccess) {
-        const reason = !bodyOk ? `${res.status}, isi tidak sesuai expectBody` : res.status === 0 && res.error ? `0 (${res.error})` : res.status;
-        console.error(`[API ERROR] ${p.name} | ${p.method} ${p.cleanUrl} → status ${reason} | transaksi ${p.transaction || '-'} | VU ${__VU} iter ${__ITER}`);
+        const reason = !bodyOk ? `${res.status}, content does not match expectBody` : res.status === 0 && res.error ? `0 (${res.error})` : res.status;
+        console.error(`[API ERROR] ${p.name} | ${p.method} ${p.cleanUrl} → status ${reason} | transaction ${p.transaction || '-'} | VU ${__VU} iter ${__ITER}`);
     }
 
-    // JSON.stringify body besar itu mahal — jangan dikerjakan kalau Loki mati.
+    // JSON.stringify of a large body is expensive: skip it when Loki is off.
     if (lokiActive && (!isSuccess || DEBUG_ALL)) {
         pushLoki(isSuccess ? 'debug' : 'error', JSON.stringify({
             type: isSuccess ? 'API_DEBUG' : (batch ? 'BATCH_ERROR' : 'API_ERROR'),

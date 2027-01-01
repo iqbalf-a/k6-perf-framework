@@ -1,11 +1,11 @@
-// Angka live dari REST API k6 (/v1/metrics). k6 sudah menghitung semuanya, jadi
-// dashboard tidak perlu membaca CSV atau log yang sedang ditulis.
+// Live figures from the k6 REST API (/v1/metrics). k6 already computes everything, so
+// the dashboard never has to read the CSV or log while it is being written.
 const MAX_POINTS = 600;
 const TRX = /^trx_(duration|count|count_fail)\{transaction:([\s\S]*)\}$/;
 
 const samplesOf = (data) => Object.fromEntries((data || []).map((m) => [m.id, m.attributes.sample]));
 
-/* data = isi `data` dari /v1/metrics; prev = titik sebelumnya (untuk laju per detik). */
+/* data = `data` from /v1/metrics; prev = previous point (for per-second rates). */
 export function toPoint(data, t, prev) {
   const sample = samplesOf(data);
   const count = (id) => sample[id]?.count ?? 0;
@@ -18,8 +18,8 @@ export function toPoint(data, t, prev) {
     errors: Math.round((sample.http_req_failed?.rate ?? 0) * reqs),
     trx: count('trx_count'),
     trxFail: count('trx_count_fail'),
-    avg: sample.http_req_duration?.avg ?? null,        // sejak awal test
-    p95: sample.http_req_duration?.['p(95)'] ?? null,  // sejak awal test
+    avg: sample.http_req_duration?.avg ?? null,        // since the test started
+    p95: sample.http_req_duration?.['p(95)'] ?? null,  // since the test started
   };
   const from = prev || { t: 0, reqs: 0, errors: 0, trx: 0 };
   const dt = Math.max(t - from.t, 0.001);
@@ -27,8 +27,8 @@ export function toPoint(data, t, prev) {
   return { ...point, rps: rate('reqs'), tps: rate('trx'), eps: rate('errors') };
 }
 
-/* Angka per transaksi sejak awal test (lihat trxThresholds di framework), menurut
-   urutan names. Transaksi yang namanya tidak diketahui digabung jadi satu baris. */
+/* Figures per transaction since the test started (see trxThresholds in the framework), in the
+   order of names. Transactions with unknown names are merged into one row. */
 export function toTransactions(data, names) {
   const sample = samplesOf(data);
   const rows = new Map(names.map((name) => [name, { name, n: 0, fail: 0, avg: null, p95: null }]));
@@ -43,8 +43,8 @@ export function toTransactions(data, names) {
   return rest.n > 0 ? [...list, rest] : list;
 }
 
-/* File --summary-export k6 (angka akhir) → bentuk yang sama dengan /v1/metrics. */
+/* k6 --summary-export file (final figures) → same shape as /v1/metrics. */
 export const fromSummary = (json) => Object.entries(json?.metrics || {}).map(([id, s]) => ({ id, attributes: { sample: 'passes' in s ? { ...s, rate: s.value ?? s.rate } : s } }));
 
-/* Run berjam-jam: jarangkan titik lama, jangan menumpuk di memori & browser. */
+/* Runs lasting hours: thin out old points instead of piling them up in memory & the browser. */
 export const addPoint = (points, p) => (points.length >= MAX_POINTS ? points.filter((_, i) => i % 2 === 1) : points).concat(p);

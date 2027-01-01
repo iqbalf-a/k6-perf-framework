@@ -1,4 +1,4 @@
-// QuickPizza — public test API dari dokumentasi resmi k6/Grafana
+// QuickPizza: public test API from the official k6/Grafana documentation
 // https://quickpizza.grafana.com
 
 export const parameter = {

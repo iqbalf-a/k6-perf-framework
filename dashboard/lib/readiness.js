@@ -1,5 +1,5 @@
-/* Cek sebelum run: apakah file yang dipakai scenario ada, terbaca, dan datanya cukup.
-   Hanya membaca file; k6 tidak dijalankan. */
+/* Checks before a run: do the files used by the scenario exist, can they be read, and is there
+   enough data. Only reads files; k6 is not started. */
 import fs from 'fs';
 import path from 'path';
 import { parseTable } from '../shared/csv.js';
@@ -8,21 +8,21 @@ import { transactionNames, usesBaseUrl } from '../src/lib/scriptTree.js';
 import { csvUses } from '../src/lib/params.js';
 import { baseUrlOf, read } from './scriptFiles.js';
 
-// Alamat bawaan template ('https://10.x.x.x') sama dengan belum diisi.
+// The template's default address ('https://10.x.x.x') counts as not set.
 const filled = (url) => Boolean(url) && !/\bx\.x\b/i.test(url);
 
-/* bps = hasil parseScenarioSource. → satu baris per BP */
+/* bps = result of parseScenarioSource. → one row per BP */
 export function checkBps(scriptsDir, bps) {
   return bps.map((bp) => {
     const m = /^\.\.\/scripts\/([^/]+)\/([^/]+)\/([^/]+\.js)$/.exec(bp.importPath || '');
     const out = { name: bp.name, channel: m?.[1] ?? null, bp: m?.[2] ?? null, problem: null, csvs: [], address: 'none', transactions: [] };
-    if (!m || m.slice(1).some((p) => p.startsWith('.'))) return { ...out, problem: 'letak script tidak dikenali' };
+    if (!m || m.slice(1).some((p) => p.startsWith('.'))) return { ...out, problem: 'unrecognized script location' };
     const dir = path.join(scriptsDir, m[1], m[2]);
     const code = read(path.join(dir, m[3]));
-    if (code === null) return { ...out, problem: `${m[3]} tidak ditemukan` };
+    if (code === null) return { ...out, problem: `${m[3]} not found` };
     const syntax = moduleError(code);
-    if (syntax) out.problem = `${m[3]} tidak valid: ${syntax}`;
-    else if (!new RegExp(`export\\s+function\\s+${bp.fn}\\b`).test(code)) out.problem = `function ${bp.fn} tidak ada di ${m[3]}`;
+    if (syntax) out.problem = `${m[3]} is invalid: ${syntax}`;
+    else if (!new RegExp(`export\\s+function\\s+${bp.fn}\\b`).test(code)) out.problem = `function ${bp.fn} does not exist in ${m[3]}`;
 
     out.transactions = transactionNames(code);
     out.csvs = csvUses(code).map(({ columns, ...use }) => {

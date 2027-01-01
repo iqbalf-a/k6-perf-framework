@@ -1,23 +1,23 @@
-/* Script BP ↔ tree. Kode adalah satu-satunya sumber: parseScript() membaca
-   strukturnya beserta posisi tiap bagian, dan setiap perubahan dari tree hanya
-   mengganti potongan teks itu. Komentar & kode yang tidak dikenali tidak tersentuh.
-   Fungsi murni.
+/* BP script ↔ tree. The code is the only source: parseScript() reads its structure with the
+   position of every part, and each change from the tree only replaces that piece of text.
+   Comments & unrecognized code are left untouched.
+   Pure functions.
 
    Node: { kind, path, start, end, … }  kind:
      bp           runScript({ name, dataset, init, fn })       children: init?, fn
-     init | fn    isi fungsinya
-     transaction  transaction(nama, () => { … })
+     init | fn    function content
+     transaction  transaction(name, () => { … })
      batch        batch(() => { … })
      block        if / for / while (…) { … }
      api          api({ … })          delay  sleep(…) / think(…)
-     header       addAutoHeader, addHeader, … (HEADER_FNS)   code   selain itu
-     off          langkah nonaktif: ditulis sebagai komentar bertanda, jadi tidak ikut
-                  dijalankan. inner = { node, src } langkah aslinya (null bila tak terbaca)
+     header       addAutoHeader, addHeader, … (HEADER_FNS)   code   anything else
+     off          disabled step: written as a marked comment, so it does not run.
+                  inner = { node, src } the original step (null when unreadable)
 
-   Bentuk langkah nonaktif:   //~ api({          ← baris pertama
+   Form of a disabled step:   //~ api({          ← first line
                               //|     url: '/x',
                               //| });
-   Baris yang indentasinya lebih kecil (isi template literal) ditulis //|| di kolom 0. */
+   Lines with less indentation (template literal content) are written as //|| in column 0. */
 import { moduleError, parses, quote } from './scriptTemplate.js';
 
 export const CONTAINERS = new Set(['init', 'fn', 'transaction', 'batch', 'block']);
@@ -26,7 +26,7 @@ export const CONTAINERS = new Set(['init', 'fn', 'transaction', 'batch', 'block'
 const BEFORE_REGEX = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do']);
 const PAIR = { ')': '(', ']': '[', '}': '{' };
 
-// nested: berhenti di '}' yang menutup ${…}. → { tokens, end }
+// nested: stop at the '}' that closes ${…}. → { tokens, end }
 function lex(src, at = 0, nested = false) {
   const tokens = [];
   let i = at, depth = 0, prev = null;
@@ -35,11 +35,11 @@ function lex(src, at = 0, nested = false) {
     const c = src[i], two = src.slice(i, i + 2);
     if (/\s/.test(c)) { i++; continue; }
     if (two === '//') { const e = src.indexOf('\n', i); push('comment', e < 0 ? src.length : e - (src[e - 1] === '\r' ? 1 : 0)); continue; }
-    if (two === '/*') { const e = src.indexOf('*/', i + 2); if (e < 0) throw new Error('Komentar /* tidak ditutup.'); push('comment', e + 2); continue; }
+    if (two === '/*') { const e = src.indexOf('*/', i + 2); if (e < 0) throw new Error('A /* comment is not closed.'); push('comment', e + 2); continue; }
     if (c === "'" || c === '"') {
       let e = i + 1;
       while (e < src.length && src[e] !== c && src[e] !== '\n') e += src[e] === '\\' ? 2 : 1;
-      if (src[e] !== c) throw new Error('Ada teks yang tanda kutipnya tidak ditutup.');
+      if (src[e] !== c) throw new Error('Some text has an unclosed quote.');
       push('str', e + 1); continue;
     }
     if (c === '`') { push('tpl', endOfTemplate(src, i)); continue; }
@@ -61,7 +61,7 @@ function lex(src, at = 0, nested = false) {
     if ('([{'.includes(c)) depth++; else if (c in PAIR) depth--;
     push('p', i + 1);
   }
-  if (nested) throw new Error('Kurung ${ belum ditutup dengan }.');
+  if (nested) throw new Error('A ${ is not closed with }.');
   return { tokens, end: i };
 }
 
@@ -71,7 +71,7 @@ function endOfTemplate(src, at) {
     else if (src[i] === '`') return i + 1;
     else if (src[i] === '$' && src[i + 1] === '{') i = lex(src, i + 2, true).end;
   }
-  throw new Error('Ada template ` yang tidak ditutup.');
+  throw new Error('A template ` is not closed.');
 }
 
 function tokenize(src) {
@@ -82,11 +82,11 @@ function tokenize(src) {
     if ('([{'.includes(tok.v)) stack.push(i);
     else if (tok.v in PAIR) {
       const open = stack.pop();
-      if (open === undefined || tokens[open].v !== PAIR[tok.v]) throw new Error(`Kurung ${tok.v} di baris ${lineOf(src, tok.s)} tidak punya pasangan.`);
+      if (open === undefined || tokens[open].v !== PAIR[tok.v]) throw new Error(`Bracket ${tok.v} on line ${lineOf(src, tok.s)} has no match.`);
       tokens[open].m = i; tok.m = open;
     }
   });
-  if (stack.length) { const tok = tokens[stack.at(-1)]; throw new Error(`Kurung ${tok.v} di baris ${lineOf(src, tok.s)} tidak ditutup.`); }
+  if (stack.length) { const tok = tokens[stack.at(-1)]; throw new Error(`Bracket ${tok.v} on line ${lineOf(src, tok.s)} is not closed.`); }
   return tokens;
 }
 const lineOf = (src, at) => src.slice(0, at).split('\n').length;
@@ -95,12 +95,12 @@ const lineOf = (src, at) => src.slice(0, at).split('\n').length;
 const CONTROL  = new Set(['if', 'for', 'while', 'do', 'switch', 'try', 'function', 'class']);
 const CONTINUE = new Set(['else', 'catch', 'finally']);
 
-/* Kode → { roots, error }. error = alasan tree tidak bisa ditampilkan. */
+/* Code → { roots, error }. error = why the tree cannot be shown. */
 export function parseScript(src) {
   try {
     const p = parser(src, tokenize(src));
     const roots = p.roots();
-    return roots.length ? { roots, error: null } : { roots, error: 'Tidak ada runScript({ … fn: (data, session) => { … } }) di script ini.' };
+    return roots.length ? { roots, error: null } : { roots, error: 'This script has no runScript({ … fn: (data, session) => { … } }).' };
   } catch (e) { return { roots: [], error: e.message }; }
 }
 
@@ -110,7 +110,7 @@ function parser(src, T) {
   const range = (a, b) => ({ start: T[a].s, end: T[b].e, source: src.slice(T[a].s, T[b].e) });
   const newline = (a, b) => src.slice(T[a].e, T[b].s).includes('\n');
 
-  // Isi (…), […], atau {…} yang dipisah koma.
+  // Content of (…), […], or {…} separated by commas.
   function list(open) {
     const close = T[open].m, items = [];
     let first = null, last = null;
@@ -133,16 +133,16 @@ function parser(src, T) {
         const v = next(colon);
         Object.assign(it, { key: T[it.a].t === 'str' ? literal(T[it.a].v) : T[it.a].v, keyRange: range(it.a, it.a), value: { ...range(v, it.b), a: v, b: it.b } });
       } else if (it.a === it.b && T[it.a].t === 'id') Object.assign(it, { key: T[it.a].v, shorthand: true, value: { ...range(it.a, it.a), a: it.a, b: it.a } });
-      // selain itu (…spread, method, [computed]): key kosong, dibiarkan
+      // anything else (…spread, method, [computed]): empty key, left alone
     }
     return obj;
   }
-  // Langkah nonaktif selalu mulai di barisnya sendiri.
+  // A disabled step always starts on its own line.
   const isOff = (i) => T[i].v.startsWith('//~') && ownLine(src, T[i].s);
   const isObject = (r) => is(r.a, '{') && T[r.a].m === r.b;
   const isArray  = (r) => is(r.a, '[') && T[r.a].m === r.b;
 
-  // (…) => { … } atau function (…) { … } → token '{'
+  // (…) => { … } or function (…) { … } → the '{' token
   function functionBody({ a, b }) {
     let i = is(a, 'async') ? next(a) : a;
     if (!is(b, '}')) return null;
@@ -162,7 +162,7 @@ function parser(src, T) {
       if (n >= close) return i;
       if (T[n].t === 'id' && CONTINUE.has(T[n].v)) continue;
       if (block && (control || T[i].m === a)) { if (is(a, 'do') && is(n, 'while')) continue; return i; }
-      // Tanpa titik koma: baris baru yang tidak mungkin sambungan = pernyataan baru.
+      // Without a semicolon: a new line that cannot be a continuation = a new statement.
       const ends = T[i].t !== 'p' || T[i].v in PAIR;
       if (newline(i, n) && ends && T[n].t !== 'p' && T[n].t !== 'tpl' && i !== head && !['in', 'instanceof'].includes(T[n].v) && !(T[i].t === 'id' && BEFORE_REGEX.has(T[i].v))) return i;
     }
@@ -213,7 +213,7 @@ function parser(src, T) {
     while (i < close) {
       let from = null;
       for (; i < close && T[i].t === 'comment' && !isOff(i); i++) {
-        if (from === null && children.length && !src.slice(prevEnd, T[i].s).includes('\n')) prevEnd = children.at(-1).end = T[i].e; // komentar di baris yang sama
+        if (from === null && children.length && !src.slice(prevEnd, T[i].s).includes('\n')) prevEnd = children.at(-1).end = T[i].e; // comment on the same line
         else from ??= T[i].s;
         lastComment = T[i].e;
       }
@@ -232,7 +232,7 @@ function parser(src, T) {
       const z = endOfStatement(i, close);
       if (!is(i, ';')) {
         const node = { ...classify(i, z), prevEnd, from: from ?? T[i].s, start: T[i].s, end: T[z].e };
-        // tx = 'nama'; transaction(tx, …) → satu item: namanya bisa diubah & keduanya bergeser bersama.
+        // tx = 'name'; transaction(tx, …) → one item: its name can be edited & both move together.
         const assign = children.at(-1)?.assign;
         if (node.kind === 'transaction' && assign && assign.id === node.name.source) {
           const { prevEnd: before, from: start, start: first } = children.pop();
@@ -275,18 +275,18 @@ export function findNode(doc, path) {
   return node;
 }
 export const parentPath = (path) => path.split('.').slice(0, -1).join('.');
-/* Fungsi header → jumlah isiannya. */
+/* Header functions → number of fields. */
 export const HEADER_FNS = { addAutoHeader: 2, addHeader: 2, deleteAutoHeader: 1, clearAutoHeaders: 0 };
 
-/* Header yang ikut terkirim di tiap request, dibaca urut dari atas ke bawah:
-   { byApi: Map path request → [{ name, value, path, once, replaced }], uses: Map path langkah header → jumlah request }.
-   Isi if/for dianggap dijalankan. replaced = request itu menulis sendiri header yang sama, atau membuangnya. */
+/* Headers sent with each request, read from top to bottom:
+   { byApi: Map request path → [{ name, value, path, once, replaced }], uses: Map header step path → number of requests }.
+   The content of if/for is assumed to run. replaced = the request sets the same header itself, or removes it. */
 export function headerFlow(roots) {
   const byApi = new Map(), uses = new Map();
   for (const root of roots) {
     const auto = new Map(); let next = new Map();
     walk(root.children || [], (n) => {
-      if (n.kind === 'fn') next = new Map();   // addHeader di "sekali per VU" tidak terbawa ke iterasi
+      if (n.kind === 'fn') next = new Map();   // addHeader in "once per VU" does not carry over to the iteration
       if (n.kind === 'header') {
         const name = n.args[0] && readText(n.args[0].source), key = name?.toLowerCase();
         const entry = { name, value: n.args[1] && readText(n.args[1].source), path: n.path, once: n.fn === 'addHeader' };
@@ -307,11 +307,11 @@ export function headerFlow(roots) {
 
 export function walk(nodes, visit) { for (const n of nodes) { visit(n); if (n.children) walk(n.children, visit); } }
 
-// ── Nilai ↔ isian ────────────────────────────────────────────────────────────
-export const literal = (source) => new Function(`return ${source}`)(); // hanya untuk token string
+// ── Value ↔ field ────────────────────────────────────────────────────────────
+export const literal = (source) => new Function(`return ${source}`)(); // only for string tokens
 const single = (source) => { const { tokens } = lex(source); return tokens.length === 1 ? tokens[0].t : null; };
 
-/* Isian teks: 'abc' → abc, `a/${x}` → a/${x}, ekspresi lain → ${ekspresi} */
+/* Text field: 'abc' → abc, `a/${x}` → a/${x}, other expressions → ${expression} */
 export function readText(source) {
   const t = single(source);
   if (t === 'str') { const v = literal(source); if (!/\$\{|[\n\r]/.test(v)) return v; }
@@ -326,7 +326,7 @@ export function writeText(text) {
       const { end } = lex(text, i + 2, true);
       const inner = text.slice(i + 2, end).trim();
       checkExpression(inner);
-      if (i === 0 && end === text.length - 1) return inner; // seluruhnya satu ekspresi
+      if (i === 0 && end === text.length - 1) return inner; // entirely one expression
       out += text.slice(i, end + 1);
       i = end;
     } else out += text[i] === '\\' || text[i] === '`' ? `\\${text[i]}` : text[i];
@@ -335,14 +335,14 @@ export function writeText(text) {
 }
 
 function checkExpression(text) {
-  if (!text) throw new Error('Tidak boleh kosong.');
+  if (!text) throw new Error('Cannot be empty.');
   const T = tokenize(text);
-  if (T.at(-1)?.t === 'comment' && T.at(-1).v.startsWith('//')) throw new Error('Hapus komentar // di baris terakhir.');
-  for (let i = 0; i < T.length; i++) { if (T[i].v === ',' && T[i].t === 'p') throw new Error('Hanya boleh satu nilai. Gunakan [ ] atau { } bila lebih dari satu.'); if (T[i].m > i) i = T[i].m; }
+  if (T.at(-1)?.t === 'comment' && T.at(-1).v.startsWith('//')) throw new Error('Remove the // comment on the last line.');
+  for (let i = 0; i < T.length; i++) { if (T[i].v === ',' && T[i].t === 'p') throw new Error('Only one value is allowed. Use [ ] or { } for more than one.'); if (T[i].m > i) i = T[i].m; }
   const problem = parses(`return (${text}\n);`);
-  if (problem) throw new Error(`Bukan JavaScript yang valid: ${problem}`);
+  if (problem) throw new Error(`Not valid JavaScript: ${problem}`);
 }
-/* Isian kode: indentasi mengikuti posisi di file, tapi di isian mulai dari kolom 0. */
+/* Code field: indentation follows the position in the file, but starts at column 0 in the field. */
 export const readExpression = (src, range) => reindent(range.source, -indentAt(src, range.start).length);
 export function writeExpression(src, at, text) {
   const t = text.trim();
@@ -353,11 +353,11 @@ export function writeExpression(src, at, text) {
 export const statusText = (source) => (/^\[?[\d\s,]*\]?$/.test(source) ? (source.match(/\d+/g) || []).join(', ') : source);
 export function writeStatus(text) {
   const codes = text.split(/[\s,]+/).filter(Boolean);
-  if (!codes.length || codes.some((c) => !/^\d{3}$/.test(c))) throw new Error('Isi kode status 3 digit, mis. 200 atau 200, 201.');
+  if (!codes.length || codes.some((c) => !/^\d{3}$/.test(c))) throw new Error('Enter 3-digit status codes, e.g. 200 or 200, 201.');
   return codes.length > 1 ? `[${codes.join(', ')}]` : codes[0];
 }
 
-// expectBody: teks ditampilkan apa adanya, /pola/ dan function sebagai kode.
+// expectBody: text is shown as is, /pattern/ and functions as code.
 const isQuoted = (s) => { try { return ['str', 'tpl'].includes(single(s)); } catch { return false; } };
 const isRule = (s) => /^\/.+\/[a-z]*$/.test(s) || s.includes('=>') || isQuoted(s);
 export function readExpect(source) {
@@ -371,8 +371,8 @@ export function writeExpect(text) {
   return text;
 }
 
-/* Semua tempat script membaca data.nama / data['nama'] (base: data, session, atau parameter),
-   termasuk di dalam `…${}`; komentar tidak dihitung. → [{ name, start, end, quoted }] posisi namanya. */
+/* Every place the script reads data.name / data['name'] (base: data, session, or parameter),
+   including inside `…${}`; comments do not count. → [{ name, start, end, quoted }] position of the name. */
 export function references(src, base) {
   const found = [];
   const scan = (from, nested) => {
@@ -387,15 +387,15 @@ export function references(src, base) {
     });
     return end;
   };
-  try { scan(0, false); } catch { /* kode belum lengkap */ }
+  try { scan(0, false); } catch { /* the code is incomplete */ }
   return found;
 }
-/* Nama yang dibaca script lewat data.nama. Yang bukan parameter BP adalah kolom CSV, lihat params.js. */
+/* Names the script reads through data.name. Those that are not BP parameters are CSV columns, see params.js. */
 export const dataNames = (src) => [...new Set(references(src, 'data').map((r) => r.name))];
 
 const codeTokens = (src) => lex(src).tokens.filter((t) => t.t !== 'comment');
 
-/* File CSV yang dimuat script: const stok = loadCSV(import.meta.resolve('./stok.csv')) → [{ id: 'stok', file: 'stok.csv' }] */
+/* CSV files loaded by the script: const stock = loadCSV(import.meta.resolve('./stock.csv')) → [{ id: 'stock', file: 'stock.csv' }] */
 export function csvSources(src) {
   let T;
   try { T = codeTokens(src); } catch { return []; }
@@ -407,13 +407,13 @@ export function csvSources(src) {
 }
 export const csvFiles = (src) => [...new Set(csvSources(src).map((s) => s.file))];
 
-/* Ada api({ url: '/…' }) yang memakai BASE_URL channel? */
+/* Is there an api({ url: '/…' }) that uses the channel BASE_URL? */
 export function usesBaseUrl(src) {
   try { return codeTokens(src).some((t, i, T) => t.v === 'url' && T[i + 1]?.v === ':' && /^['"`]\//.test(T[i + 2]?.v || '')); } catch { return false; }
 }
 
-/* Nama transaksi yang tertulis tetap di script, termasuk yang dikirim ke helper
-   TransactionGeneral: Login('BP_01_Login', data). Nama yang dirakit saat jalan dilewati. */
+/* Transaction names written literally in the script, including those passed to
+   TransactionGeneral helpers: Login('BP_01_Login', data). Names built at run time are skipped. */
 export function transactionNames(src) {
   const names = [];
   walk(parseScript(src).roots, (n) => { if (n.kind === 'transaction') names.push(n.name.source); });
@@ -422,40 +422,40 @@ export function transactionNames(src) {
       .flatMap((m) => m[1].split(',').map((s) => s.trim().split(/\s+as\s+/).at(-1)));
     const T = codeTokens(src);
     T.forEach((tok, i) => { if (tok.t === 'id' && helpers.includes(tok.v) && T[i + 1]?.v === '(' && T[i + 2]?.t === 'str') names.push(T[i + 2].v); });
-  } catch { /* kode belum lengkap */ }
+  } catch { /* the code is incomplete */ }
   return [...new Set(names.filter((s) => single(s) === 'str' || (single(s) === 'tpl' && !s.includes('${'))).map(readText))];
 }
 
-/* Isi parameter.config.js → { object, error }; object.items dipakai setProp & removeItem. */
+/* Content of parameter.config.js → { object, error }; object.items is used by setProp & removeItem. */
 export function parseConfig(src) {
   try {
     const T = tokenize(src);
     const p = parser(src, T);
     const at = T.findIndex((t, i) => t.v === 'parameter' && t.t === 'id' && T[i + 1]?.v === '=' && T[i + 2]?.v === '{');
-    if (at < 0) return { object: null, error: 'Tidak ada export const parameter = { … } di file ini.' };
+    if (at < 0) return { object: null, error: 'This file has no export const parameter = { … }.' };
     return { object: p.object(at + 2), error: null };
   } catch (e) { return { object: null, error: e.message }; }
 }
 
-/* Object { … } yang dimulai tepat di posisi `start` → bentuk yang sama dengan node.object, atau null. */
+/* The { … } object starting exactly at `start` → same shape as node.object, or null. */
 export function objectAt(src, start) {
   const T = tokenize(src), at = T.findIndex((t) => t.s === start && t.v === '{');
   return at < 0 ? null : parser(src, T).object(at);
 }
-/* Nilai tetap: teks, angka, true/false, atau daftar isinya. Selain itu (variabel, rumus) → undefined. */
+/* Constant values: text, number, true/false, or a list of them. Anything else (variable, formula) → undefined. */
 export function readLiteral(source) {
   const { tokens } = lex(source);
   const plain = tokens.every((t) => t.t === 'str' || t.t === 'num' || (t.t === 'tpl' && !t.v.includes('${')) || (t.t === 'id' ? ['true', 'false'].includes(t.v) : t.t === 'p' && '[],-'.includes(t.v)));
   return plain && tokens.length ? literal(source) : undefined;
 }
 
-// ── Mengubah kode ────────────────────────────────────────────────────────────
+// ── Changing the code ────────────────────────────────────────────────────────
 export const replace = (src, { start, end }, text) => src.slice(0, start) + text + src.slice(end);
 
 export const indentAt = (src, at) => /^[ \t]*/.exec(src.slice(src.lastIndexOf('\n', at - 1) + 1))[0];
 const ownLine  = (src, at) => /^[ \t]*$/.test(src.slice(src.lastIndexOf('\n', at - 1) + 1, at));
 
-// Geser indentasi baris ke-2 dst. Baris di dalam template literal adalah isi, jangan diubah.
+// Shift the indentation of lines 2 and on. Lines inside template literals are content, leave them alone.
 function reindent(text, by) {
   if (!by || !text.includes('\n')) return text;
   let inside;
@@ -468,14 +468,14 @@ function reindent(text, by) {
 
 export const keySource = (k) => (/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k));
 
-// Tambah item di akhir { … } atau [ … ].
+// Add an item at the end of { … } or [ … ].
 export function appendItem(src, list, text) {
   const last = list.items.at(-1);
   if (!last) return replace(src, { start: list.open + 1, end: list.close }, src[list.open] === '{' ? ` ${text} ` : text);
   const at = last.comma ?? last.end;
   const multi = ownLine(src, last.start);
   const indent = multi ? indentAt(src, last.start) : '';
-  // Item satu baris yang sudah panjang tetap satu baris; yang bertingkat dapat baris sendiri.
+  // Long single-line items stay on one line; nested ones get their own line.
   const added = multi ? `\n${indent}${reindent(text, indent.length)},` : ` ${text}`;
   return src.slice(0, at) + (last.comma ? '' : ',') + added + src.slice(at);
 }
@@ -484,10 +484,10 @@ export function removeItem(src, list, index) {
   const start = prev ? (prev.comma ?? prev.end) : list.open + 1;
   const end = it.comma ?? it.end;
   if (it.comma || !prev) return src.slice(0, start) + src.slice(end);
-  return src.slice(0, prev.end) + src.slice(end); // item terakhir tanpa koma: koma sebelumnya ikut dibuang
+  return src.slice(0, prev.end) + src.slice(end); // last item without a comma: the preceding comma is dropped too
 }
 
-/* Isi / ganti / hapus (source = null) satu properti object. */
+/* Set / replace / delete (source = null) one property of an object. */
 export function setProp(src, object, key, source) {
   const i = object.items.findIndex((it) => it.key === key);
   if (source === null) return i < 0 ? src : removeItem(src, object, i);
@@ -496,13 +496,13 @@ export function setProp(src, object, key, source) {
   return it.shorthand ? replace(src, it, `${key}: ${source}`) : replace(src, it.value, source);
 }
 export function renameProp(src, item, name) {
-  if (!name.trim()) throw new Error('Nama tidak boleh kosong.');
+  if (!name.trim()) throw new Error('The name cannot be empty.');
   return replace(src, item.keyRange, keySource(name.trim()));
 }
 
 export const EXTRACT_FIELD = { jsonpath: 'path', header: 'header', regex: 'pattern', boundary: 'left' };
-/* Satu baris extract → { name, type, rule, right, all, notFound }, atau null bila bukan bentuk
-   sederhana. boundary: rule = teks sebelum nilainya, right = teks sesudahnya. */
+/* One extract row → { name, type, rule, right, all, notFound }, or null when it is not in the
+   simple form. boundary: rule = text before the value, right = text after it. */
 export function readExtract(element) {
   const out = { name: '', type: '', rule: '', all: false, notFound: '' };
   if (!element.object || element.object.commented) return null;
@@ -518,10 +518,10 @@ export function readExtract(element) {
   return EXTRACT_FIELD[out.type] ? out : null;
 }
 export function writeExtract({ name, type, rule, right, all, notFound }) {
-  if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error('Nama hanya boleh huruf, angka, dan _ (dipakai sebagai session.nama).');
-  if (!rule || (type === 'boundary' && !right)) throw new Error('Tidak boleh kosong.');
+  if (!/^[A-Za-z_$][\w$]*$/.test(name)) throw new Error('Names may only contain letters, digits, and _ (used as session.name).');
+  if (!rule || (type === 'boundary' && !right)) throw new Error('Cannot be empty.');
   const regex = type === 'regex' && /^\/.+\/[a-z]*$/.test(rule);
-  if (regex && parses(`return ${rule};`)) throw new Error('Regex tidak valid.');
+  if (regex && parses(`return ${rule};`)) throw new Error('Invalid regex.');
   return `{ name: ${quote(name)}, type: '${type}', ${EXTRACT_FIELD[type]}: ${regex ? rule : quote(rule)}${type === 'boundary' ? `, right: ${quote(right)}` : ''}${all ? ', all: true' : ''}${notFound ? `, notFound: ${quote(notFound)}` : ''} }`;
 }
 export const addExtract = (src, object, row) => {
@@ -541,7 +541,7 @@ function childIndent(src, box) {
   return `${indentAt(src, ownLine(src, box.close) ? box.close : box.start)}    `;
 }
 
-/* Sisipkan pernyataan (indentasi 0) sebagai anak ke-`index` dari box. */
+/* Insert a statement (indentation 0) as child number `index` of box. */
 export function insertNode(src, box, index, text) {
   const indent = childIndent(src, box);
   const code = reindent(text, indent.length);
@@ -553,14 +553,14 @@ export function insertNode(src, box, index, text) {
   return `${src.slice(0, box.contentEnd)}\n${indent}${code}${tail.includes('\n') ? tail : `\n${indent.slice(4)}`}${src.slice(box.close)}`;
 }
 
-/* Nonaktifkan langkah (jadi komentar bertanda) atau aktifkan lagi, persis seperti semula. */
+/* Disable a step (turned into a marked comment) or enable it again, exactly as it was. */
 export function turnOff(src, node) {
   const start = node.first ?? node.start, indent = indentAt(src, start);
   const text = src.slice(start, node.end).split('\n').map((line, i) => {
     if (i === 0) return `//~ ${line}`;
     return line.startsWith(indent) && line.trim() ? `${indent}//| ${line.slice(indent.length)}` : `//||${line}`;
   }).join('\n');
-  // Sisa baris (bila ada) harus pindah, supaya tidak ikut menjadi komentar.
+  // The rest of the line (if any) must move, so it does not become part of the comment.
   const rest = /^[ \t]*(?=\S)/.exec(src.slice(node.end)), lead = ownLine(src, start) ? '' : '\n';
   return `${src.slice(0, start)}${lead}${text}${rest ? '\n' : ''}${src.slice(node.end)}`;
 }
@@ -571,8 +571,8 @@ export const turnOn = (src, node) => replace(src, node, turnedOn(src, node));
 export const removeNode = (src, node) => src.slice(0, node.prevEnd) + src.slice(node.end);
 export const nodeText = (src, node) => reindent(src.slice(node.from, node.end), -indentAt(src, node.start).length);
 
-/* Geser node satu langkah (dir -1 / +1), termasuk masuk & keluar transaksi.
-   → { code, path } atau null bila sudah mentok. */
+/* Move a node one step (dir -1 / +1), including into & out of transactions.
+   → { code, path } or null when it cannot move further. */
 export function moveNode(src, doc, path, dir) {
   const node = findNode(doc, path), parent = findNode(doc, parentPath(path));
   const i = Number(path.split('.').at(-1));
@@ -595,7 +595,7 @@ export function moveNode(src, doc, path, dir) {
   return relocate(outer, dir < 0 ? at : at + 1);
 }
 
-/* Pastikan nama diimpor dari framework/index.js (sleep: dari k6). */
+/* Make sure a name is imported from framework/index.js (sleep: from k6). */
 export function ensureImport(src, names) {
   if (names.includes('sleep')) {
     const rest = ensureImport(src, names.filter((n) => n !== 'sleep'));
@@ -612,7 +612,7 @@ export function ensureImport(src, names) {
   return src.slice(0, at) + (have.size ? list : ` ${missing.join(', ')} `) + src.slice(at + m[1].length);
 }
 
-/* Nyalakan / matikan data CSV untuk satu runScript. */
+/* Turn CSV data on / off for one runScript. */
 export function setCsv(src, root, on, file) {
   if (!on) {
     const rule = root.object.items.findIndex((it) => it.key === 'dataRule');
@@ -624,11 +624,11 @@ export function setCsv(src, root, on, file) {
   let code = `${src.slice(0, open)}${/^\s*\n/.test(src.slice(open)) ? `\n${indentAt(src, root.object.items[0].start)}dataset,` : ' dataset,'}${src.slice(open)}`;
   return addCsvSource(code, 'dataset', file);
 }
-/* Baris `const id = loadCSV(…)` sesudah import, bila belum ada. */
+/* A `const id = loadCSV(…)` line after the imports, when missing. */
 export function addCsvSource(src, id, file) {
   let code = src;
   if (!new RegExp(`^const ${id.replace(/\$/g, '\\$')}\\s*=`, 'm').test(code)) {
-    // Di bawah loadCSV terakhir, atau sesudah import.
+    // Below the last loadCSV, or after the imports.
     const other = [...code.matchAll(/^const [\w$]+\s*=\s*loadCSV\(.*$/gm)].at(-1);
     const after = other || [...code.matchAll(/^import\b[\s\S]*?(['"])[^'"\n]*\1;?[ \t]*\r?$/gm)].at(-1);
     const at = after ? after.index + after[0].length : 0;
@@ -636,7 +636,7 @@ export function addCsvSource(src, id, file) {
   }
   return ensureImport(code, ['loadCSV']);
 }
-/* Buang `const id = loadCSV(…)` yang tidak dipakai lagi. */
+/* Remove `const id = loadCSV(…)` that is no longer used. */
 export function dropCsvSource(src, id) {
   const name = id.replace(/\$/g, '\\$');
   const rest = src.replace(new RegExp(`^const ${name}\\s*=.*$`, 'm'), '').replace(/\/\/.*$/gm, '');
@@ -644,20 +644,20 @@ export function dropCsvSource(src, id) {
   return src.replace(new RegExp(`\\n?^const ${name}\\s*=.*\\r?\\n`, 'm'), '');
 }
 
-/* Tambah init kosong sebelum fn. */
+/* Add an empty init before fn. */
 export function addInit(src, root) {
   const fn = root.object.items.find((it) => it.key === 'fn');
   const base = ownLine(src, fn.start) ? indentAt(src, fn.start) : `${indentAt(src, fn.start)}`;
   return `${src.slice(0, fn.start)}init: (data, session) => {\n${base}},\n${base}${src.slice(fn.start)}`;
 }
 
-/* Ganti nama BP: function, name di runScript, awalan transaksi (BP_01…), file CSV, dan komentar path. */
+/* Rename a BP: function, name in runScript, transaction prefixes (BP_01…), CSV file, and the path comment. */
 export function renameBp(src, from, to) {
   if (from === to) return src;
   return src.replaceAll(new RegExp(`(?<![\\w$])${from.replace(/\$/g, '\\$')}(?=\\(\\)|_data\\.csv|_\\d\\d|['"]|\\.js|/)`, 'g'), to);
 }
 
-/* Tambahkan isi script hasil import ke akhir runScript pertama. */
+/* Append imported script content to the end of the first runScript. */
 export function appendScript(src, generated) {
   let code = src;
   const used = new Set();
@@ -671,9 +671,9 @@ export function appendScript(src, generated) {
   return ensureImport(code, [...used].filter(Boolean));
 }
 
-/* Pastikan hasil perubahan dari tree tetap script yang valid. */
+/* Make sure a change from the tree still yields a valid script. */
 export function checkEdit(before, after) {
   const problem = parseScript(after).error || (!moduleError(before) && moduleError(after));
-  if (problem) throw new Error(`Perubahan ini membuat script tidak valid: ${problem}`);
+  if (problem) throw new Error(`This change makes the script invalid: ${problem}`);
   return after;
 }

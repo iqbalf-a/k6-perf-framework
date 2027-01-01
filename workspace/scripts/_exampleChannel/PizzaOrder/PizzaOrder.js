@@ -1,18 +1,18 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // EXAMPLE: QuickPizza API — https://quickpizza.grafana.com
-// API publik dari dokumentasi resmi k6 (Grafana), aman dijalankan langsung.
+// Public API from the official k6 documentation (Grafana), safe to run as is.
 //
 // Flow:
-//   1. Login               → POST /api/users/token/login
-//   2. Recommend Pizza      → POST /api/pizza           (butuh auth)
-//   3. Get Pizza Details    → GET  /api/pizza/1 + /api/pizza/2  (batch paralel)
-//   4. Submit Rating        → POST /api/ratings         (butuh auth)
-//   5. List Ratings         → GET  /api/ratings         (butuh auth) + extract all
+//   1. Login                → POST /api/users/token/login
+//   2. Recommend Pizza      → POST /api/pizza           (requires auth)
+//   3. Get Pizza Details    → GET  /api/pizza/1 + /api/pizza/2  (parallel batch)
+//   4. Submit Rating        → POST /api/ratings         (requires auth)
+//   5. List Ratings         → GET  /api/ratings         (requires auth) + extract all
 //
-// Fitur yang didemonstrasikan:
-//   extract single  — type: 'jsonpath', 'regex', 'header'
-//   extract all     — type: 'jsonpath' + all: true  (setara Select Ordinal: All VuGen)
-//   batch           — beberapa request paralel dalam satu transaksi
+// Features shown:
+//   extract single  : type: 'jsonpath', 'regex', 'header'
+//   extract all     : type: 'jsonpath' + all: true  (equivalent to Select Ordinal: All in VuGen)
+//   batch           : several parallel requests in one transaction
 // ─────────────────────────────────────────────────────────────────────────────
 import { sleep } from 'k6';
 import {
@@ -25,7 +25,7 @@ const dataset = loadCSV(import.meta.resolve('./PizzaOrder_data.csv'));
 export function PizzaOrder() {
     runScript({
         dataset, name: 'PizzaOrder', parameter, fn: (data, session) => {
-            // ── BP001_01 — Login → extract token dari JSON body ───────────────────────
+            // ── BP001_01: Login → extract the token from the JSON body ────────────────
             // POST /api/users/token/login  →  { "token": "abcd1234" }
             transaction('BP001_01_Login', () => {
                 api({
@@ -41,10 +41,10 @@ export function PizzaOrder() {
             });
             sleep(1);
 
-            // Inject Authorization header untuk semua request berikutnya
+            // Inject the Authorization header for all following requests
             addAutoHeader('Authorization', `Token ${session.token}`);
 
-            // ── BP001_02 — Recommend Pizza → extract jsonpath + regex + header ────────
+            // ── BP001_02: Recommend Pizza → extract jsonpath + regex + header ─────────
             // POST /api/pizza  →  { "pizza": { "id": 170941, "name": "...", "tool": "..." }, "calories": 425 }
             transaction('BP001_02_RecommendPizza', () => {
                 api({
@@ -57,22 +57,22 @@ export function PizzaOrder() {
                         maxNumberOfToppings: 4,
                     },
                     extract: [
-                        // path bersarang
+                        // nested path
                         { name: 'pizzaName', type: 'jsonpath', path: '$.pizza.name' },
                         { name: 'pizzaCalories', type: 'jsonpath', path: '$.calories' },
-                        // type 'regex' — ambil nilai dari raw body dengan regex
+                        // type 'regex': get a value from the raw body with a regex
                         { name: 'pizzaTool', type: 'regex', pattern: '"tool":"(.*?)"' },
-                        // type 'header' — ambil nilai dari response header
+                        // type 'header': get a value from a response header
                         { name: 'contentType', type: 'header', header: 'Content-Type' },
                     ],
                 });
             });
             sleep(1);
 
-            // ── BP001_03 — Get Pizza Details → batch paralel ──────────────────────────
-            // GET /api/pizza/1  &  GET /api/pizza/2  — dikirim serentak via http.batch()
-            // api() di dalam callback TIDAK dieksekusi langsung — dikumpulkan dulu,
-            // lalu batch() kirim semuanya paralel setelah fn() selesai.
+            // ── BP001_03: Get Pizza Details → parallel batch ──────────────────────────
+            // GET /api/pizza/1  &  GET /api/pizza/2, sent at the same time through http.batch()
+            // api() inside the callback is NOT executed right away: the calls are collected first,
+            // then batch() sends them all in parallel after fn() finishes.
             transaction('BP001_03_GetPizzaDetails', () => {
                 batch(() => {
                     api({ name: '001_03_01_/api/pizza/1', url: '/api/pizza/1',
@@ -82,7 +82,7 @@ export function PizzaOrder() {
             });
             sleep(1);
 
-            // ── BP001_04 — Submit Rating ───────────────────────────────────────────────
+            // ── BP001_04: Submit Rating ────────────────────────────────────────────────
             // POST /api/ratings  →  { "id": 12345, "stars": 5, "pizza_id": 1 }
             transaction('BP001_04_SubmitRating', () => {
                 api({
@@ -90,7 +90,7 @@ export function PizzaOrder() {
                     url: '/api/ratings',
                     method: 'POST',
                     body: { stars: 5, pizza_id: 1 },
-                    expectedStatus: [200, 201],   // default framework: hanya 200 yang dianggap sukses
+                    expectedStatus: [200, 201],   // framework default: only 200 counts as success
                     extract: [
                         { name: 'ratingId', type: 'jsonpath', path: '$.id' },
                     ],
@@ -98,7 +98,7 @@ export function PizzaOrder() {
             });
             sleep(1);
 
-            // ── BP001_05 — List Ratings → extract all ─────────────────────────────────
+            // ── BP001_05: List Ratings → extract all ──────────────────────────────────
             // GET /api/ratings  →  { "ratings": [ { "id": 1, "stars": 5, "pizza_id": 1 }, ... ] }
             transaction('BP001_05_ListRatings', () => {
                 api({
@@ -106,7 +106,7 @@ export function PizzaOrder() {
                     url: '/api/ratings',
                     method: 'GET',
                     extract: [
-                        // all: true → setara Select Ordinal: All di VuGen
+                        // all: true → equivalent to Select Ordinal: All in VuGen
                         { name: 'ratingId', type: 'jsonpath', path: '$.ratings[*].id', all: true },
                         { name: 'ratingStars', type: 'jsonpath', path: '$.ratings[*].stars', all: true },
                         // → session.ratingId_1, session.ratingId_2, session.ratingId_count

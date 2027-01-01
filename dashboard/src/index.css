@@ -2,16 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
-/* IBM Plex di dalam repo: tampil sama di komputer offline, tanpa npm install. */
+/* IBM Plex in the repo: looks the same on offline computers, without npm install. */
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 400; font-display: swap; src: url('./fonts/plex-sans-400.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 500; font-display: swap; src: url('./fonts/plex-sans-500.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Sans'; font-weight: 600; font-display: swap; src: url('./fonts/plex-sans-600.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 400; font-display: swap; src: url('./fonts/plex-mono-400.woff2') format('woff2'); }
 @font-face { font-family: 'IBM Plex Mono'; font-weight: 600; font-display: swap; src: url('./fonts/plex-mono-600.woff2') format('woff2'); }
 
-/* ─── Token warna. Susunan layar sama di dua mode; hanya nilai di sini yang berganti.
-   bg = latar area kosong & tab, surface = panel, border = garis antar panel.
-   Teks (text/muted/status) kontrasnya >= 4.5:1 di atas surface maupun surface-2.   */
+/* ─── Color tokens. The layout is the same in both modes; only the values here change.
+   bg = background of empty areas & tabs, surface = panels, border = lines between panels.
+   Text (text/muted/status) has a contrast >= 4.5:1 on both surface and surface-2.   */
 @layer base {
   :root {
     color-scheme: dark;
@@ -20,7 +20,7 @@
     --surface-2: #2a3038;
     --border: #39414b;
     --border-soft: #2d343d;
-    --branch: #56616e;        /* garis cabang di daftar langkah */
+    --branch: #56616e;        /* branch lines in the step list */
     --text: #d3d9e0;
     --head: #f3f6f9;
     --muted: #9fa9b5;
@@ -32,7 +32,7 @@
     --plan: #2f3740;
     --done: #3a628c;
     --stop: #a62f2f;
-    /* baris atas aplikasi */
+    /* application top bar */
     --bar: #1b1f25;
     --bar-line: #434c57;
     --bar-text: #f3f6f9;
@@ -41,7 +41,7 @@
     --bar-on: #f3f6f9;
     --bar-on-bg: #2f4763;
     --bar-edge: #39414b;
-    /* triplet RGB: dipakai dengan opasitas (bg-good/10) */
+    /* RGB triplets: used with opacity (bg-good/10) */
     --good: 76 195 138;
     --bad: 255 128 128;
     --warn: 240 176 79;
@@ -100,7 +100,7 @@
     color: var(--head);
   }
 
-  /* Fokus keyboard selalu terlihat; klik mouse tidak memunculkannya. */
+  /* Keyboard focus is always visible; mouse clicks do not trigger it. */
   :focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
@@ -117,7 +117,7 @@
   .scroll-thin::-webkit-scrollbar { width: 8px; height: 8px; }
   .scroll-thin::-webkit-scrollbar-thumb { background: var(--border); border-radius: 8px; }
 
-  /* Tabel utama di dalam panel */
+  /* Main tables inside panels */
   .grid-table { @apply w-full border-separate border-spacing-0; }
   .grid-table th, .grid-table td { @apply px-3.5 text-right whitespace-nowrap tabular-nums; }
   .grid-table thead th { @apply sticky top-0 z-10 bg-surface py-[7px] text-[12.5px] font-medium text-muted border-b border-border; }
@@ -126,7 +126,7 @@
   .grid-table tbody tr:last-child > * { @apply border-b-0; }
   .grid-table .l { @apply text-left; }
 
-  /* Langkah test: garis hanya memisahkan transaksi; isinya diikat garis cabang (StepTable.jsx). */
+  /* Test steps: lines only separate transactions; their content is tied by branch lines (StepTable.jsx). */
   .step-table tbody th, .step-table tbody td { @apply border-b-0 py-[5px]; }
   .step-table .step-tx > *, .step-table .step-part > * { @apply border-t border-border-soft py-[7px]; }
   .step-table .step-quiet > * { @apply py-1 text-[13px]; }
@@ -155,7 +155,7 @@
   .prose-doc td { @apply py-2.5 px-3.5 border-b border-border-soft align-top; }
   .prose-doc tr:last-child td { @apply border-b-0; }
   .prose-doc tbody tr:hover td { @apply bg-surface-2; }
-  /* Ligatur font mono bisa menumpuk "...." & "===" di log dan kode */
+  /* Mono ligatures can merge "...." & "===" in logs and code */
   pre, code, .font-mono { font-variant-ligatures: none; }
   .prose-doc code { @apply font-mono text-[12.5px] text-head bg-surface-2 border border-border-soft py-px px-1 rounded-[3px]; }
   .prose-doc pre { @apply relative bg-surface-2 border border-border rounded py-3.5 px-4 overflow-x-auto my-4; }
@@ -172,8 +172,8 @@
   .docs-toc li.lvl3 a { @apply pl-6 text-[12.5px]; }
 }
 
-/* Warna kode di editor. Di luar @layer: nama kelasnya disusun di lib/codeText.js, jadi
-   Tailwind mengira tidak dipakai dan membuangnya. */
+/* Code colors in the editor. Outside @layer: the class names are composed in lib/codeText.js, so
+   Tailwind thinks they are unused and drops them. */
 .c-comment { color: var(--muted); }
 .c-string { color: rgb(var(--good)); }
 .c-number { color: rgb(var(--purple)); }
@@ -181,6 +181,6 @@
 .c-known { color: rgb(var(--cyan)); }
 .c-object { color: rgb(var(--warn)); }
 
-/* Panel yang disempitkan: tombol yang ikonnya sudah jelas tinggal ikonnya. */
+/* Narrowed panels: buttons with self-explanatory icons keep only the icon. */
 .tools { container-type: inline-size; }
 @container (max-width: 820px) { .tool-text { display: none; } }

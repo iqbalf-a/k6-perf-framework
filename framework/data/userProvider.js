@@ -4,30 +4,30 @@ import { watchColumns } from '../utils/watchColumns.js';
 import { isDefaultRule, pickRow, toRule } from './dataRule.js';
 import { attachParams, ruleOfParam } from './params.js';
 
-const warned = {};   // per VU: 1 peringatan per BP + kolom, bukan tiap iterasi
-const memory = {};   // per VU: nilai parameter yang tetap dipakai di iterasi berikutnya, tiap BP
+const warned = {};   // per VU: 1 warning per BP + column, not on every iteration
+const memory = {};   // per VU: constant parameter values reused in later iterations, per BP
 
 export const getData = (dataset, bp) => takeData({ dataset, name: bp }).data;
 
-// `data` untuk iterasi ini: baris CSV ditambah isi `params`, lihat params.js.
-// → { data, row, live }, atau null bila jatah baris VU ini sudah habis.
-//   row : nomor baris CSV utama mulai 1, null = tanpa dataset
-//   live: nama parameter yang nilainya berganti setiap dibaca
+// `data` for this iteration: the CSV row plus the content of `params`, see params.js.
+// → { data, row, live }, or null when this VU's share of rows is used up.
+//   row : row number in the main CSV starting at 1, null = no dataset
+//   live: names of parameters whose value changes on every read
 export function takeData(options) {
     const { name: bp, params = {} } = options;
-    // Cek key-nya, bukan nilainya: `dataset` yang ditulis tapi undefined adalah
-    // kesalahan script, bukan BP tanpa CSV.
+    // Check the key, not its value: a `dataset` that is written but undefined is a
+    // script error, not a BP without a CSV.
     const main = 'dataset' in options ? drawRow(options.dataset, bp, options.dataRule) : null;
     if (main && main.index === null) return null;
 
     const data = { ...main?.data }, drawn = {};
     let done = false, live;
-    // Parameter dari file yang sama dengan aturan yang sama selalu memakai baris yang sama.
+    // Parameters from the same file with the same rule always use the same row.
     const drawCsv = (def, name) => {
         const rule = ruleOfParam(def), key = `${fileId(def.file)}|${JSON.stringify(toRule(rule))}`;
         const { data: row, index } = drawn[key] ??= drawRow(def.file, bp, rule, key);
         if (index === null) { done = true; return {}; }
-        if (!(def.column in row)) exec.test.abort(`[${bp}] parameter ${name}: kolom "${def.column}" tidak ada di CSV. Kolom yang ada: ${Object.keys(row).join(', ')}`);
+        if (!(def.column in row)) exec.test.abort(`[${bp}] parameter ${name}: column "${def.column}" does not exist in the CSV. Available columns: ${Object.keys(row).join(', ')}`);
         return row;
     };
     try {
@@ -38,52 +38,52 @@ export function takeData(options) {
     return { row: main && main.index + 1, live, data: watchColumns(data, main ? missingColumn(bp, data) : missingParam(bp)) };
 }
 
-// Hanya peringatan: kolom opsional (data.x || '') tetap boleh.
+// Only a warning: optional columns (data.x || '') are still allowed.
 const missingColumn = (bp, data) => (col) => {
     const id = `${bp}|${col}`;
     if (warned[id]) return;
     warned[id] = true;
-    console.warn(`[${bp}] kolom "${col}" tidak ada di CSV — data.${col} bernilai undefined. Kolom yang ada: ${Object.keys(data).join(', ')}`);
+    console.warn(`[${bp}] column "${col}" does not exist in the CSV, so data.${col} is undefined. Available columns: ${Object.keys(data).join(', ')}`);
 };
-// BP tanpa CSV: membaca nama yang tidak ada menghentikan test dengan pesan jelas —
-// tanpa ini request terkirim berisi "undefined" dan hasilnya menyesatkan.
+// BP without a CSV: reading a name that does not exist stops the test with a clear message.
+// Otherwise requests would be sent with "undefined" and the results would be misleading.
 const missingParam = (bp) => (col) => {
-    exec.test.abort(`[${bp}] script membaca data.${col}, tapi tidak ada parameter bernama ${col} dan runScript() dipanggil tanpa dataset. Tambahkan ${col} di params, pakai dataset: loadCSV(...), atau hapus pemakaian data.${col}.`);
+    exec.test.abort(`[${bp}] the script reads data.${col}, but there is no parameter named ${col} and runScript() was called without a dataset. Add ${col} to params, use dataset: loadCSV(...), or remove data.${col}.`);
 };
 
 const files = new Map();
 const fileId = (file) => { if (!files.has(file)) files.set(file, files.size + 1); return files.get(file); };
 
-// Satu baris file → { data, index }; index null = jatah VU ini habis.
-// key = kosong untuk dataset utama BP.
+// One row of a file → { data, index }; index null = this VU's share is used up.
+// key = empty for the BP's main dataset.
 function drawRow(dataset, bp, rule, key = '') {
     if (!dataset || dataset.length === 0) {
-        exec.test.abort(`[${bp}] dataset kosong / belum load. Bila BP ini tidak butuh CSV, hapus dataset dari runScript().`);
+        exec.test.abort(`[${bp}] the dataset is empty or not loaded. If this BP does not need a CSV, remove dataset from runScript().`);
     }
     const index = nextIndex(dataset.length, bp, rule, key);
     if (index === null) return { data: null, index };
     const data = dataset[index];
-    if (!data) throw new Error(`[${bp}] data tidak ditemukan! VU=${__VU} idx=${index} total=${dataset.length}`);
+    if (!data) throw new Error(`[${bp}] data not found! VU=${__VU} idx=${index} total=${dataset.length}`);
     return { data, index };
 }
 
-const used = {};   // per VU: { rule, turn, kept, done } tiap BP + file
+const used = {};   // per VU: { rule, turn, kept, done } per BP + file
 
 function nextIndex(rows, bp, given, key) {
     const mine = used[`${bp}|${key}`] ??= { rule: readRule(bp, given), turn: 0, kept: null, done: false };
     const { rule } = mine;
     if (isDefaultRule(rule) && (!key || !TEST_ROW)) return getVuUserIndex(rows);
     if (rule.update === 'once' && mine.kept !== null) return mine.kept;
-    if (!key && TEST_ROW > rows) return getVuUserIndex(rows);   // menghentikan uji dengan pesan yang jelas
+    if (!key && TEST_ROW > rows) return getVuUserIndex(rows);   // stops the test with a clear message
 
     const seat = getSeat();
-    // Uji dari dashboard mulai di baris pilihan; file tambahan boleh lebih pendek dari itu.
+    // A test from the dashboard starts at the chosen row; additional files may be shorter than that.
     const index = pickRow(rule, { rows, ...seat, turn: mine.turn++, skip: Math.max(0, TEST_ROW - 1) % (key ? rows : Infinity) });
     if (index === 'short') {
-        exec.test.abort(`[${bp}] jumlah VU (${seat.vus}) melebihi jumlah data di CSV (${rows}). Tambah data di CSV, kurangi VU, atau ganti aturan "bila baris habis" (end) ke 'cycle'.`);
+        exec.test.abort(`[${bp}] the number of VUs (${seat.vus}) exceeds the number of CSV rows (${rows}). Add rows to the CSV, lower the VUs, or change the "when out of rows" rule (end) to 'cycle'.`);
     }
     if (index === 'done') {
-        if (!mine.done) console.error(`[${bp}] data CSV habis: VU berhenti setelah memakai seluruh jatah barisnya. Tambah data di CSV, atau ganti aturan "bila baris habis" (end) ke 'cycle'.`);
+        if (!mine.done) console.error(`[${bp}] out of CSV data: the VU stopped after using all of its rows. Add rows to the CSV, or change the "when out of rows" rule (end) to 'cycle'.`);
         mine.done = true;
         return null;
     }

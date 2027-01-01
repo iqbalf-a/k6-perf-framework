@@ -1,5 +1,5 @@
-// Ringkasan kecil tiap hasil test, disimpan di samping CSV-nya (results/<nama>.json).
-// Dengan ini daftar hasil dan "dibanding run terakhir" tidak perlu membaca CSV.
+// Small summary of each test result, stored next to its CSV (results/<name>.json).
+// With it, the result list and "vs the last run" do not have to read the CSV.
 import fs from 'fs';
 import path from 'path';
 
@@ -12,7 +12,7 @@ export function describeCsv(csv) {
   return { scenario: m?.[1] ?? null, mode: m?.[2] ?? null };
 }
 
-/* Hasil run yang baru selesai (lihat onFinal di k6Process.js). */
+/* Result of a run that just finished (see onFinal in k6Process.js). */
 export function fromRun({ points, tx, code, stopped, by }) {
   const last = points.at(-1);
   return {
@@ -22,7 +22,7 @@ export function fromRun({ points, tx, code, stopped, by }) {
   };
 }
 
-/* Hasil analisa CSV (run dari CMD, atau CSV lama yang belum punya ringkasan). */
+/* CSV analysis result (a run from CMD, or an old CSV without a summary). */
 export function fromAnalysis({ statCards: sc, timeRange, txTable }) {
   return {
     seconds: Math.round((timeRange.end - timeRange.start) / 1000) + 1, vus: sc.vusMax,
@@ -36,7 +36,7 @@ export function readSummary(dir, csv) {
   try { return JSON.parse(fs.readFileSync(fileOf(dir, csv), 'utf8')); } catch { return null; }
 }
 
-/* Daftar CSV di results/, terbaru dulu. */
+/* CSVs in results/, newest first. */
 export function listResults(dir) {
   let files;
   try { files = fs.readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.csv')); } catch { return []; }
@@ -47,7 +47,7 @@ export function listResults(dir) {
   }).sort((a, b) => b.mtime - a.mtime);
 }
 
-/* Angka per transaksi dari run terakhir dengan scenario & mode yang sama, atau null. */
+/* Figures per transaction from the last run with the same scenario & mode, or null. */
 export function previousRun(dir, scenario, mode) {
   for (const r of listResults(dir)) {
     if (r.scenario !== scenario || r.mode !== mode) continue;

@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Login, hak akses, dan pengaturan pengguna. Dipasang sebelum semua route /api lain:
-// sesudahnya req.user selalu terisi. Sebelum ada pengguna, req.user = OPEN dan
-// dashboard terbuka seperti dipakai sendiri.
+// Sign-in, permissions, and user management. Mounted before all other /api routes:
+// after it, req.user is always set. Before any user exists, req.user = OPEN and the
+// dashboard is open, as for a single user.
 // ─────────────────────────────────────────────────────────────────────────────
 import { Router } from 'express';
 import { isLocalRequest } from '../lib/scriptFiles.js';
@@ -10,7 +10,7 @@ import { temporaryPassword } from '../lib/users.js';
 const COOKIE = 'k6studio';
 const OPEN = { id: null, name: null, role: 'admin', open: true };
 
-// Yang boleh dibuka Pemantau. Selain ini ditolak, termasuk endpoint baru yang lupa didaftarkan.
+// What a Viewer may open. Everything else is rejected, including new endpoints nobody registered here.
 const VIEWER = [
   ['GET', /^\/api\/docs\//], ['GET', /^\/api\/results$/], ['GET', /^\/api\/scenarios(\/detail)?$/],
   ['GET', /^\/api\/run\/(status|live)$/], ['POST', /^\/api\/(upload|parse-path|analyze)$/],
@@ -19,10 +19,10 @@ const viewerMay = (method, path) => VIEWER.some(([m, re]) => m === (method === '
 
 const tokenOf = (req) => /(?:^|;\s*)k6studio=([\w-]+)/.exec(req.get('cookie') || '')?.[1];
 
-/* onDenied(id): orang ini tidak lagi boleh menjalankan test. */
+/* onDenied(id): this person may no longer run tests. */
 export function createUsersRouter({ users, presence, onDenied = () => {} }) {
   const router = Router();
-  const streams = new Set();   // { res, id }: siaran langsung yang harus putus bila aksesnya dicabut
+  const streams = new Set();   // { res, id }: live streams to cut when access is revoked
   const revoke = (id) => { presence.leave(id); for (const s of streams) if (s.id === id) s.res.end(); };
 
   const setCookie = (req, res, token, maxAge) => res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: req.secure, path: '/', maxAge });
@@ -35,27 +35,27 @@ export function createUsersRouter({ users, presence, onDenied = () => {} }) {
     return res.json({ user, open: false });
   });
   router.post('/api/login', route(async (req, res) => {
-    if (!users.enabled) throw Object.assign(new Error('Login belum diaktifkan.'), { status: 409 });
+    if (!users.enabled) throw Object.assign(new Error('Sign-in is not enabled.'), { status: 409 });
     return enter(req, res, await users.login(req.body || {}, req.ip));
   }));
   router.post('/api/setup', route(async (req, res) => {
-    // Hanya dari komputer dashboard: kalau tidak, orang pertama di jaringan bisa mengambil alih.
-    if (!isLocalRequest(req)) throw Object.assign(new Error('Admin pertama hanya bisa dibuat dari komputer yang menjalankan dashboard, lewat http://localhost.'), { status: 403 });
+    // Only from the dashboard computer: otherwise the first person on the network could take over.
+    if (!isLocalRequest(req)) throw Object.assign(new Error('The first admin can only be created from the computer running the dashboard, at http://localhost.'), { status: 403 });
     const entered = await users.setup(req.body || {});
-    revoke(null);   // yang menonton tanpa login harus masuk dulu
+    revoke(null);   // people watching without sign-in have to sign in first
     return enter(req, res, entered);
   }));
 
-  // ── Mulai dari sini harus dikenal ──────────────────────────────────────────
+  // ── From here on the user must be known ────────────────────────────────────
   router.use('/api', (req, res, next) => {
     if (!users.enabled) { req.user = OPEN; return next(); }
     const user = users.whoIs(tokenOf(req));
-    if (!user) return res.status(401).json({ error: 'Silakan login dulu.' });
+    if (!user) return res.status(401).json({ error: 'Please sign in first.' });
     req.user = user;
     const own = /^\/api\/(logout|password)$/.test(req.baseUrl + req.path);
-    if (user.mustChange && !own) return res.status(403).json({ error: 'Ganti password sementara dulu.' });
-    if (user.role === 'pemantau' && !own && !viewerMay(req.method, req.baseUrl + req.path)) {
-      return res.status(403).json({ error: 'Peranmu Pemantau: hanya bisa melihat test dan hasilnya.' });
+    if (user.mustChange && !own) return res.status(403).json({ error: 'Change the temporary password first.' });
+    if (user.role === 'viewer' && !own && !viewerMay(req.method, req.baseUrl + req.path)) {
+      return res.status(403).json({ error: 'Your role is Viewer: you can only view tests and their results.' });
     }
     if (/^\/run\/live\/?$/i.test(req.path)) { const s = { res, id: user.id }; streams.add(s); res.on('close', () => streams.delete(s)); }
     return next();
@@ -64,8 +64,8 @@ export function createUsersRouter({ users, presence, onDenied = () => {} }) {
   router.post('/api/logout', route((req, res) => { users.logout(tokenOf(req)); if (req.user.id) presence.leave(req.user.id); res.clearCookie(COOKIE, { path: '/' }); }));
   router.post('/api/password', route(async (req) => ({ user: await users.changePassword(req.user.id, req.body || {}, tokenOf(req)) })));
 
-  // ── Pengaturan pengguna (admin) ─────────────────────────────────────────────
-  router.use('/api/users', (req, res, next) => (req.user.role === 'admin' && !req.user.open ? next() : res.status(403).json({ error: 'Hanya admin yang bisa mengatur pengguna.' })));
+  // ── User management (admin) ─────────────────────────────────────────────────
+  router.use('/api/users', (req, res, next) => (req.user.role === 'admin' && !req.user.open ? next() : res.status(403).json({ error: 'Only admins can manage users.' })));
   router.get('/api/users', route(() => ({ users: users.list() })));
   router.post('/api/users', route(async (req) => {
     const password = temporaryPassword();
@@ -75,11 +75,11 @@ export function createUsersRouter({ users, presence, onDenied = () => {} }) {
   router.post('/api/users/:id', route((req) => {
     const { name, role, active } = req.body || {};
     const user = users.update(req.params.id, { name, role, active });
-    if (!user.active || user.role === 'pemantau') { revoke(user.id); onDenied(user.id); }
+    if (!user.active || user.role === 'viewer') { revoke(user.id); onDenied(user.id); }
     return { user };
   }));
   router.post('/api/users/:id/reset', route(async (req) => {
-    if (req.params.id === req.user.id) throw Object.assign(new Error('Untuk akunmu sendiri, pakai Ganti password.'), { status: 400 });
+    if (req.params.id === req.user.id) throw Object.assign(new Error('For your own account, use Change password.'), { status: 400 });
     const password = temporaryPassword();
     await users.resetPassword(req.params.id, password);
     revoke(req.params.id);

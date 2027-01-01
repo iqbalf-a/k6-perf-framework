@@ -1,6 +1,6 @@
-// baseHeaders adalah state per-VU. addAutoHeader/deleteAutoHeader memanipulasinya
-// selama test berjalan; buildHeaders membaca snapshot-nya tiap request.
-// Nama header tidak case-sensitive (sesuai HTTP): 'content-type' menimpa 'Content-Type'.
+// baseHeaders is per-VU state. addAutoHeader/deleteAutoHeader change it while the test
+// runs; buildHeaders reads a snapshot for every request.
+// Header names are case-insensitive (per HTTP): 'content-type' overrides 'Content-Type'.
 const _defaults = {
     'Accept':          'application/json, text/plain, */*',
     'Accept-Encoding': 'gzip, deflate, br',
@@ -25,14 +25,14 @@ function setHeader(headers, key, value) {
     headers[key] = value;
 }
 
-// Header untuk satu request berikutnya saja (web_add_header), lalu terhapus sendiri.
+// Header for the next request only (web_add_header), then removed automatically.
 let nextHeaders = {};
 
 export function addHeader(key, value) {
     setHeader(nextHeaders, key, value);
 }
 
-// Dipanggil api(): header dari addHeader dipakai request ini. `headers` di api() tetap menang.
+// Called by api(): headers from addHeader are used by this request. `headers` in api() still win.
 export function withNextHeaders(request) {
     if (!Object.keys(nextHeaders).length) return request;
     const headers = nextHeaders;
@@ -41,7 +41,7 @@ export function withNextHeaders(request) {
     return { ...request, headers };
 }
 
-// Header untuk semua request sesudahnya (web_add_auto_header).
+// Header for all following requests (web_add_auto_header).
 export function addAutoHeader(key, value) {
     setHeader(baseHeaders, key, value);
 }
@@ -50,15 +50,15 @@ export function deleteAutoHeader(key) {
     removeHeader(baseHeaders, key);
 }
 
-// Kembalikan ke state awal: header tambahan dibuang, header default yang sempat
-// ditimpa/dihapus dipulihkan. Dipanggil runScript() di akhir tiap iterasi.
+// Back to the initial state: added headers are dropped, default headers that were
+// overridden/deleted are restored. Called by runScript() at the end of every iteration.
 export function clearAutoHeaders() {
     for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];
     Object.assign(baseHeaders, _defaults);
     nextHeaders = {};
 }
 
-// Dipakai runScript({ init }): simpan & pulihkan header hasil login.
+// Used by runScript({ init }): store & restore headers set by the login.
 export const snapshotHeaders = () => ({ ...baseHeaders });
 export function restoreHeaders(saved) {
     for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];

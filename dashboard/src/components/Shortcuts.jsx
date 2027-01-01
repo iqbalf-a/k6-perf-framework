@@ -4,15 +4,15 @@ import { Icon } from './Icon.jsx';
 import { Modal } from './common.jsx';
 
 const GROUPS = [
-  ['Di mana saja', [['Ctrl+K', 'Cari nama, isi script, hasil test, atau panduan'], ['Ctrl+S', 'Simpan file yang sedang dibuka'], ['?', 'Daftar ini'], ['Esc', 'Tutup dialog, atau batalkan isian yang sedang diubah']]],
-  ['Script, tampilan Tree', [['↑ ↓ ← →', 'Pindah, buka, dan tutup cabang'], ['Alt+↑ / Alt+↓', 'Geser langkah'], ['Ctrl+/', 'Nonaktifkan atau aktifkan langkah'], ['Delete', 'Hapus langkah'], ['Enter', 'Tulis isian ke kode'], ['Ctrl+Enter', 'Sama, untuk isian beberapa baris']]],
-  ['Script, tampilan Kode', [['Ctrl+Spasi', 'Tampilkan saran'], ['Enter / Tab', 'Pakai saran'], ['Ctrl+F / Ctrl+H', 'Cari / cari dan ganti'], ['F3 / Shift+F3', 'Hasil berikutnya / sebelumnya'], ['Ctrl+/', 'Jadikan komentar, atau kembalikan'], ['Shift+Alt+F', 'Rapikan indentasi'], ['Ctrl+Z', 'Urungkan']]],
-  ['Panel', [['Tarik tepinya', 'Ubah lebar atau tinggi panel'], ['Klik dua kali tepinya', 'Kembali ke ukuran semula']]],
+  ['Anywhere', [['Ctrl+K', 'Search names, script content, test results, or the guide'], ['Ctrl+S', 'Save the open file'], ['?', 'This list'], ['Esc', 'Close the dialog, or discard the field being edited']]],
+  ['Script, Tree view', [['↑ ↓ ← →', 'Move, expand, and collapse branches'], ['Alt+↑ / Alt+↓', 'Move step'], ['Ctrl+/', 'Disable or enable step'], ['Delete', 'Delete step'], ['Enter', 'Write the field to the code'], ['Ctrl+Enter', 'Same, for multi-line fields']]],
+  ['Script, Code view', [['Ctrl+Space', 'Show suggestions'], ['Enter / Tab', 'Accept suggestion'], ['Ctrl+F / Ctrl+H', 'Find / find and replace'], ['F3 / Shift+F3', 'Next / previous result'], ['Ctrl+/', 'Comment or uncomment'], ['Shift+Alt+F', 'Format indentation'], ['Ctrl+Z', 'Undo']]],
+  ['Panels', [['Drag the edge', 'Resize the panel'], ['Double-click the edge', 'Restore the original size']]],
 ];
 
 export const Shortcuts = ({ onClose }) => (
-  <Modal label="Shortcut" onClose={onClose} className="w-[760px] max-w-[calc(100vw-32px)]">
-    <div className="flex items-center justify-between pl-5 pr-3 h-[52px] border-b border-border"><h2 className="m-0 text-[16px] font-semibold text-head">Shortcut</h2><button type="button" className={BTN_ICON} aria-label="Tutup" onClick={onClose}><Icon name="x" /></button></div>
+  <Modal label="Shortcuts" onClose={onClose} className="w-[760px] max-w-[calc(100vw-32px)]">
+    <div className="flex items-center justify-between pl-5 pr-3 h-[52px] border-b border-border"><h2 className="m-0 text-[16px] font-semibold text-head">Shortcuts</h2><button type="button" className={BTN_ICON} aria-label="Close" onClick={onClose}><Icon name="x" /></button></div>
     <div className="columns-2 gap-9 p-5">
       {GROUPS.map(([title, rows]) => (
         <section key={title} className="break-inside-avoid mb-5">

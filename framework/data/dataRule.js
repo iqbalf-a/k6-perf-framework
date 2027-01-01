@@ -1,16 +1,16 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Aturan pengambilan baris CSV — fungsi MURNI (tanpa import k6), dipakai engine
-// saat run dan dashboard saat menghitung cukup tidaknya baris, jadi hasilnya sama.
+// CSV row rules: PURE functions (no k6 import), used by the engine during a run and by
+// the dashboard to compute whether there are enough rows, so the results agree.
 //
 //   dataRule: { next: 'unique', update: 'iteration', end: 'abort' }
 //
-// Padanannya di LoadRunner VuGen (jendela Parameter):
+// Equivalents in LoadRunner VuGen (Parameter window):
 //   next   Select next row      : unique | sequential | random
 //   update Update value on      : once | iteration
 //   end    When out of values   : abort | cycle | last
 //
-// Satu aturan berlaku untuk seluruh baris, bukan per kolom, supaya username dan
-// password selalu berasal dari baris yang sama.
+// One rule applies to the whole row, not per column, so the username and password
+// always come from the same row.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const RULE_VALUES = {
@@ -19,13 +19,13 @@ export const RULE_VALUES = {
     end:    ['abort', 'cycle', 'last'],
 };
 
-// Lengkapi & periksa aturan. Tanpa dataRule: satu baris tetap untuk tiap VU.
+// Complete & check the rule. Without dataRule: one fixed row per VU.
 export function toRule(rule) {
     if (rule === undefined || rule === null) return { next: 'unique', update: 'once', end: 'abort' };
-    if (typeof rule !== 'object') throw new Error("dataRule harus berupa object, mis. { next: 'unique', update: 'iteration' }");
+    if (typeof rule !== 'object') throw new Error("dataRule must be an object, e.g. { next: 'unique', update: 'iteration' }");
     for (const [key, value] of Object.entries(rule)) {
-        if (!RULE_VALUES[key]) throw new Error(`dataRule.${key} tidak dikenal. Pilihannya: ${Object.keys(RULE_VALUES).join(', ')}`);
-        if (value !== undefined && !RULE_VALUES[key].includes(value)) throw new Error(`dataRule.${key} = '${value}' tidak dikenal. Pilihannya: ${RULE_VALUES[key].join(', ')}`);
+        if (!RULE_VALUES[key]) throw new Error(`Unknown dataRule.${key}. Options: ${Object.keys(RULE_VALUES).join(', ')}`);
+        if (value !== undefined && !RULE_VALUES[key].includes(value)) throw new Error(`Unknown dataRule.${key} = '${value}'. Options: ${RULE_VALUES[key].join(', ')}`);
     }
     const next = rule.next ?? 'unique';
     return { next, update: rule.update ?? 'once', end: rule.end ?? (next === 'unique' ? 'abort' : 'cycle') };
@@ -33,17 +33,17 @@ export function toRule(rule) {
 
 export const isDefaultRule = (r) => r.next === 'unique' && r.update === 'once' && r.end === 'abort';
 
-// Jatah baris tiap VU. Unique + iteration: file dibagi rata, jadi satu baris tidak
-// pernah dipakai dua VU. Sisa pembagian tidak dipakai, sama seperti LoadRunner.
+// Each VU's share of rows. Unique + iteration: the file is divided evenly, so no row is
+// ever used by two VUs. The remainder is not used, same as LoadRunner.
 export function rowsPerVu({ next, update }, rows, vus) {
     if (next !== 'unique') return rows;
     return update === 'once' ? 1 : Math.max(1, Math.floor(rows / Math.max(1, vus)));
 }
 
-// Baris untuk satu iterasi.
-//   vu   : urutan VU di dalam BP-nya, mulai 0     vus  : jumlah VU BP itu
-//   turn : iterasi ke berapa, mulai 0             skip : mulai dari baris ini (Uji dari dashboard)
-// → index baris, 'short' (baris kurang dari jumlah VU), atau 'done' (jatah VU ini habis)
+// Row for one iteration.
+//   vu   : VU order within its BP, starting at 0   vus  : number of VUs of that BP
+//   turn : iteration number, starting at 0         skip : start from this row (test from the dashboard)
+// → row index, 'short' (fewer rows than VUs), or 'done' (this VU's share is used up)
 export function pickRow(rule, { rows, vu = 0, vus = 1, turn = 0, skip = 0, random = Math.random }) {
     const { next, update, end } = rule;
     if (next === 'random') return Math.min(rows - 1, Math.floor(random() * rows));

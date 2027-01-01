@@ -14,8 +14,8 @@ const Meter = ({ label, used, value, sub, high }) => (
   </div>
 );
 
-/* Keadaan komputer dashboard, untuk admin. k6 berjalan di komputer yang sama: bila CPU atau
-   memorinya habis, angka response time ikut naik. */
+/* State of the dashboard computer, for admins. k6 runs on the same computer: when its CPU or
+   memory is exhausted, response times go up as well. */
 export function ServerStatus({ active }) {
   const [s, setS] = React.useState(null);
   const [error, setError] = React.useState('');
@@ -23,20 +23,20 @@ export function ServerStatus({ active }) {
     if (!active) return undefined;
     const load = () => { if (!document.hidden) getJson('/api/server').then((d) => { setS((old) => ({ ...d, cpu: d.cpu ?? old?.cpu ?? null })); setError(''); }).catch((e) => setError(e.message)); };
     load();
-    const first = setTimeout(load, 1200), timer = setInterval(load, 5000);   // CPU dihitung dari jarak dua pembacaan
+    const first = setTimeout(load, 1200), timer = setInterval(load, 5000);   // CPU is computed from the interval between two readings
     return () => { clearTimeout(first); clearInterval(timer); };
   }, [active]);
-  if (!s) return <Panel title="Komputer dashboard">{error && <Notice className="m-2">{error}</Notice>}</Panel>;
+  if (!s) return <Panel title="Dashboard host">{error && <Notice className="m-2">{error}</Notice>}</Panel>;
   const mem = 100 - (s.memory.free / s.memory.total) * 100, full = s.disk && s.disk.free < 5 * GB;
   return (
-    <Panel title="Komputer dashboard" actions={<span className="text-muted truncate">{s.host}</span>}>
+    <Panel title="Dashboard host" actions={<span className="text-muted truncate">{s.host}</span>}>
       {error && <Notice className="m-2">{error}</Notice>}
-      {(s.cpu >= 85 || mem >= 92) && <Notice tone="warn" className="m-2">Komputer ini hampir penuh. Bila test sedang berjalan, response time bisa tercatat lebih lambat dari sebenarnya.</Notice>}
-      {full && <Notice tone="warn" className="m-2">Sisa disk di bawah 5 GB. CSV hasil test bisa terpotong.</Notice>}
-      <Meter label="CPU" used={s.cpu ?? 0} value={s.cpu == null ? 'Mengukur…' : `${s.cpu}%`} sub={`${s.cores} core`} high={s.cpu >= 85} />
-      <Meter label="Memori" used={mem} value={`${Math.round(mem)}%`} sub={`${fmtBytes(s.memory.free)} tersisa dari ${fmtBytes(s.memory.total)}. Dashboard memakai ${fmtBytes(s.app)}.`} high={mem >= 92} />
-      {s.disk && <Meter label="Disk" used={100 - (s.disk.free / s.disk.total) * 100} value={`${fmtBytes(s.disk.free)} tersisa`} sub={`Folder results berisi ${fmtBytes(s.results)}.`} high={full} />}
-      <p className="m-0 px-3.5 py-2.5 border-t border-border-soft text-muted">Dashboard menyala {fmtSpan(s.uptime)}, Node.js {s.node.slice(1)}.</p>
+      {(s.cpu >= 85 || mem >= 92) && <Notice tone="warn" className="m-2">This computer is almost at capacity. If a test is running, response times may be recorded as slower than they really are.</Notice>}
+      {full && <Notice tone="warn" className="m-2">Less than 5 GB of disk space left. Test result CSVs may be truncated.</Notice>}
+      <Meter label="CPU" used={s.cpu ?? 0} value={s.cpu == null ? 'Measuring…' : `${s.cpu}%`} sub={`${s.cores} cores`} high={s.cpu >= 85} />
+      <Meter label="Memory" used={mem} value={`${Math.round(mem)}%`} sub={`${fmtBytes(s.memory.free)} free of ${fmtBytes(s.memory.total)}. The dashboard uses ${fmtBytes(s.app)}.`} high={mem >= 92} />
+      {s.disk && <Meter label="Disk" used={100 - (s.disk.free / s.disk.total) * 100} value={`${fmtBytes(s.disk.free)} free`} sub={`The results folder holds ${fmtBytes(s.results)}.`} high={full} />}
+      <p className="m-0 px-3.5 py-2.5 border-t border-border-soft text-muted">Dashboard uptime {fmtSpan(s.uptime)}, Node.js {s.node.slice(1)}.</p>
     </Panel>
   );
 }

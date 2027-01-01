@@ -1,18 +1,18 @@
 import { marked } from 'marked';
 
-// Blok "::: tip … :::" (sintaks VitePress) → blockquote berjudul.
-const TITLES = { tip: 'Tips', info: 'Info', warning: 'Perhatian', danger: 'Penting' };
+// "::: tip … :::" blocks (VitePress syntax) → blockquote with a title.
+const TITLES = { tip: 'Tip', info: 'Info', warning: 'Caution', danger: 'Important' };
 const containers = (md) => md.replace(/^::: *(\w+) *(.*)\n([\s\S]*?)^::: *$/gm, (m, type, title, body) =>
   `> **${title || TITLES[type] || type}**\n>\n${body.trim().split('\n').map((l) => `> ${l}`).join('\n')}\n`);
 
-/* Render markdown → { html, toc }. Heading diberi id untuk daftar isi. */
+/* Renders markdown → { html, toc }. Headings get an id for the table of contents. */
 export function renderMarkdown(md) {
   const div = document.createElement('div');
   div.innerHTML = marked.parse(containers(md));
   const used = new Set();
   const toc = [];
   div.querySelectorAll('h1,h2,h3,h4,h5,h6').forEach((h) => {
-    const base = h.textContent.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w-]/g, '') || 'bagian';
+    const base = h.textContent.toLowerCase().trim().replace(/\s+/g, '-').replace(/[^\w-]/g, '') || 'section';
     let id = base;
     for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
     used.add(id);
@@ -36,7 +36,7 @@ export const stripMd = (md) => String(md || '')
   .replace(/\s+/g, ' ')
   .trim();
 
-// Link di dalam docs → { path, hash } bila menuju halaman docs; null = bukan docs.
+// A link inside the docs → { path, hash } when it leads to a docs page; null = not docs.
 export function resolveDocLink(currentPath, href, known) {
   if (!href) return null;
   const url = new URL(href, `http://docs.local/${currentPath}`);

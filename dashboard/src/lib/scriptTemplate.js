@@ -1,8 +1,8 @@
-/* Step hasil import → isi file script BP. Fungsi murni. */
+/* Imported steps → content of a BP script file. Pure functions. */
 export const hasBody = (method) => ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
-// Nama BP dipakai sebagai nama function & folder → harus identifier JS valid.
-export const toIdent = (s, fallback = 'BP001_NamaBP') => {
+// The BP name is used as a function & folder name → must be a valid JS identifier.
+export const toIdent = (s, fallback = 'BP001_Name') => {
   const id = String(s || '').trim().replace(/[^a-zA-Z0-9_]+/g, '_');
   if (!id || /^_+$/.test(id)) return fallback;
   return /^\d/.test(id) ? `BP${id}` : id;
@@ -11,10 +11,10 @@ export const quote = (s) => `'${JSON.stringify(String(s)).slice(1, -1).replace(/
 const template = (s) => `\`${s.replace(/\\/g, '\\\\').replace(/`/g, '\\`')}\``;
 const textOrTemplate = (s) => (s.includes('${') ? template(s) : quote(s));
 
-/* Isian Extract, satu per baris:
-     authToken = $.data.token
-     sessionId = header X-Session-Id
-     csrf      = /name="_csrf" value="([^"]+)"/        → { items, bad: baris tak terbaca } */
+/* Extract field, one per line:
+       authToken = $.data.token
+       sessionId = header X-Session-Id
+       csrf      = /name="_csrf" value="([^"]+)"/        → { items, bad: unreadable lines } */
 export function parseExtract(text) {
   const items = [], bad = [];
   for (const line of String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
@@ -28,7 +28,7 @@ export function parseExtract(text) {
   return { items, bad };
 }
 
-/* Isian header per step, satu per baris: "Authorization: Bearer ${session.authToken}" */
+/* Headers of a step, one per line: "Authorization: Bearer ${session.authToken}" */
 export function parseHeaderLines(text) {
   const items = [], bad = [];
   for (const line of String(text || '').split('\n').map((l) => l.trim()).filter(Boolean)) {
@@ -39,12 +39,12 @@ export function parseHeaderLines(text) {
   return { items, bad };
 }
 
-// Rapikan indentasi body multi-baris; template literal dibiarkan karena spasinya bagian dari isi.
+// Fix the indentation of a multi-line body; template literals are left alone because their spaces are content.
 const indentBody = (s) => (s.includes('`') ? s : s.replace(/\n/g, `\n${' '.repeat(20)}`));
 
 function renderApi(item) {
   const lines = [
-    ...(item.name ? [`name: ${quote(item.name)},`] : []), // kosong = framework memakai path
+    ...(item.name ? [`name: ${quote(item.name)},`] : []), // empty = the framework uses the path
     `url: ${textOrTemplate(item.path)},`,
     `method: '${item.method || 'GET'}',`,
   ];
@@ -70,7 +70,7 @@ ${step.apis.map((a) => renderApi(a)).join('\n\n')}
             });
             sleep(${thinkOf(step)});`).join('\n\n');
 
-  return `// File: workspace/scripts/${channel || 'NamaProject'}/${bp}/${bp}.js
+  return `// File: workspace/scripts/${channel || 'ProjectName'}/${bp}/${bp}.js
 import { sleep } from 'k6';
 import {
     runScript, transaction, api${autoHeader},
@@ -87,13 +87,13 @@ export function ${bp}() {
 }
 
 export const parses = (source) => {
-  try { new Function(`"use strict";${source}`); return null; } // hanya di-parse, tidak dijalankan
+  try { new Function(`"use strict";${source}`); return null; } // only parsed, never executed
   catch (e) { return e.message; }
 };
-/* Pesan error sintaks satu file script, atau null. */
+/* Syntax error message of a script file, or null. */
 export const moduleError = (code) => parses(code
   .replace(/^import\b[^'"]*(['"])[^'"\n]*\1/gm, '')
-  .replace(/^(\s*)export\s+default\b/gm, '$1_=')   // function-nya boleh tanpa nama
+  .replace(/^(\s*)export\s+default\b/gm, '$1_=')   // the function may be anonymous
   .replace(/^(\s*)export\s+(?=\w)/gm, '$1')
   .replace(/^(\s*)export\s*\{[^}]*\}/gm, '$1')
   .replace(/\bimport\.meta\b/g, '({})'));

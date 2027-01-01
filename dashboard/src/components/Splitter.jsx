@@ -2,21 +2,21 @@ import React from 'react';
 import { createStore, useStore } from '../lib/store.js';
 import { cx } from '../lib/ui.js';
 
-/* Ukuran panel yang digeser sendiri, disimpan di browser ini. null = ukuran bawaan. */
+/* Size of a panel resized by the user, stored in this browser. null = default size. */
 const KEY = 'panel-sizes';
 const read = () => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch { return {}; } };
 const sizes = createStore(read());
 export const useSize = (id) => useStore(sizes, (s) => s[id] ?? null);
 function setSize(id, px) {
   sizes.set({ [id]: px === null ? undefined : Math.round(px) });
-  try { localStorage.setItem(KEY, JSON.stringify(sizes.get())); } catch { /* penyimpanan browser penuh atau dimatikan */ }
+  try { localStorage.setItem(KEY, JSON.stringify(sizes.get())); } catch { /* browser storage is full or disabled */ }
 }
 
-/* Garis yang bisa digeser di tepi panel. Induknya harus `relative` dan seukuran panel itu.
-   room: ruang yang harus tersisa di sebelahnya · edge: tepi tempat garisnya. Panah menggeser 16px, klik dua kali kembali ke ukuran bawaan. */
+/* A draggable line at the edge of a panel. Its parent must be `relative` and the same size as the panel.
+   room: space that must remain next to it · edge: side the line is on. Arrow keys move 16px, double-click restores the default size. */
 export function Splitter({ id, edge, label, min = 160, max = 900, room = 460 }) {
   const ref = React.useRef(null);
-  const [held, setHeld] = React.useState(null);     // { from: posisi mouse, size }
+  const [held, setHeld] = React.useState(null);     // { from: mouse position, size }
   const row = edge === 'top', sign = edge === 'right' ? 1 : -1;
   const size = useSize(id);
   const now = () => { const r = ref.current.parentElement.getBoundingClientRect(); return row ? r.height : r.width; };
@@ -27,7 +27,7 @@ export function Splitter({ id, edge, label, min = 160, max = 900, room = 460 }) 
     if (step) { e.preventDefault(); setSize(id, limit(now() + step * sign)); } else if (e.key === 'Home') { e.preventDefault(); setSize(id, null); }
   };
   return (
-    <div ref={ref} role="separator" tabIndex={0} aria-label={label} aria-orientation={row ? 'horizontal' : 'vertical'} aria-valuemin={min} aria-valuemax={max} aria-valuenow={size ?? undefined} title={`${label}. Klik dua kali untuk ukuran semula.`}
+    <div ref={ref} role="separator" tabIndex={0} aria-label={label} aria-orientation={row ? 'horizontal' : 'vertical'} aria-valuemin={min} aria-valuemax={max} aria-valuenow={size ?? undefined} title={`${label}. Double-click to restore the original size.`}
       onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setHeld({ from: at(e), size: now() }); }}
       onPointerMove={(e) => held && setSize(id, limit(held.size + (at(e) - held.from) * sign))}
       onPointerUp={() => setHeld(null)} onPointerCancel={() => setHeld(null)} onDoubleClick={() => setSize(id, null)} onKeyDown={onKeyDown}
@@ -36,5 +36,5 @@ export function Splitter({ id, edge, label, min = 160, max = 900, room = 460 }) 
   );
 }
 
-/* Panel samping yang lebarnya bisa digeser dari tepi kirinya. */
+/* Side panel whose width can be dragged from its left edge. */
 export const Resizable = ({ id, label, min, room, children }) => <div className="relative grid min-w-0 min-h-0"><Splitter id={id} edge="left" label={label} min={min} room={room} />{children}</div>;

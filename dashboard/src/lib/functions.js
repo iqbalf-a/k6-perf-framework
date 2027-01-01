@@ -1,76 +1,76 @@
-/* Fungsi framework yang dipakai di script: saran editor, daftar fungsi, dan nilai otomatis.
-   Fungsi baru di framework/index.js cukup ditambahkan di sini. */
+/* Framework functions used in scripts: editor suggestions, function list, and dynamic values.
+   A new function in framework/index.js only needs to be added here. */
 import * as dates from '../../../framework/utils/dateHelper.js';
 import * as random from '../../../framework/utils/random.js';
 import { ensureImport } from './scriptTree.js';
 
-// nama: [sisipan, penjelasan, contoh]. $0 = letak kursor sesudah disisipkan
+// name: [insertion, description, example]. $0 = cursor position after inserting
 export const GROUPS = [
-  ['Alur test', {
-    transaction:   ["transaction('$0', () => {\n    \n});", 'Kelompok request yang diukur bersama', "transaction('BP001_01_Login', () => {\n    api({ url: '/api/login', method: 'POST' });\n});"],
-    api:           ["api({\n    url: '$0',\n    method: 'GET',\n});", 'Kirim satu request', "api({\n    url: `/api/orders/${session.orderId}`,\n    method: 'PUT',\n    body: { qty: 2 },\n    expectedStatus: [200, 204],\n});"],
-    batch:         ['batch(() => {\n    $0\n});', 'Kirim beberapa request bersamaan', "batch(() => {\n    api({ url: '/api/menu' });\n    api({ url: '/api/promo' });\n});"],
-    think:         ['think($0);', 'Jeda, dalam detik', 'think(2);      // tetap 2 detik\nthink(1, 3);   // acak 1 sampai 3 detik'],
-    addAutoHeader: ["addAutoHeader('$0', );", 'Header di semua request sesudahnya', "addAutoHeader('Authorization', `Bearer ${session.token}`);"],
-    addHeader:     ["addHeader('$0', );", 'Header di satu request berikutnya saja', "addHeader('X-Idempotency-Key', uuid());\napi({ url: '/api/transfer', method: 'POST' });   // hanya request ini"],
-    deleteAutoHeader: ["deleteAutoHeader('$0');", 'Hentikan satu header otomatis', "deleteAutoHeader('Authorization');"],
-    clearAutoHeaders: ['clearAutoHeaders();', 'Hentikan semua header otomatis', 'clearAutoHeaders();'],
-    IterationAbortError: ["IterationAbortError('$0')", 'Hentikan iterasi: throw new IterationAbortError(alasan)', "if (!session.orderId) throw new IterationAbortError('order kosong');"],
-    runScript:     ["runScript({ name: '$0', parameter, fn: (data, session) => {\n    \n} });", 'Jalankan satu BP', "runScript({\n    name: 'BP001', parameter, dataset,\n    fn: (data, session) => { … },\n});"],
-    loadCSV:       ["loadCSV(import.meta.resolve('./$0'))", 'Muat data CSV', "const dataset = loadCSV(import.meta.resolve('./BP001_data.csv'));"],
+  ['Test flow', {
+    transaction:   ["transaction('$0', () => {\n    \n});", 'A group of requests measured together', "transaction('BP001_01_Login', () => {\n    api({ url: '/api/login', method: 'POST' });\n});"],
+    api:           ["api({\n    url: '$0',\n    method: 'GET',\n});", 'Send one request', "api({\n    url: `/api/orders/${session.orderId}`,\n    method: 'PUT',\n    body: { qty: 2 },\n    expectedStatus: [200, 204],\n});"],
+    batch:         ['batch(() => {\n    $0\n});', 'Send several requests at the same time', "batch(() => {\n    api({ url: '/api/menu' });\n    api({ url: '/api/promo' });\n});"],
+    think:         ['think($0);', 'Think time, in seconds', 'think(2);      // always 2 seconds\nthink(1, 3);   // random, 1 to 3 seconds'],
+    addAutoHeader: ["addAutoHeader('$0', );", 'Header for all following requests', "addAutoHeader('Authorization', `Bearer ${session.token}`);"],
+    addHeader:     ["addHeader('$0', );", 'Header for the next request only', "addHeader('X-Idempotency-Key', uuid());\napi({ url: '/api/transfer', method: 'POST' });   // this request only"],
+    deleteAutoHeader: ["deleteAutoHeader('$0');", 'Stop one auto header', "deleteAutoHeader('Authorization');"],
+    clearAutoHeaders: ['clearAutoHeaders();', 'Stop all auto headers', 'clearAutoHeaders();'],
+    IterationAbortError: ["IterationAbortError('$0')", 'Stop the iteration: throw new IterationAbortError(reason)', "if (!session.orderId) throw new IterationAbortError('empty order');"],
+    runScript:     ["runScript({ name: '$0', parameter, fn: (data, session) => {\n    \n} });", 'Run one BP', "runScript({\n    name: 'BP001', parameter, dataset,\n    fn: (data, session) => { … },\n});"],
+    loadCSV:       ["loadCSV(import.meta.resolve('./$0'))", 'Load CSV data', "const dataset = loadCSV(import.meta.resolve('./BP001_data.csv'));"],
   }],
-  ['Tanggal', {
-    today:         ["today('$0')", 'Tanggal atau jam sekarang', "today('YYYY-MM-DD')           // 2026-03-31\ntoday('YYYY-MM-DD HH:mm:ss')"],
-    daysAgo:       ['daysAgo($0)', 'Tanggal n hari lalu', "daysAgo(7, 'DD/MM/YYYY')"],
-    daysAhead:     ['daysAhead($0)', 'Tanggal n hari lagi', "daysAhead(1, 'YYYY-MM-DD')"],
-    yesterday:     ["yesterday('$0')", 'Tanggal kemarin', "yesterday('YYYY-MM-DD')"],
-    startOfMonth:  ["startOfMonth('$0')", 'Tanggal 1 bulan ini', "startOfMonth('YYYY-MM-DD')"],
-    endOfMonth:    ["endOfMonth('$0')", 'Tanggal terakhir bulan ini', "endOfMonth('YYYY-MM-DD')"],
-    startOfYear:   ["startOfYear('$0')", '1 Januari tahun ini', "startOfYear('YYYY-MM-DD')"],
-    endOfYear:     ["endOfYear('$0')", '31 Desember tahun ini', "endOfYear('YYYY-MM-DD')"],
-    customDate:    ['customDate($0)', 'Tulis tanggal lain dengan format pilihan', "customDate(session.expiredAt, 'DD MMM YYYY')"],
+  ['Dates', {
+    today:         ["today('$0')", 'Current date or time', "today('YYYY-MM-DD')           // 2026-03-31\ntoday('YYYY-MM-DD HH:mm:ss')"],
+    daysAgo:       ['daysAgo($0)', 'Date n days ago', "daysAgo(7, 'DD/MM/YYYY')"],
+    daysAhead:     ['daysAhead($0)', 'Date n days from now', "daysAhead(1, 'YYYY-MM-DD')"],
+    yesterday:     ["yesterday('$0')", 'Yesterday\'s date', "yesterday('YYYY-MM-DD')"],
+    startOfMonth:  ["startOfMonth('$0')", 'First day of this month', "startOfMonth('YYYY-MM-DD')"],
+    endOfMonth:    ["endOfMonth('$0')", 'Last day of this month', "endOfMonth('YYYY-MM-DD')"],
+    startOfYear:   ["startOfYear('$0')", 'January 1 of this year', "startOfYear('YYYY-MM-DD')"],
+    endOfYear:     ["endOfYear('$0')", 'December 31 of this year', "endOfYear('YYYY-MM-DD')"],
+    customDate:    ['customDate($0)', 'Write another date in a chosen format', "customDate(session.expiredAt, 'DD MMM YYYY')"],
   }],
-  ['Nilai acak dan unik', {
-    uniqueNumber:  ["uniqueNumber('$0')", 'Nomor yang tidak pernah berulang, 16 digit', "uniqueNumber()        // 0314159265350007\nuniqueNumber('REF')   // diawali REF"],
-    uuid:          ['uuid()', 'UUID acak', "headers: { 'X-Request-Id': uuid() },"],
-    randomInt:     ['randomInt($0)', 'Angka acak: dari, sampai', 'randomInt(1, 10)   // 10 ikut'],
-    randomItem:    ['randomItem($0)', 'Satu isi acak dari daftar', "randomItem(['BCA', 'BNI', 'BRI'])"],
-    randomString:  ['randomString($0)', 'Teks acak sepanjang n', "randomString(8)                // huruf kecil dan angka\nrandomString(6, '0123456789')  // angka saja"],
+  ['Random and unique values', {
+    uniqueNumber:  ["uniqueNumber('$0')", 'A number that never repeats, 16 digits', "uniqueNumber()        // 0314159265350007\nuniqueNumber('REF')   // starts with REF"],
+    uuid:          ['uuid()', 'Random UUID', "headers: { 'X-Request-Id': uuid() },"],
+    randomInt:     ['randomInt($0)', 'Random number: from, to', 'randomInt(1, 10)   // 10 included'],
+    randomItem:    ['randomItem($0)', 'One random item from a list', "randomItem(['BCA', 'BNI', 'BRI'])"],
+    randomString:  ['randomString($0)', 'Random text of length n', "randomString(8)                // lowercase letters and digits\nrandomString(6, '0123456789')  // digits only"],
   }],
-  ['Lainnya', {
-    basicAuth:     ['basicAuth($0)', 'Nilai header Basic dari username, password', "addAutoHeader('Authorization', `Basic ${basicAuth(data.user, data.pass)}`);"],
-    jsonpath:      ['jsonpath($0)', 'Ambil nilai dari object dengan JSONPath', "const res = api({ url: '/api/orders' });\nconst first = jsonpath(res.json(), '$.data[0].id');"],
-    getSession:    ['getSession()', 'Object session VU ini, untuk dipakai di luar runScript', 'const session = getSession();'],
+  ['Other', {
+    basicAuth:     ['basicAuth($0)', 'Basic header value from username, password', "addAutoHeader('Authorization', `Basic ${basicAuth(data.user, data.pass)}`);"],
+    jsonpath:      ['jsonpath($0)', 'Get a value from an object with JSONPath', "const res = api({ url: '/api/orders' });\nconst first = jsonpath(res.json(), '$.data[0].id');"],
+    getSession:    ['getSession()', 'This VU\'s session object, for use outside runScript', 'const session = getSession();'],
   }],
 ];
 export const FRAMEWORK = Object.assign({}, ...GROUPS.map(([, table]) => table));
 
-// ── Nilai otomatis: dipilih lewat isian, tanpa menulis kode ──────────────────
+// ── Dynamic values: chosen through fields, without writing code ──────────────
 export const DATE_FORMATS = ['YYYY-MM-DD', 'YYYY/MM/DD', 'DD/MM/YYYY', 'DD-MM-YYYY', 'YYYYMMDD', 'DD MMM YYYY', 'YYYY-MM-DD HH:mm:ss', 'YYYY-MM-DDTHH:mm:ss', 'YYYY-MM-DDTHH:mm:ss+07:00', 'YYYYMMDDHHmmss', 'HH:mm:ss', 'HHmmss'];
 const q = (s) => `'${String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-const int = (v, min) => { const n = Math.floor(Number(v)); if (!String(v).trim() || !Number.isFinite(n) || n < min) throw new Error(`Isi angka bulat, minimal ${min}.`); return n; };
+const int = (v, min) => { const n = Math.floor(Number(v)); if (!String(v).trim() || !Number.isFinite(n) || n < min) throw new Error(`Enter a whole number, at least ${min}.`); return n; };
 
-/* fields: [nama, label, nilai awal, pilihan?]. make(isian) → { code, sample, param }; param = bentuknya
-   sebagai parameter BP (lihat params.js), dipakai bila nilainya disimpan dengan nama. */
+/* fields: [name, label, initial value, options?]. make(fields) → { code, sample, param }; param = its form
+   as a BP parameter (see params.js), used when the value is saved under a name. */
 export const VALUES = [
-  { id: 'date', label: 'Tanggal dan jam', hint: 'Dihitung saat request dikirim.', fields: [['format', 'Format', 'YYYY-MM-DD', DATE_FORMATS], ['shift', 'Geser hari (−7 = minggu lalu)', '0']],
+  { id: 'date', label: 'Date and time', hint: 'Computed when the request is sent.', fields: [['format', 'Format', 'YYYY-MM-DD', DATE_FORMATS], ['shift', 'Shift days (−7 = last week)', '0']],
     make: ({ format, shift }) => { const n = int(shift, -36500), [fn, args] = n ? [n > 0 ? 'daysAhead' : 'daysAgo', [Math.abs(n), format]] : ['today', [format]]; return { code: `${fn}(${args.map((a) => (typeof a === 'number' ? a : q(a))).join(', ')})`, sample: dates[fn](...args), param: { type: 'time', format, ...(n && { offset: n, unit: 'day' }) } }; } },
-  { id: 'epoch', label: 'Waktu dalam milidetik', hint: 'Timestamp angka, dihitung sejak 1970.', fields: [], make: () => ({ code: 'Date.now()', sample: Date.now(), param: { type: 'time', format: 'EPOCH_MS' } }) },
-  { id: 'unique', label: 'Nomor unik', hint: 'Tidak pernah berulang, di semua VU dan di run berikutnya. Untuk nomor referensi atau order.', fields: [['prefix', 'Awalan (opsional)', '']],
+  { id: 'epoch', label: 'Time in milliseconds', hint: 'Numeric timestamp, counted since 1970.', fields: [], make: () => ({ code: 'Date.now()', sample: Date.now(), param: { type: 'time', format: 'EPOCH_MS' } }) },
+  { id: 'unique', label: 'Unique number', hint: 'Never repeats, across all VUs and later runs. For reference or order numbers.', fields: [['prefix', 'Prefix (optional)', '']],
     make: ({ prefix }) => ({ code: `uniqueNumber(${prefix ? q(prefix) : ''})`, sample: random.uniqueNumber(prefix), param: { type: 'unique', prefix } }) },
-  { id: 'int', label: 'Angka acak', hint: 'Bisa berulang.', fields: [['min', 'Dari', '1'], ['max', 'Sampai', '100']],
+  { id: 'int', label: 'Random number', hint: 'Can repeat.', fields: [['min', 'From', '1'], ['max', 'To', '100']],
     make: ({ min, max }) => { const a = int(min, -1e15), b = int(max, a); return { code: `randomInt(${a}, ${b})`, sample: random.randomInt(a, b), param: { type: 'number', min: a, max: b } }; } },
-  { id: 'item', label: 'Pilihan acak', hint: 'Satu isi diambil acak setiap kali.', fields: [['list', 'Daftar, dipisah koma', 'BCA, BNI, BRI']],
-    make: ({ list }) => { const items = list.split(',').map((s) => s.trim()).filter(Boolean); if (!items.length) throw new Error('Isi minimal satu pilihan.'); return { code: `randomItem([${items.map(q).join(', ')}])`, sample: random.randomItem(items), param: { type: 'list', values: items } }; } },
-  { id: 'text', label: 'Teks acak', hint: 'Bisa berulang.', fields: [['size', 'Panjang', '8'], ['chars', 'Isi', 'Huruf dan angka', ['Huruf dan angka', 'Angka saja', 'Huruf besar']]],
-    make: ({ size, chars }) => { const n = int(size, 1), set = { 'Angka saja': '0123456789', 'Huruf besar': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' }[chars]; return { code: `randomString(${n}${set ? `, ${q(set)}` : ''})`, sample: random.randomString(Math.min(n, 60), set), param: { type: 'randomText', length: n, chars: { 'Angka saja': 'digits', 'Huruf besar': 'upper' }[chars] } }; } },
-  { id: 'uuid', label: 'UUID', hint: 'Untuk id request atau idempotency key.', fields: [], make: () => ({ code: 'uuid()', sample: random.uuid(), param: { type: 'uuid' } }) },
-  { id: 'vu', label: 'Nomor VU', hint: 'Mulai dari 1.', fields: [], make: () => ({ code: '__VU', sample: 1, param: { type: 'vuser' } }) },
-  { id: 'iter', label: 'Nomor iterasi', hint: 'Mulai dari 1, dihitung sendiri oleh tiap VU.', fields: [], make: () => ({ code: '__ITER + 1', sample: 1, param: { type: 'iteration' } }) },
+  { id: 'item', label: 'Random choice', hint: 'One item is picked at random each time.', fields: [['list', 'List, separated by commas', 'BCA, BNI, BRI']],
+    make: ({ list }) => { const items = list.split(',').map((s) => s.trim()).filter(Boolean); if (!items.length) throw new Error('Enter at least one option.'); return { code: `randomItem([${items.map(q).join(', ')}])`, sample: random.randomItem(items), param: { type: 'list', values: items } }; } },
+  { id: 'text', label: 'Random text', hint: 'Can repeat.', fields: [['size', 'Length', '8'], ['chars', 'Content', 'Letters and digits', ['Letters and digits', 'Digits only', 'Uppercase letters']]],
+    make: ({ size, chars }) => { const n = int(size, 1), set = { 'Digits only': '0123456789', 'Uppercase letters': 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' }[chars]; return { code: `randomString(${n}${set ? `, ${q(set)}` : ''})`, sample: random.randomString(Math.min(n, 60), set), param: { type: 'randomText', length: n, chars: { 'Digits only': 'digits', 'Uppercase letters': 'upper' }[chars] } }; } },
+  { id: 'uuid', label: 'UUID', hint: 'For a request id or idempotency key.', fields: [], make: () => ({ code: 'uuid()', sample: random.uuid(), param: { type: 'uuid' } }) },
+  { id: 'vu', label: 'VU number', hint: 'Starts at 1.', fields: [], make: () => ({ code: '__VU', sample: 1, param: { type: 'vuser' } }) },
+  { id: 'iter', label: 'Iteration number', hint: 'Starts at 1, counted separately by each VU.', fields: [], make: () => ({ code: '__ITER + 1', sample: 1, param: { type: 'iteration' } }) },
 ];
 
 const AUTO = [...Object.keys(GROUPS[1][1]), ...Object.keys(GROUPS[2][1]), 'basicAuth'];
-/* Fungsi nilai yang baru dipakai di `after` tapi belum diimpor → kode dengan import-nya. */
+/* Value functions newly used in `after` but not imported yet → code with their imports. */
 export function importUsed(before, after) {
   const names = AUTO.filter((n) => {
     const used = (src) => (src.match(new RegExp(`(?<![\\w$.])${n}\\(`, 'g')) || []).length;

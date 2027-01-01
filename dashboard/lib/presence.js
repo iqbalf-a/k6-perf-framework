@@ -1,9 +1,9 @@
-// Siapa yang sedang membuka dashboard, dan di layar mana. Tiap tab melapor lewat
-// GET /api/run/status; tab di latar belakang melapor sekitar semenit sekali.
+// Who has the dashboard open, and on which screen. Each tab reports through
+// GET /api/run/status; background tabs report about once a minute.
 const GONE_MS = 100_000;
 
 export function createPresence(now = Date.now) {
-  const tabs = new Map();   // id tab → { user, at, seen }
+  const tabs = new Map();   // tab id → { user, at, seen }
   return {
     seen(tab, user, at) {
       if (!tab || !user) return;
@@ -11,7 +11,7 @@ export function createPresence(now = Date.now) {
       tabs.set(String(tab).slice(0, 60), { user, at: at ? String(at).slice(0, 200) : null, seen: now() });
     },
     leave(userId) { for (const [tab, t] of tabs) if (t.user.id === userId) tabs.delete(tab); },
-    /* → [{ id, name, role, at: [layar yang sedang dilihat] }] */
+    /* → [{ id, name, role, at: [screens being viewed] }] */
     list() {
       const out = new Map();
       for (const [tab, { user, at, seen }] of tabs) {

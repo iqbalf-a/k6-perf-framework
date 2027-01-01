@@ -1,9 +1,9 @@
 // Minimal JSONPath Plus-like parser for k6 (no bundler needed)
 // Supports: $.field  $..field  ['field']  .*  [*]  [n]  [-n]  [start:end]
 //           [?(@.field op value)]  [?(@.field)]
-// Operators: == != < > <= >=  (satu kondisi; && dan || belum didukung)
-// Syntax yang tidak dikenal melempar error — lebih baik gagal jelas daripada
-// diam-diam mengembalikan data yang salah.
+// Operators: == != < > <= >=  (one condition; && and || are not supported yet)
+// Unknown syntax throws an error: failing clearly is better than silently
+// returning the wrong data.
 // Returns: single value, array of values, or null if not found
 
 function findClosingBracket(str, open) {
@@ -22,7 +22,7 @@ function parseFilter(expr) {
     if (exists) return { field: exists[1], op: 'exists' };
 
     const m = src.match(/^@\.([\w$.-]+)\s*(==|!=|<=|>=|<|>)\s*("[^"]*"|'[^']*'|true|false|null|-?\d+(?:\.\d+)?)$/);
-    if (!m) throw new Error(`[jsonpath] filter tidak didukung: [?(${expr})]`);
+    if (!m) throw new Error(`[jsonpath] unsupported filter: [?(${expr})]`);
     const [, field, op, raw] = m;
     let value;
     if (raw.startsWith('"') || raw.startsWith("'")) value = raw.slice(1, -1);
@@ -36,7 +36,7 @@ function parseFilter(expr) {
 function evalFilter(item, expr) {
     // support nested field: @.a.b
     const actual = expr.field.split('.').reduce((o, k) => (o != null ? o[k] : null), item);
-    // null/undefined tidak ikut perbandingan urutan (di JS, null < 10 bernilai true)
+    // null/undefined never take part in order comparisons (in JS, null < 10 is true)
     if (actual == null && /[<>]/.test(expr.op)) return false;
     switch (expr.op) {
         case 'exists': return actual != null && actual !== false;
@@ -52,7 +52,7 @@ function evalFilter(item, expr) {
 
 function tokenize(path) {
     let p = path.trim();
-    if (p.startsWith('$')) p = p.slice(1); // titik awal dibiarkan: '$..x' = recursive
+    if (p.startsWith('$')) p = p.slice(1); // keep the leading dot: '$..x' = recursive
     if (!p) return [];
 
     const tokens = [];
@@ -90,7 +90,7 @@ function tokenize(path) {
             } else if (/^(['"]).*\1$/.test(content)) {
                 tokens.push({ type: 'key', key: content.slice(1, -1) });
             } else {
-                throw new Error(`[jsonpath] syntax tidak didukung: [${content}] di "${path}"`);
+                throw new Error(`[jsonpath] unsupported syntax: [${content}] in "${path}"`);
             }
         } else {
             const start = i;

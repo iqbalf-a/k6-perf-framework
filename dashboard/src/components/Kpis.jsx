@@ -3,9 +3,9 @@ import { cx } from '../lib/ui.js';
 
 const TONE = { good: 'text-good', bad: 'text-bad', warn: 'text-warn' };
 
-/* Baris angka utama. items: [{ label, value, sub, tone?, diff?, diffTone? }] */
+/* Row of key figures. items: [{ label, value, sub, tone?, diff?, diffTone? }] */
 export const Kpis = ({ items }) => (
-  <dl aria-label="Ringkasan" className="m-0 grid gap-px bg-border-soft" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
+  <dl aria-label="Summary" className="m-0 grid gap-px bg-border-soft" style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}>
     {items.map((k) => (
       <div key={k.label} className="pt-[9px] pb-2.5 px-4 bg-surface whitespace-nowrap tabular-nums overflow-hidden">
         <dt className="text-muted truncate">{k.label}</dt>

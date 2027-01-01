@@ -1,8 +1,8 @@
-// Parser CSV — fungsi murni. Mendukung:
-//   - nilai ber-quote ("a,b" dan "" sebagai escape), termasuk baris baru di dalam quote
-//   - BOM UTF-8 (file hasil "Save as CSV UTF-8" dari Excel)
-//   - delimiter ; (Excel dengan regional Indonesia) atau tab (sebagian file .dat VuGen)
-//     — dideteksi dari baris header
+// CSV parser: pure functions. Supports:
+//   - quoted values ("a,b" and "" as an escape), including line breaks inside quotes
+//   - UTF-8 BOM ("Save as CSV UTF-8" files from Excel)
+//   - ; as the delimiter (Excel with some regional settings) or tab (some VuGen .dat files),
+//     detected from the header row
 export function parseCSV(text) {
     const { rows } = splitCSV(text);
     if (rows.length < 2) return [];
@@ -15,8 +15,8 @@ export function parseCSV(text) {
     });
 }
 
-// Teks → { delim, rows: string[][] } termasuk baris header. Dipakai juga oleh editor
-// data CSV di dashboard, supaya yang tampil di sana sama dengan yang dibaca k6.
+// Text → { delim, rows: string[][] } including the header row. Also used by the CSV data
+// editor in the dashboard, so what it shows is what k6 reads.
 export function splitCSV(text) {
     const src = text.replace(/^\uFEFF/, '');
     const headerLine = src.trimStart().split(/\r?\n/, 1)[0];
@@ -29,12 +29,12 @@ function splitRows(src, delim) {
     let row = [], field = '', quoted = false, wasQuoted = false;
 
     const endField = () => {
-        row.push(wasQuoted ? field : field.trim()); // spasi di dalam quote dipertahankan
+        row.push(wasQuoted ? field : field.trim()); // spaces inside quotes are kept
         field = ''; wasQuoted = false;
     };
     const endRow = () => {
         endField();
-        if (row.length > 1 || row[0] !== '') rows.push(row); // lewati baris kosong
+        if (row.length > 1 || row[0] !== '') rows.push(row); // skip empty lines
         row = [];
     };
 
@@ -48,7 +48,7 @@ function splitRows(src, delim) {
         else if (c === delim) endField();
         else if (c === '\n') endRow();
         else if (c === '\r') continue;
-        else if (wasQuoted) continue; // karakter setelah quote penutup diabaikan
+        else if (wasQuoted) continue; // characters after the closing quote are ignored
         else field += c;
     }
     endRow();

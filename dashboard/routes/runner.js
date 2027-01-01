@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// Runner API — list scenario/script/hasil & jalankan scenario k6 dari UI.
-// Router Express terpisah agar server.js tetap ramping (satu tanggung jawab).
-// router.rememberResult(path, analisa) menyimpan ringkasan CSV yang belum punya.
+// Runner API: list scenarios/scripts/results & run k6 scenarios from the UI.
+// A separate Express router keeps server.js small (single responsibility).
+// router.rememberResult(path, analysis) stores a summary for CSVs that have none.
 // ─────────────────────────────────────────────────────────────────────────────
 import express, { Router } from 'express';
 import fs from 'fs';
@@ -20,16 +20,16 @@ import {
 } from '../shared/scenario.js';
 
 const MODES = ['testhit', 'loadtest', 'stress', 'spike'];
-const INSPECT_PREFIX = '_inspect'; // scenario temporer uji script — tidak ditampilkan
+const INSPECT_PREFIX = '_inspect'; // temporary scenario for script tests, never listed
 
 const cleanTag = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9._:-]/g, '');
 
-// Waktu lokal WIB sampai detik: dua run di menit yang sama tidak boleh punya
-// testid sama (CSV run pertama akan tertimpa).
+// Local time (WIB) down to the second: two runs in the same minute must not share a
+// testid (the first run's CSV would be overwritten).
 const stampWib = () => new Date(Date.now() + 7 * 60 * 60 * 1000).toISOString().slice(0, 19).replace(/[:T]/g, '-');
 
-// Baca config Prometheus RW dari framework/observability/prometheus.env
-// (KEY=VALUE, satu sumber yang juga dipakai k6perf.cmd). Baris '#' = komentar.
+// Reads the Prometheus RW config from framework/observability/prometheus.env
+// (KEY=VALUE, the same source used by k6perf.cmd). Lines starting with '#' = comments.
 function loadPrometheusEnv(root) {
   const out = {};
   try {
@@ -40,22 +40,22 @@ function loadPrometheusEnv(root) {
       const eq = s.indexOf('=');
       if (eq > 0) out[s.slice(0, eq).trim()] = s.slice(eq + 1).trim();
     }
-  } catch { /* file opsional — biar k6 yang lapor bila URL kosong */ }
+  } catch { /* optional file: let k6 report an empty URL */ }
   return out;
 }
 
-// Status HTTP satu alamat. Sertifikat tidak diperiksa, sama dengan k6 di framework.
+// HTTP status of one address. Certificates are not verified, same as k6 in the framework.
 const ping = (url) => new Promise((resolve, reject) => {
   const t0 = Date.now();
   const req = (url.protocol === 'https:' ? https : http).get(url, { timeout: 8000, rejectUnauthorized: false }, (r) => {
     r.destroy();
     resolve({ status: r.statusCode, ms: Date.now() - t0 });
   });
-  req.on('timeout', () => req.destroy(new Error('tidak menjawab dalam 8 detik')));
+  req.on('timeout', () => req.destroy(new Error('no response within 8 seconds')));
   req.on('error', reject);
 });
 
-// "k=v,k=v" → ['--tag','k=v', ...] (hanya pasangan valid)
+// "k=v,k=v" → ['--tag','k=v', ...] (valid pairs only)
 function parseTags(raw) {
   const args = [];
   String(raw || '').split(',').forEach((pair) => {
@@ -68,7 +68,7 @@ function parseTags(raw) {
 
 const listDirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
-/** Router API runner. `root` = folder repo (satu level di atas dashboard/). */
+/** Runner API router. `root` = repo folder (one level above dashboard/). */
 export function createRunnerRouter(root, { presence }) {
   const SCEN_DIR    = path.join(root, 'workspace', 'scenarios');
   const SCRIPTS_DIR = path.join(root, 'workspace', 'scripts');
@@ -78,18 +78,18 @@ export function createRunnerRouter(root, { presence }) {
   const router = Router();
   const trash = createTrash(root);
   const runner = createK6Runner({ bin: K6_BIN, cwd: root });
-  let writing = null; // CSV yang sedang ditulis k6
-  let rev = Date.now(); // naik tiap ada file atau hasil yang berubah: halaman orang lain ikut memuat ulang
+  let writing = null; // the CSV k6 is writing
+  let rev = Date.now(); // increases whenever a file or result changes: other people's pages reload too
   const isResult = (file) => path.resolve(path.dirname(file)) === path.resolve(RESULTS_DIR);
   const byOf = ({ id, name }) => (id ? { id, name } : null);
   const mayTouch = (user, owner) => user.role === 'admin' || !owner || owner.id === user.id;
 
-  // Alasan run tidak bisa dimulai sekarang ([status, pesan]), atau null.
+  // Why a run cannot start now ([status, message]), or null.
   const notReady = () => {
-    if (!hasK6(K6_BIN)) return [500, `k6 binary tidak ditemukan: ${path.relative(root, K6_BIN)}. Unduh k6 lalu letakkan di folder bin.`];
+    if (!hasK6(K6_BIN)) return [500, `k6 binary not found: ${path.relative(root, K6_BIN)}. Download k6 and place it in the bin folder.`];
     if (runner.busy) {
       const { by, scenario, target } = runner.info;
-      return [409, `${by ? by.name : 'Seseorang'} sedang ${scenario ? `menjalankan ${scenario}` : `menguji ${target?.folder}`}. Tunggu sampai selesai.`];
+      return [409, `${by ? by.name : 'Someone'} is ${scenario ? `running ${scenario}` : `testing ${target?.folder}`}. Wait until it finishes.`];
     }
     return null;
   };
@@ -104,13 +104,13 @@ export function createRunnerRouter(root, { presence }) {
   };
   const readScenario = (name) => parseScenarioSource(fs.readFileSync(path.join(SCEN_DIR, `${name}.js`), 'utf8'));
 
-  // Tanpa login, isi file script & data hanya untuk komputer yang menjalankan dashboard.
+  // Without sign-in, script & data content is only for the computer running the dashboard.
   const scriptAccess = (action) => async (req, res) => {
     if (req.user.open && !isLocalRequest(req)) {
-      return res.status(403).json({ error: 'Script, data CSV, dan parameter hanya bisa dibuka dari komputer yang menjalankan dashboard, lewat http://localhost. Supaya bisa dari komputer lain, aktifkan login dulu.' });
+      return res.status(403).json({ error: 'Scripts, CSV data, and parameters can only be opened from the computer running the dashboard, at http://localhost. To open them from other computers, enable sign-in first.' });
     }
     try { return res.json(await action(req)); }
-    catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal mengakses file: ${err.message}` }); }
+    catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Could not access the file: ${err.message}` }); }
   };
 
   router.use(['/api/scenarios', '/api/scripts', '/api/trash'], (req, res, next) => {
@@ -118,41 +118,41 @@ export function createRunnerRouter(root, { presence }) {
     next();
   });
 
-  // ── List scenario ──────────────────────────────────────────────────────────
+  // ── List scenarios ─────────────────────────────────────────────────────────
   router.get('/api/scenarios', (req, res) => res.json({ scenarios: listScenarios() }));
 
   router.get('/api/scenarios/detail', (req, res) => {
     res.json({
       scenarios: listScenarios().map((name) => {
         try { return { name, ...readScenario(name) }; }
-        catch { return { name, bps: [], loadConfig: null, generated: false, unparsed: 0 }; } // satu file rusak tidak mengosongkan daftar
+        catch { return { name, bps: [], loadConfig: null, generated: false, unparsed: 0 }; } // one broken file does not empty the list
       }),
     });
   });
 
-  // ── Isi file scenario apa adanya (tampilan Kode) ────────────────────────────
+  // ── Scenario file as is (Code view) ─────────────────────────────────────────
   router.get('/api/scenarios/:name/source', (req, res) => {
     const name = cleanScenarioName(req.params.name);
-    if (!listScenarios().includes(name)) return res.status(404).json({ error: `Scenario "${name}" tidak ditemukan.` });
+    if (!listScenarios().includes(name)) return res.status(404).json({ error: `Scenario "${name}" not found.` });
     return res.json({ code: fs.readFileSync(path.join(SCEN_DIR, `${name}.js`), 'utf8').replace(/\r\n/g, '\n') });
   });
 
   router.post('/api/scenarios/:name/source', (req, res) => scriptAccess(() => {
     const name = cleanScenarioName(req.params.name);
-    if (!name || name.startsWith(INSPECT_PREFIX)) throw Object.assign(new Error('Nama scenario tidak valid.'), { status: 400 });
+    if (!name || name.startsWith(INSPECT_PREFIX)) throw Object.assign(new Error('Invalid scenario name.'), { status: 400 });
     return saveScenarioCode(SCEN_DIR, { ...req.body, name });
   })(req, res));
 
-  // ── Siap dijalankan? k6, script, data CSV, dan BASE_URL yang dipakai scenario ──
+  // ── Ready to run? k6, scripts, CSV data, and BASE_URL used by the scenario ─────
   router.get('/api/scenarios/:name/check', (req, res) => {
     const name = cleanScenarioName(req.params.name);
-    if (!listScenarios().includes(name)) return res.status(404).json({ error: `Scenario "${name}" tidak ditemukan.` });
+    if (!listScenarios().includes(name)) return res.status(404).json({ error: `Scenario "${name}" not found.` });
     return res.json({ k6: hasK6(K6_BIN), bps: checkBps(SCRIPTS_DIR, readScenario(name).bps) });
   });
 
-  // ── Katalog BP tersedia (fn + importPath) untuk "Tambah BP" ─────────────────
-  // Runnable BP = `export function Nama()` (params kosong); helper transaksi
-  // seperti Login(tx,data) otomatis terabaikan.
+  // ── Catalog of available BPs (fn + importPath) for "Add BP" ─────────────────
+  // Runnable BP = `export function Name()` (no params); transaction helpers such as
+  // Login(tx, data) are ignored automatically.
   function buildBpCatalog() {
     const catalog = [];
     const safe = (fn) => { try { return fn(); } catch { return []; } };
@@ -170,35 +170,35 @@ export function createRunnerRouter(root, { presence }) {
 
   router.get('/api/bp-catalog', (req, res) => res.json({ catalog: buildBpCatalog() }));
 
-  // ── Simpan / buat scenario (tulis file .js dari struktur) ────────────────────
+  // ── Save / create a scenario (writes a .js file from the structure) ──────────
   router.post('/api/scenarios/:name', (req, res) => {
     const name = cleanScenarioName(req.params.name);
-    if (!name || name.startsWith(INSPECT_PREFIX)) return res.status(400).json({ error: 'Nama scenario tidak valid' });
+    if (!name || name.startsWith(INSPECT_PREFIX)) return res.status(400).json({ error: 'Invalid scenario name' });
     const filePath = path.join(SCEN_DIR, `${name}.js`);
-    if (!filePath.startsWith(SCEN_DIR + path.sep)) return res.status(400).json({ error: 'Path tidak valid' });
+    if (!filePath.startsWith(SCEN_DIR + path.sep)) return res.status(400).json({ error: 'Invalid path' });
 
     const body = req.body || {};
-    // previous = isi yang terakhir disimpan halaman itu: bila file masih sama, tidak perlu bertanya.
+    // previous = the content last saved by that page: if the file is unchanged, there is no need to ask.
     const existing = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n') : null;
     if (existing !== null && body.overwrite !== true && existing !== body.previous) {
-      return res.status(409).json({ error: `Scenario "${name}" sudah ada.` });
+      return res.status(409).json({ error: `Scenario "${name}" already exists.` });
     }
 
     const scenario = normalizeScenario({ ...body, bps: Array.isArray(body.bps) ? body.bps : [] });
     const { bps } = scenario;
-    if (bps.length === 0) return res.status(400).json({ error: 'Minimal 1 BP.' });
-    // Validasi BP terhadap katalog (cegah import sembarangan).
+    if (bps.length === 0) return res.status(400).json({ error: 'At least 1 BP is required.' });
+    // Validate BPs against the catalog (prevents arbitrary imports).
     const known = new Set(buildBpCatalog().map((c) => `${c.fn}|${c.importPath}`));
     const stranger = bps.find((b) => !known.has(`${b.fn}|${b.importPath}`));
-    if (stranger) return res.status(400).json({ error: `BP tidak dikenal: ${stranger.fn}` });
-    if (bps.some((b) => !b.name)) return res.status(400).json({ error: 'Nama BP kosong.' });
-    if (!bps.some((b) => b.value > 0)) return res.status(400).json({ error: 'Semua BP beralokasi 0 — isi minimal satu.' });
+    if (stranger) return res.status(400).json({ error: `Unknown BP: ${stranger.fn}` });
+    if (bps.some((b) => !b.name)) return res.status(400).json({ error: 'BP name is empty.' });
+    if (!bps.some((b) => b.value > 0)) return res.status(400).json({ error: 'Every BP is allocated 0. Set at least one.' });
     if (scenario.mode === 'percent' && scenario.loadConfig.totalVus < 1) {
-      return res.status(400).json({ error: 'Total VUs wajib diisi untuk alokasi persentase.' });
+      return res.status(400).json({ error: 'Total VUs is required for percentage allocation.' });
     }
 
     try {
-      // File yang ditulis manual bisa berisi komentar & kode lain: simpan salinannya.
+      // A hand-written file may contain comments & other code: keep a copy.
       const backup = existing !== null && !parseScenarioSource(existing).generated;
       if (backup) fs.writeFileSync(`${filePath}.bak`, existing, 'utf8');
       fs.writeFileSync(filePath, generateScenarioSource(scenario), 'utf8');
@@ -208,10 +208,10 @@ export function createRunnerRouter(root, { presence }) {
     }
   });
 
-  // ── Channel, BP, dan file di dalamnya ───────────────────────────────────────
+  // ── Channels, BPs, and the files inside them ────────────────────────────────
   router.get('/api/scripts', (req, res) => res.json({ channels: listScripts(SCRIPTS_DIR) }));
 
-  // ── Buka & simpan script, data CSV, dan parameter channel ───────────────────
+  // ── Open & save scripts, CSV data, and channel parameters ───────────────────
   router.get('/api/scripts/source', scriptAccess((req) => readScript(SCRIPTS_DIR, req.query)));
   router.post('/api/scripts', scriptAccess((req) => saveScript(SCRIPTS_DIR, req.body || {})));
   router.get('/api/scripts/config', scriptAccess((req) => readConfig(SCRIPTS_DIR, req.query)));
@@ -223,53 +223,53 @@ export function createRunnerRouter(root, { presence }) {
   router.post('/api/scripts/ping', scriptAccess(async (req) => {
     let url;
     try { url = new URL(String(req.body?.url || '')); } catch { url = null; }
-    if (!/^https?:$/.test(url?.protocol)) throw Object.assign(new Error('Alamat harus diawali http:// atau https://.'), { status: 400 });
+    if (!/^https?:$/.test(url?.protocol)) throw Object.assign(new Error('The URL must start with http:// or https://.'), { status: 400 });
     try { return await ping(url); }
-    catch (err) { throw Object.assign(new Error(`${url.host} tidak bisa dihubungi: ${err.message || err.code}`), { status: 502 }); }
+    catch (err) { throw Object.assign(new Error(`Cannot reach ${url.host}: ${err.message || err.code}`), { status: 502 }); }
   }));
 
-  // ── Hapus & pulihkan script, data CSV, channel, dan scenario ────────────────
+  // ── Delete & restore scripts, CSV data, channels, and scenarios ─────────────
   router.get('/api/trash', scriptAccess(() => ({ items: trash.list() })));
   router.get('/api/trash/check', scriptAccess((req) => trash.inspect(req.query)));
   router.post('/api/trash', scriptAccess((req) => {
     const target = req.body || {}, { scripts, scenarios, path: at } = trash.inspect(target), now = runner.busy && runner.info;
     if (now) {
-      // Dipakai langsung, atau lewat script lain (CSV, kode yang diimpor).
+      // Used directly, or through another script (CSV, imported code).
       const viaScripts = () => scripts.some((s) => { const [channel, bp] = s.split('/'); return trash.inspect({ kind: 'bp', channel, bp }).scenarios.includes(now.scenario); });
       const inUse = now.target
         ? scripts.includes(now.target.folder) || `workspace/scripts/${now.target.folder}/`.startsWith(`${at}/`)
         : target.kind === 'scenario' ? target.name === now.scenario : scenarios.includes(now.scenario) || viaScripts();
-      if (inUse) throw Object.assign(new Error('Sedang dipakai test yang berjalan. Tunggu sampai selesai, atau hentikan dulu.'), { status: 409 });
+      if (inUse) throw Object.assign(new Error('In use by a running test. Wait until it finishes, or stop it first.'), { status: 409 });
     }
     return trash.remove(target, byOf(req.user));
   }));
   router.post('/api/trash/:id/restore', scriptAccess((req) => trash.restore(req.params.id)));
 
-  // ── Keadaan komputer dashboard (admin) ───────────────────────────────────────
+  // ── State of the dashboard computer (admin) ──────────────────────────────────
   router.get('/api/server', (req, res) => (req.user.role === 'admin' && (!req.user.open || isLocalRequest(req))
     ? res.json(machineStatus({ root, resultsDir: RESULTS_DIR }))
-    : res.status(403).json({ error: 'Hanya admin yang bisa melihat keadaan komputer dashboard.' })));
+    : res.status(403).json({ error: 'Only admins can view the state of the dashboard computer.' })));
 
-  // ── Hasil test (CSV di results/) beserta ringkasannya ───────────────────────
+  // ── Test results (CSVs in results/) with their summaries ────────────────────
   router.get('/api/results', (req, res) => res.json({ results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })) }));
 
-  // ── Jalankan scenario. Log & statistiknya diikuti lewat /api/run/live ─────────
+  // ── Run a scenario. Its log & statistics are followed through /api/run/live ───
   function toJob(q, user) {
     const mode = MODES.includes(String(q.mode)) ? String(q.mode) : 'testhit';
     const flags = Object.fromEntries(['csv', 'webdash', 'debug', 'prometheus'].map((k) => [k, q[k] === true]));
-    // VUS opsional: bila tidak dikirim, scenario yang menentukan.
+    // VUS is optional: when not sent, the scenario decides.
     return { scenario: cleanScenarioName(q.scenario), mode, vus: toInt(q.vus), iterations: Math.max(1, toInt(q.iterations, 1)), tags: String(q.tags || '').slice(0, 500), flags, by: byOf(user) };
   }
   const readPlan = ({ scenario, mode, vus, iterations }) => {
     const scenPath = path.join(SCEN_DIR, `${scenario}.js`);
     if (!scenario || !scenPath.startsWith(SCEN_DIR + path.sep) || !fs.existsSync(scenPath)) {
-      throw Object.assign(new Error(`Scenario "${scenario}" tidak ditemukan.`), { status: 404 });
+      throw Object.assign(new Error(`Scenario "${scenario}" not found.`), { status: 404 });
     }
     const detail = readScenario(scenario);
     return { scenPath, detail, plan: loadPlan(detail, mode, { vus, iterations }) };
   };
 
-  // Melempar Error bila tidak bisa dimulai. → testid
+  // Throws an Error if it cannot start. → testid
   function launch(job) {
     const { scenario, mode, vus, iterations, tags, flags, by } = job;
     const { scenPath, detail, plan } = readPlan(job);
@@ -292,7 +292,7 @@ export function createRunnerRouter(root, { presence }) {
     if (flags.webdash) args.push('--out', 'web-dashboard');
     if (flags.debug)   args.push('--http-debug=full');
 
-    // Default Prometheus dari prometheus.env; env server yang sudah di-set menang.
+    // Prometheus defaults from prometheus.env; variables already set on the server win.
     const env = {};
     if (flags.prometheus) {
       args.push('--out', 'experimental-prometheus-rw');
@@ -301,7 +301,7 @@ export function createRunnerRouter(root, { presence }) {
     args.push(scenPath);
 
     const names = [...new Set(checkBps(SCRIPTS_DIR, detail.bps).flatMap((b) => b.transactions))]
-      .filter((n) => n && !/[{},"\\]/.test(n)).slice(0, 100); // tanda ini tidak bisa dipakai di threshold k6
+      .filter((n) => n && !/[{},"\\]/.test(n)).slice(0, 100); // this character cannot be used in k6 thresholds
     const previous = previousRun(RESULTS_DIR, scenario, mode);
     const csvPath = csv && path.join(RESULTS_DIR, csv);
     writing = csv;
@@ -318,41 +318,41 @@ export function createRunnerRouter(root, { presence }) {
   const queue = createQueue({ start: launch, busy: () => runner.busy });
   const answer = (res, fn) => { try { res.json(fn()); } catch (err) { res.status(err.status || 500).json({ error: err.message }); } };
 
-  // queue: true → bila k6 sedang dipakai, masuk antrean ({ queued }) alih-alih ditolak.
+  // queue: true → when k6 is busy, join the queue ({ queued }) instead of being rejected.
   router.post('/api/run', (req, res) => answer(res, () => {
     const job = toJob(req.body || {}, req.user);
     if (!runner.busy && !queue.pending) return { testid: launch(job) };
-    if (req.body?.queue !== true) throw Object.assign(new Error(notReady()?.[1] || 'Masih ada test di antrean. Masukkan test ini ke antrean.'), { status: 409 });
+    if (req.body?.queue !== true) throw Object.assign(new Error(notReady()?.[1] || 'There are still tests in the queue. Add this test to the queue.'), { status: 409 });
     const { plan } = readPlan(job);
     return { queued: queue.add({ ...job, minutes: plan.minutes || null }) };
   }));
-  // Seperti Stop: miliknya sendiri, atau admin.
+  // Same as Stop: their own, or an admin.
   router.delete('/api/run/queue/:id', (req, res) => answer(res, () => {
     const job = queue.find(req.params.id);
-    if (!job) throw Object.assign(new Error('Test ini sudah tidak ada di antrean.'), { status: 404 });
-    if (!mayTouch(req.user, job.by)) throw Object.assign(new Error(`Hanya ${job.by.name} atau admin yang bisa membatalkannya.`), { status: 403 });
+    if (!job) throw Object.assign(new Error('This test is no longer in the queue.'), { status: 404 });
+    if (!mayTouch(req.user, job.by)) throw Object.assign(new Error(`Only ${job.by.name} or an admin can cancel it.`), { status: 403 });
     queue.remove((j) => j === job);
     return { ok: true };
   }));
 
-  // ── Uji script — jalankan 1 BP dengan 1 VU: 1 sampai 20 iterasi, dari baris data pilihan.
-  //    noThink: lewati jeda · keepGoing: lanjut walau ada API gagal · delay: detik antar iterasi
-  //    Framework emit baris @@REQRES (lihat framework/http/inspect.js) yang
-  //    di-parse dashboard menjadi daftar request/response per API. ───────────
+  // ── Script test: run 1 BP with 1 VU for 1 to 20 iterations, from a chosen data row.
+  //    noThink: skip think time · keepGoing: continue when an API fails · delay: seconds between iterations
+  //    The framework emits @@REQRES lines (see framework/http/inspect.js) that the
+  //    dashboard parses into a list of requests/responses per API.
   router.post('/api/inspect', async (req, res) => {
     const { fn, importPath } = req.body || {};
     const iterations = Math.min(20, Math.max(1, toInt(req.body?.iterations, 1))), row = Math.max(1, toInt(req.body?.row, 1));
     const noThink = req.body?.noThink === true, keepGoing = req.body?.keepGoing === true, delay = Math.min(60, Math.max(0, Number(req.body?.delay) || 0));
-    // Validasi terhadap katalog — cegah import file sembarangan.
+    // Validate against the catalog to prevent importing arbitrary files.
     const entry = buildBpCatalog().find((c) => c.fn === fn && c.importPath === importPath);
-    if (!entry) return res.status(404).json({ error: 'Script BP tidak ditemukan di katalog.' });
+    if (!entry) return res.status(404).json({ error: 'BP script not found in the catalog.' });
     const problem = notReady();
     if (problem) return res.status(problem[0]).json({ error: problem[1] });
 
-    // Scenario temporer: 1 BP, 1 user, testhit. Dihapus setelah run selesai.
+    // Temporary scenario: 1 BP, 1 user, testhit. Deleted when the run finishes.
     const tmpPath = path.join(SCEN_DIR, `${INSPECT_PREFIX}_tmp.js`);
-    // sleep() dari 'k6' tidak bisa dilewati dari luar: script-nya disalin dulu, juga sementara,
-    // di folder yang sama supaya semua path di dalamnya tetap benar.
+    // sleep() from 'k6' cannot be skipped from outside: the script is copied first, also temporarily,
+    // into the same folder so every path inside it stays valid.
     const file = path.join(SCEN_DIR, entry.importPath), copyPath = path.join(path.dirname(file), `${INSPECT_PREFIX}_tmp.js`);
     const cleanup = () => [tmpPath, copyPath].forEach((f) => fs.rmSync(f, { force: true }));
     try {
@@ -362,15 +362,15 @@ export function createRunnerRouter(root, { presence }) {
         mode: 'users', bps: [{ name: entry.bp, fn: entry.fn, importPath: copy ? path.posix.join(path.posix.dirname(entry.importPath), `${INSPECT_PREFIX}_tmp.js`) : entry.importPath, value: 1, thinkTime: 0 }],
       })));
     }
-    catch (err) { cleanup(); return res.status(500).json({ error: `Gagal menulis scenario temporer: ${err.message}` }); }
+    catch (err) { cleanup(); return res.status(500).json({ error: `Could not write the temporary scenario: ${err.message}` }); }
 
     const testid = `inspect_${cleanBpName(entry.bp)}_${stampWib()}`;
     await runner.start({
       kind: 'inspect', live: false, testid,
       info: { by: byOf(req.user), target: { folder: `${entry.channel}/${entry.bp}`, fn: entry.fn, importPath: entry.importPath, iterations, row } },
       cmd: `k6 run (inspect) ${entry.channel}/${entry.bp} · ${entry.fn}`,
-      // --log-format=json → tiap baris log (termasuk @@REQRES) jadi JSON satu
-      // baris; parsing di client deterministik.
+      // --log-format=json → every log line (including @@REQRES) becomes one line of JSON,
+      // so parsing on the client is deterministic.
       args: ['run', '-e', 'MODE=testhit', '-e', `ITERATIONS=${iterations}`, '-e', 'INSPECT=1', '-e', `DATA_ROW=${row}`, ...(noThink ? ['-e', 'NO_THINK=1'] : []), ...(keepGoing ? ['-e', 'KEEP_GOING=1'] : []), ...(delay ? ['-e', `ITER_DELAY=${delay}`] : []),
         '--log-format=json', '--tag', `testid=${testid}`, tmpPath],
       onExit: () => { cleanup(); queue.finished('inspect'); },
@@ -378,10 +378,10 @@ export function createRunnerRouter(root, { presence }) {
     res.json({ testid });
   });
 
-  // ── Ikuti run lewat SSE (?kind=run|inspect). Boleh menyambung kapan saja ─────
-  //    status juga dipakai tiap tab untuk melapor (tab, at) & mengetahui perubahan.
-  //    Isi request/response dan log debug bisa memuat password: tidak untuk Pemantau.
-  const isViewer = (req) => req.user.role === 'pemantau';
+  // ── Follow a run over SSE (?kind=run|inspect). Can be joined at any time ─────
+  //    status is also used by each tab to report itself (tab, at) & to detect changes.
+  //    Request/response content and debug logs may contain passwords: not for Viewers.
+  const isViewer = (req) => req.user.role === 'viewer';
   router.get('/api/run/status', (req, res) => {
     if (!req.user.open) presence.seen(req.query.tab, req.user, req.query.at);
     const { inspect, ...run } = runner.status();
@@ -389,16 +389,16 @@ export function createRunnerRouter(root, { presence }) {
   });
   router.get('/api/run/live', (req, res) => {
     const inspect = req.query.kind === 'inspect';
-    if (inspect && isViewer(req)) return res.status(403).json({ error: 'Peranmu Pemantau: isi request tidak bisa dibuka.' });
+    if (inspect && isViewer(req)) return res.status(403).json({ error: 'Your role is Viewer: request content cannot be opened.' });
     return runner.attach(inspect ? 'inspect' : 'run', res, (event, info) => event !== 'log' || !info.debug || !isViewer(req));
   });
 
-  // ── Stop run ─────────────────────────────────────────────────────────────────
-  // Hanya meminta berhenti; run benar-benar selesai saat event `done` terkirim.
-  // Penguji hanya menghentikan miliknya; admin bisa semua.
+  // ── Stop a run ───────────────────────────────────────────────────────────────
+  // Only requests the stop; the run is really finished when the `done` event is sent.
+  // Testers can only stop their own; admins can stop any.
   router.post('/api/run/stop', (req, res) => {
     const owner = runner.info?.by;
-    if (!mayTouch(req.user, owner)) return res.status(403).json({ error: `Test ini dijalankan ${owner.name}. Hanya pemiliknya atau admin yang bisa menghentikannya.` });
+    if (!mayTouch(req.user, owner)) return res.status(403).json({ error: `This test was started by ${owner.name}. Only its owner or an admin can stop it.` });
     const testid = runner.stop();
     res.json(testid ? { stopped: true, testid } : { stopped: false });
   });
@@ -406,9 +406,9 @@ export function createRunnerRouter(root, { presence }) {
   router.rememberResult = (filePath, data) => {
     const csv = path.basename(filePath);
     if (!isResult(filePath) || csv === writing || !data.buckets.length || readSummary(RESULTS_DIR, csv)) return;
-    try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data)); } catch { /* hanya pelengkap daftar hasil */ }
+    try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data)); } catch { /* only complements the result list */ }
   };
   router.isResult = isResult;
-  router.dropQueue = (userId) => queue.remove((j) => j.by?.id === userId);   // orangnya tidak lagi boleh menjalankan test
+  router.dropQueue = (userId) => queue.remove((j) => j.by?.id === userId);   // this person may no longer run tests
   return router;
 }

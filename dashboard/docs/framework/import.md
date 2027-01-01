@@ -1,47 +1,47 @@
 # Import cURL & HAR
 
-[Modul Script](./script-generator) bisa membuat script dari request yang direkam browser, jadi tidak perlu mengetik URL, header, dan body satu per satu. Buka script-nya, klik **Import HAR atau cURL**. Bila script sudah berisi, hasil import ditambahkan di akhir. Untuk script baru dari rekaman, buka channel-nya lalu klik **BP dari HAR**.
+The [Scripts module](./script-generator) can create scripts from requests recorded by your browser, so you do not have to type every URL, header, and body. Open the script and click **Import HAR or cURL**. If the script already has content, the imported steps are added at the end. For a new script from a recording, open its channel and click **BP from HAR**.
 
-| Sumber | Cocok untuk | Token & id disambungkan otomatis |
-|--------|-------------|----------------------------------|
-| **HAR** | Satu alur penuh: login sampai selesai | Ya |
-| **cURL** | Menambah satu atau beberapa API | Tidak, karena cURL tidak memuat response |
+| Source | Suited to | Tokens & ids linked automatically |
+|--------|-----------|-----------------------------------|
+| **HAR** | A complete flow, from login to finish | Yes |
+| **cURL** | Adding one or a few APIs | No, because cURL does not include responses |
 
-Rekaman diproses di browser dan tidak dikirim ke server dashboard.
+Recordings are processed in the browser and are not sent to the dashboard server.
 
-## Merekam HAR
+## Recording a HAR
 
-1. Buka DevTools (F12) → tab **Network**, centang **Preserve log**, lalu kosongkan daftarnya.
-2. Jalankan alur bisnisnya dari login. Beri jeda sebentar sebelum tiap klik: jeda minimal 1 detik memisahkan transaksi.
-3. Ekspor lewat tombol unduh di toolbar Network.
+1. Open DevTools (F12) → the **Network** tab, check **Preserve log**, and clear the list.
+2. Go through the business flow, starting from the login. Wait briefly before each click: a pause of at least 1 second separates transactions.
+3. Export with the download button in the Network toolbar.
 
 ::: warning
-Chrome secara default mengekspor HAR "sanitized", tanpa header `Authorization` dan `Cookie`. Aktifkan **Settings → Preferences → Network → Allow to generate HAR with sensitive data**, lalu pilih ekspor **with sensitive data**. File itu berisi token dan password: jangan di-commit atau dibagikan.
+By default Chrome exports a "sanitized" HAR, without the `Authorization` and `Cookie` headers. Enable **Settings → Preferences → Network → Allow to generate HAR with sensitive data**, then choose the export **with sensitive data**. That file contains tokens and passwords: do not commit or share it.
 :::
 
-## Menyalin cURL
+## Copying cURL
 
-Klik kanan request di tab Network → **Copy → Copy as cURL (cmd)** atau **(bash)**. Keduanya bisa ditempel, juga beberapa perintah sekaligus. Format PowerShell tidak didukung.
+Right-click a request in the Network tab → **Copy → Copy as cURL (cmd)** or **(bash)**. Both can be pasted, including several commands at once. The PowerShell format is not supported.
 
-## Yang Dikerjakan Otomatis
+## What Happens Automatically
 
-- Gambar, CSS, JS, dan preflight dibuang. Situs lain (mis. analytics) dan request yang gagal tidak dicentang.
-- Request dikelompokkan jadi transaksi berdasarkan jeda, dan jedanya jadi think time (maksimal 30 detik).
-- **Nilai dinamis** dari response JSON atau header, seperti token dan id, menjadi `extract` + `session.xxx`, setara correlation di VuGen. Periksa daftarnya sebelum import; hapus centang bila hanya kebetulan sama.
-- Status selain 200 (mis. 201) masuk ke `expectedStatus`. Redirect digabung karena k6 mengikutinya sendiri.
-- Header buatan browser (`User-Agent`, `Cookie`, `Origin`, `sec-*`, …) dibuang. Cookie ditangani k6 selama login ikut direkam.
+- Images, CSS, JS, and preflight requests are dropped. Other sites (e.g. analytics) and failed requests are left unchecked.
+- Requests are grouped into transactions based on pauses, and the pauses become think time (30 seconds at most).
+- **Dynamic values** from JSON responses or headers, such as tokens and ids, become `extract` + `session.xxx`, equivalent to correlation in VuGen. Review the list before importing, and uncheck values that are equal only by coincidence.
+- Status codes other than 200 (e.g. 201) go into `expectedStatus`. Redirects are merged because k6 follows them itself.
+- Headers created by the browser (`User-Agent`, `Cookie`, `Origin`, `sec-*`, …) are dropped. k6 handles cookies as long as the login was recorded too.
 
-## Setelah Import
+## After Importing
 
-1. Klik **Simpan**. Untuk channel baru, `parameter.config.js` dibuat otomatis dengan `BASE_URL` dari rekaman.
-2. Ganti nilai rahasia yang disebut di peringatan, mis. password, dengan [data CSV](./variable-sources).
-3. Tambahkan `expectBody` pada API yang membalas 200 walau gagal, lihat [Referensi Scripting](./referensi).
-4. Klik **Uji** sebelum load test.
+1. Click **Save**. For a new channel, `parameter.config.js` is created automatically with the `BASE_URL` from the recording.
+2. Replace the secrets listed in the warning, e.g. passwords, with [CSV data](./variable-sources).
+3. Add `expectBody` to APIs that answer 200 even when they fail; see the [Scripting Reference](./reference).
+4. Click **Test** before the load test.
 
-## Yang Perlu Dikerjakan Manual
+## What You Have to Do Manually
 
-- Nilai dari HTML (mis. input tersembunyi): uji scriptnya, lalu pilih nilainya di response untuk membuat extract.
-- Nilai dari cookie (mis. `XSRF-TOKEN`).
-- Nilai yang dihitung di browser: signature, enkripsi, timestamp.
-- Isi file yang diunggah: ganti dengan `http.file()`.
-- Server yang memeriksa header `Origin` atau `Referer`: tambahkan lagi header-nya.
+- Values from HTML (e.g. hidden inputs): test the script, then select the value in the response to create an extract.
+- Values from cookies (e.g. `XSRF-TOKEN`).
+- Values computed in the browser: signatures, encryption, timestamps.
+- Content of uploaded files: replace it with `http.file()`.
+- Servers that check the `Origin` or `Referer` header: add the header again.

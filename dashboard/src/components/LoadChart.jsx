@@ -1,9 +1,9 @@
 import React from 'react';
-import { fmtClock, fmtMinutes } from '../lib/format.js';
+import { fmtClock, fmtMinutes, plural } from '../lib/format.js';
 import { cx } from '../lib/ui.js';
 
 const NICE = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 240, 480];
-/* Titik tangga rencana (loadPlan) → [[menit, vu]] sampai selesai. */
+/* Planned step points (loadPlan) → [[minute, vu]] until the end. */
 export function planPoints({ steps, minutes }) {
   const pts = [[0, 0]];
   steps.forEach((s, i) => { if (i > 0) pts.push([s.t, steps[i - 1].vus]); pts.push([s.t, s.vus]); });
@@ -14,11 +14,11 @@ export const planAt = ({ steps }, minute) => steps.findLast((s) => s.t <= minute
 
 export const LoadSummary = ({ plan }) => (
   <span className="text-muted whitespace-nowrap">
-    {plan.rampMinutes > 0 ? `Naik ${fmtMinutes(plan.rampMinutes)}, tahan ${fmtMinutes(plan.minutes - plan.rampMinutes)}` : `Semua VU mulai bersamaan, ${fmtMinutes(plan.minutes)}`}, puncak <strong className="font-semibold text-head">{plan.vus} VU</strong>
+    {plan.rampMinutes > 0 ? `Ramp up ${fmtMinutes(plan.rampMinutes)}, hold ${fmtMinutes(plan.minutes - plan.rampMinutes)}` : `All VUs start together, ${fmtMinutes(plan.minutes)}`}, peak <strong className="font-semibold text-head">{plural(plan.vus, 'VU')}</strong>
   </span>
 );
 
-/* Bentuk beban: jumlah VU terhadap waktu, memenuhi tempat yang ada. */
+/* Load shape: number of VUs over time, filling the available space. */
 export function LoadChart({ plan }) {
   const { minutes, vus, steps, rampMinutes } = plan;
   const [hover, setHover] = React.useState(null);
@@ -34,7 +34,7 @@ export function LoadChart({ plan }) {
     <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_18px] gap-x-2.5 gap-y-1.5 h-full pt-5 pb-2 px-4 text-[12.5px] text-muted tabular-nums">
       <div className="relative min-w-[26px]">{rows.map((v) => <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>{v}</span>)}<span className="invisible">{vus}</span></div>
       <div className="relative" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" role="img" aria-label={`Bentuk beban: naik sampai ${vus} VU, total ${fmtMinutes(minutes)}`}>
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" role="img" aria-label={`Load shape: ramps up to ${plural(vus, 'VU')}, ${fmtMinutes(minutes)} in total`}>
           {rows.map((v) => <line key={v} x1="0" x2="100" y1={y(v)} y2={y(v)} stroke="var(--chart-grid)" vectorEffect="non-scaling-stroke" />)}
           <polygon points={`${line} 100,100 0,100`} fill="var(--fill)" />
           <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
@@ -43,7 +43,7 @@ export function LoadChart({ plan }) {
         {hover !== null && (
           <>
             <span className="absolute inset-y-0 w-px bg-muted pointer-events-none" style={{ left: `${x(hover)}%` }} />
-            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {planAt({ steps }, hover)} VU</span>
+            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {plural(planAt({ steps }, hover), 'VU')}</span>
           </>
         )}
       </div>

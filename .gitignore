@@ -1,27 +1,27 @@
 # ── Dependencies ──────────────────────────────────────────────────────────────
-# node_modules tidak di-commit. Jalankan: npm install && cd dashboard && npm install
-# (Khusus Gitea internal: lihat branch dev-gitea yang sudah include node_modules)
+# node_modules is not committed. Run: npm install && cd dashboard && npm install
+# (Internal Gitea only: see the dev-gitea branch, which includes node_modules)
 node_modules/
 dashboard/node_modules/
-# dashboard/dist sengaja DI-COMMIT (artefak build) supaya server offline bisa
-# langsung `k6perf dashboard` tanpa npm install/build. Build ulang sebelum
-# commit bila mengubah dashboard/src: cd dashboard && npm run build
+# dashboard/dist is COMMITTED on purpose (build artifact) so offline servers can
+# run `k6perf dashboard` without npm install/build. Rebuild it before
+# committing changes to dashboard/src: cd dashboard && npm run build
 dashboard/public/docs/
 
 # ── k6 binary (portable) ──────────────────────────────────────────────────────
-# Binary disimpan di bin/ tapi tidak ikut di-commit (ukuran besar).
+# The binary lives in bin/ but is not committed (too large).
 bin/k6.exe
 bin/k6
 k6.exe
 k6
 
-# ── Script & scenario spesifik project ────────────────────────────────────────
-# Hanya template & contoh yang masuk repo. Script aktif per-project disimpan lokal.
+# ── Project-specific scripts & scenarios ───────────────────────────────────────
+# Only the template & example are in the repo. Project scripts stay local.
 workspace/scripts/*/
 !workspace/scripts/_template/
 !workspace/scripts/_exampleChannel/
 
-# (dashboard bisa menyimpan scenario dengan nama apa pun, jadi abaikan semuanya)
+# (the dashboard can save scenarios under any name, so ignore them all)
 workspace/scenarios/*.js
 workspace/scenarios/*.bak
 workspace/scripts/**/*.bak
@@ -29,13 +29,13 @@ workspace/scripts/**/_inspect_tmp.js
 !workspace/scenarios/scenario_template.js
 !workspace/scenarios/scenario_example.js
 
-# ── Hasil test ────────────────────────────────────────────────────────────────
+# ── Test results ───────────────────────────────────────────────────────────────
 results/
 *.html
 report*.html
 !dashboard/**/*.html
 
-# ── Screenshot / scratch lokal ────────────────────────────────────────────────
+# ── Local screenshots / scratch ───────────────────────────────────────────────
 screenshots/
 
 # ── OS & editor ───────────────────────────────────────────────────────────────
@@ -44,5 +44,5 @@ Thumbs.db
 .vscode/settings.json
 .idea/
 
-# ── Pengguna dashboard (hash password & sesi) ─────────────────────────────────
+# ── Dashboard users (password hashes & sessions) ────────────────────────────────
 .studio/

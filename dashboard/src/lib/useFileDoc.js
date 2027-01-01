@@ -4,19 +4,19 @@ import { useStore } from './store.js';
 
 const HISTORY = 100;
 
-/* Satu file yang dibuka di editor: isi sekarang, isi terakhir di disk, Urungkan, dan
-   simpan yang tidak menimpa perubahan dari luar tanpa bertanya.
-     path    : ditampilkan di baris status
-     fresh   : isi awal file yang belum ada di disk (null = dibaca dari server)
+/* One file open in the editor: current content, last content on disk, Undo, and saving
+   that never overwrites outside changes without asking.
+     path    : shown in the status bar
+     fresh   : initial content of a file not on disk yet (null = read from the server)
      load    : () => Promise<string>
-     store   : (isi, { previous, overwrite }) => Promise<balasan server>
-     check   : (isi) => alasan belum bisa disimpan, atau null
-     backup  : nama salinan bila file yang diubah di luar dashboard ditimpa          */
+     store   : (content, { previous, overwrite }) => Promise<server reply>
+     check   : (content) => why it cannot be saved yet, or null
+     backup  : copy name when a file changed outside the dashboard is overwritten          */
 export function useFileDoc({ path, active, fresh = null, load, store, check = () => null, backup, onSaved, onDirty }) {
   const [doc, setDoc] = React.useState({ text: fresh, disk: null });
   const [past, setPast] = React.useState([]);
   const [message, setMessage] = React.useState(null);   // { tone, text }
-  const [missing, setMissing] = React.useState('');     // file tidak bisa dibuka
+  const [missing, setMissing] = React.useState('');     // the file cannot be opened
   const [saving, setSaving] = React.useState(false);
   const { text, disk } = doc;
   const dirty = text !== null && text !== disk;
@@ -24,13 +24,13 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
   latest.current = { doc, dirty, active, load };
 
   const read = React.useCallback(() => latest.current.load().then((source) => {
-    if (latest.current.dirty) return; // sedang diedit: jangan ditimpa
+    if (latest.current.dirty) return; // being edited: do not overwrite
     setMissing('');
     if (source !== latest.current.doc.disk) { setDoc({ text: source, disk: source }); setPast([]); }
   }).catch((e) => { if (latest.current.doc.text === null) setMissing(e.message); }), []);
 
-  // File juga boleh diedit orang lain atau di luar dashboard: baca ulang saat ada yang
-  // menyimpan (rev) dan saat tab ini dilihat lagi.
+  // The file may also be edited by others or outside the dashboard: read it again when someone
+  // saves (rev) and when this tab is viewed again.
   const rev = useStore(system, (s) => s.rev);
   React.useEffect(() => {
     if (!active) return undefined;
@@ -49,16 +49,16 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  // step: perubahan yang bisa diurungkan (mengetik di kode memakai Ctrl+Z browser).
+  // step: a change that can be undone (typing in the code uses the browser's Ctrl+Z).
   const change = (next, { step = true } = {}) => {
     if (next === latest.current.doc.text) return;
     if (step) setPast((p) => [...p.slice(1 - HISTORY), latest.current.doc.text]);
     setDoc((d) => ({ ...d, text: next }));
-    setMessage((m) => (m?.tone === 'bad' ? null : m));   // alasan gagal simpan tadi belum tentu berlaku lagi
+    setMessage((m) => (m?.tone === 'bad' ? null : m));   // the reason saving failed may no longer apply
   };
   const undo = () => { if (past.length) { setDoc((d) => ({ ...d, text: past.at(-1) })); setPast((p) => p.slice(0, -1)); setMessage(null); } };
 
-  /* → balasan server, atau null bila tidak jadi disimpan. next: isi lain dari yang tampil. */
+  /* → server reply, or null when it was not saved. next: content other than what is shown. */
   const save = async (next = latest.current.doc.text) => {
     const problem = check(next);
     if (problem) { setMessage({ tone: 'bad', text: problem }); return null; }
@@ -67,7 +67,7 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
     try {
       const reply = await send(false).catch((e) => {
         if (e.status !== 409) throw e;
-        return window.confirm(`${e.message}\n\nTimpa dengan yang ini?${backup ? ` Isi lamanya disimpan sebagai ${backup}.` : ''}`) ? send(true) : null;
+        return window.confirm(`${e.message}\n\nOverwrite it with this version?${backup ? ` The previous content is saved as ${backup}.` : ''}`) ? send(true) : null;
       });
       if (!reply) return null;
       setDoc((d) => ({ text: d.text === latest.current.doc.text ? next : d.text, disk: next }));
@@ -81,7 +81,7 @@ export function useFileDoc({ path, active, fresh = null, load, store, check = ()
   return { text, disk, dirty, past, change, undo, save, saving, message, setMessage, missing, isNew: disk === null };
 }
 
-/* Ctrl+S menyimpan tab yang sedang tampil. Isian yang masih diketik diterapkan dulu. */
+/* Ctrl+S saves the visible tab. A field still being typed in is applied first. */
 export function useSaveKey(active, save) {
   const ref = React.useRef(save);
   ref.current = save;

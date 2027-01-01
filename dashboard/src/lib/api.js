@@ -1,12 +1,12 @@
-/* Semua panggilan ke server lewat sini: error jaringan & error server selalu
-   jadi Error dengan pesan yang bisa ditampilkan ke user. */
+/* All server calls go through here: network & server errors always become an Error
+   with a message that can be shown to the user. */
 async function request(url, options) {
   let res;
   try { res = await fetch(url, options); }
-  catch { throw new Error('Server dashboard tidak bisa dihubungi.'); }
+  catch { throw new Error('Cannot reach the dashboard server.'); }
   let json;
   try { json = await res.json(); }
-  catch { throw new Error(`Respons server tidak valid (HTTP ${res.status}).`); }
+  catch { throw new Error(`Invalid server response (HTTP ${res.status}).`); }
   if (res.status === 401 && !url.startsWith('/api/login')) window.dispatchEvent(new Event('k6:login'));
   if (!res.ok) throw Object.assign(new Error(json.error || `HTTP ${res.status}`), { status: res.status });
   return json;

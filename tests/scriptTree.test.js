@@ -1,4 +1,4 @@
-// Unit test Script Editor: kode <-> tree. Jalankan: npm test
+// Unit tests for the Script Editor: code <-> tree. Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -14,7 +14,7 @@ import {
 } from '../../../../framework/index.js';
 import { parameter } from '../parameter.config.js';
 
-const RE = /[/"'\`{]/g; // jebakan lexer
+const RE = /[/"'\`{]/g; // trap lexer
 
 export function BP1() {
     runScript({
@@ -24,7 +24,7 @@ export function BP1() {
             tx = 'BP1_01_Login'
             transaction(tx, () => {
                 const res = api({
-                    name: 'login', // nama
+                    name: 'login', // name
                     url: \`\${parameter.BASE_URL}/login?x={\`,
                     method: 'POST',
                     body: JSON.stringify({
@@ -35,7 +35,7 @@ export function BP1() {
                     ]
                 });
                 if (!res) throw new Error('x');
-            }); // selesai
+            }); // done
             sleep(1);
 
             for (let i = 0; i < 3; i++) {
@@ -52,24 +52,24 @@ const shape = (src) => { const out = []; const doc = parseScript(src); assert.eq
 const valid = (src) => assert.equal(moduleError(src), null, src);
 const at = (src, path) => findNode(parseScript(src), path);
 
-test('tree: struktur terbaca, termasuk script manual', () => {
+test('tree: the structure is read, including hand-written scripts', () => {
     assert.deepEqual(shape(SRC), [
         '0:bp', '0.fn:fn', '0.fn.0:code', '0.fn.1:transaction', '0.fn.1.0:api', '0.fn.1.1:code', '0.fn.2:delay',
         '0.fn.3:block', '0.fn.3.0:transaction', '0.fn.3.0.0:api', '0.fn.4:code', '0.fn.5:header', '0.fn.6:delay',
     ]);
-    for (const f of ['_exampleChannel/PizzaOrder/PizzaOrder.js', '_template/BPxxx_NamaBP/BPxxx_NamaBP.js']) {
+    for (const f of ['_exampleChannel/PizzaOrder/PizzaOrder.js', '_template/BPxxx_Name/BPxxx_Name.js']) {
         const src = fs.readFileSync(new URL(`../workspace/scripts/${f}`, import.meta.url), 'utf8');
         assert.ok(shape(src).length > 2, f);
         assert.ok(shape(src.replace(/\n/g, '\r\n')).length > 2, `${f} CRLF`);
     }
-    assert.match(parseScript('export function A() { runScript({ fn: () => { api({ } }); }').error, /Kurung/);
+    assert.match(parseScript('export function A() { runScript({ fn: () => { api({ } }); }').error, /Bracket/);
     assert.match(parseScript('const a = 1;').error, /runScript/);
 });
 
-test('tree: mengubah isian hanya mengganti bagiannya', () => {
-    // Nama transaksi yang disimpan di variabel ikut terbaca dan bisa diubah.
+test('tree: changing a field only replaces that part', () => {
+    // Transaction names stored in a variable can be read and edited too.
     const trx = at(SRC, '0.fn.1');
-    assert.equal(replace(SRC, trx.name, writeText('Baru')), SRC.replace("'BP1_01_Login'", "'Baru'"));
+    assert.equal(replace(SRC, trx.name, writeText('New')), SRC.replace("'BP1_01_Login'", "'New'"));
     const obj = (src) => at(src, '0.fn.1.0').object;
     const prop = (src, key) => obj(src).items.find((i) => i.key === key);
     assert.equal(readText(prop(SRC, 'url').value.source), '${parameter.BASE_URL}/login?x={');
@@ -77,12 +77,12 @@ test('tree: mengubah isian hanya mengganti bagiannya', () => {
 
     const body = prop(SRC, 'body').value;
     assert.equal(readExpression(SRC, body), 'JSON.stringify({\n    user: data.user,\n})');
-    assert.equal(replace(SRC, body, writeExpression(SRC, body.start, readExpression(SRC, body))), SRC); // bolak-balik = sama
+    assert.equal(replace(SRC, body, writeExpression(SRC, body.start, readExpression(SRC, body))), SRC); // round trip = same
 
     let s = setProp(SRC, obj(SRC), 'expectedStatus', '201');
     assert.ok(s.includes("                    ],\n                    expectedStatus: 201,\n                });"), s);
     s = setProp(s, obj(s), 'body', null);
-    assert.ok(!s.includes('JSON.stringify')); assert.ok(s.includes('// nama')); valid(s);
+    assert.ok(!s.includes('JSON.stringify')); assert.ok(s.includes('// name')); valid(s);
     s = addHeaderRow(s, obj(s), 'X-A', '1');
     s = addHeaderRow(s, obj(s), 'Accept', 'b');
     assert.ok(s.includes("headers: { 'X-A': '1', Accept: 'b' },"), s);
@@ -98,33 +98,33 @@ test('tree: mengubah isian hanya mengganti bagiannya', () => {
     valid(s);
 });
 
-test('tree: teks, ekspresi, status bolak-balik; isian salah ditolak', () => {
+test('tree: text, expressions, and status round trip; invalid fields are rejected', () => {
     for (const source of ["'a'", '`a${b}c`', 'tx', "f('x')", "'a\\nb'", '`a\\`${b}`', "`${a ? `x` : 'y'}-z`"]) assert.equal(writeText(readText(source)), source);
     assert.equal(writeText('a`\\${x}'), '`a\\`\\\\${x}`');
     for (const bad of ['${a', '${a b}', '${}', '${a, b}']) assert.throws(() => writeText(bad), Error, bad);
     for (const bad of ['', '{ a: ', '{ a: 1 }, b', '{ a: 1 } // x', ') + (']) assert.throws(() => writeExpression('', 0, bad), Error, bad);
-    assert.equal(writeExpression('', 0, '{"a": [1, 2]}'), '{"a": [1, 2]}'); // JSON biasa juga boleh
+    assert.equal(writeExpression('', 0, '{"a": [1, 2]}'), '{"a": [1, 2]}'); // plain JSON works too
     assert.deepEqual([statusText('[200, 201]'), statusText('200'), writeStatus('200, 201'), writeStatus('204')], ['200, 201', '200', '[200, 201]', '204']);
     assert.throws(() => writeStatus('2x'));
-    assert.throws(() => writeExtract({ name: 'a-b', type: 'jsonpath', rule: '$.a' }), /Nama/);
+    assert.throws(() => writeExtract({ name: 'a-b', type: 'jsonpath', rule: '$.a' }), /Names/);
 });
 
-test('tree: tambah, hapus, dan geser node', () => {
+test('tree: add, delete, and move nodes', () => {
     const box = (src, p) => at(src, p);
-    let s = insertNode(SRC, box(SRC, '0.fn.1'), 1, "api({\n    url: '/baru',\n});");
-    assert.ok(s.includes("\n                api({\n                    url: '/baru',\n                });\n                if (!res)"), s);
-    assert.equal(removeNode(s, at(s, '0.fn.1.1')), SRC); // hapus = kembali persis
-    assert.ok(!removeNode(SRC, at(SRC, '0.fn.1')).includes('── Login ──')); // komentar judul ikut
+    let s = insertNode(SRC, box(SRC, '0.fn.1'), 1, "api({\n    url: '/new',\n});");
+    assert.ok(s.includes("\n                api({\n                    url: '/new',\n                });\n                if (!res)"), s);
+    assert.equal(removeNode(s, at(s, '0.fn.1.1')), SRC); // delete = exactly as before
+    assert.ok(!removeNode(SRC, at(SRC, '0.fn.1')).includes('── Login ──')); // the title comment goes along
     s = insertNode(SRC, box(SRC, '0.fn.3.0'), 1, 'think(1);'); valid(s);
     assert.equal(shape(s).includes('0.fn.3.0.1:delay'), true);
 
-    const empty = "export function A() {\n    runScript({ name: 'A', fn: (data, session) => {\n        // catatan\n    } });\n}\n";
+    const empty = "export function A() {\n    runScript({ name: 'A', fn: (data, session) => {\n        // note\n    } });\n}\n";
     s = insertNode(empty, box(empty, '0.fn'), 0, "transaction('T', () => {\n});");
-    assert.ok(s.includes("        // catatan\n        transaction('T', () => {\n        });\n    } });"), s);
+    assert.ok(s.includes("        // note\n        transaction('T', () => {\n        });\n    } });"), s);
     s = insertNode(s, box(s, '0.fn.0'), 0, "api({ url: '/' });");
     assert.ok(s.includes("transaction('T', () => {\n            api({ url: '/' });\n        });"), s);
 
-    // Geser melewati semua posisi lalu kembali: tidak ada node yang hilang.
+    // Move through every position and back: no node is lost.
     const texts = (src) => { const d = parseScript(src), out = []; walk(d.roots, (n) => { if (!n.children) out.push(nodeText(src, n)); }); return out.sort(); };
     let cur = { code: SRC, path: '0.fn.2' }, steps = 0;
     for (const dir of [-1, 1]) for (let m; (m = moveNode(cur.code, parseScript(cur.code), cur.path, dir)); cur = m) {
@@ -134,7 +134,7 @@ test('tree: tambah, hapus, dan geser node', () => {
     assert.ok(steps > 12);
 });
 
-test('tree: import, CSV, init, ganti nama', () => {
+test('tree: import, CSV, init, rename', () => {
     assert.match(ensureImport(SRC, ['api', 'think', 'batch']), /runScript, transaction, api, think, batch,\n\} from/);
     assert.equal(ensureImport("import { api } from '../framework/index.js';", ['think']), "import { api, think } from '../framework/index.js';");
     const root = (s) => parseScript(s).roots[0];
@@ -150,8 +150,8 @@ test('tree: import, CSV, init, ganti nama', () => {
     assert.match(renamed, /function BP2\(\)[\s\S]*name: 'BP2'/); assert.match(renamed, /BP2_data\.csv/); assert.match(renamed, /'BP2_01_Login'/); valid(renamed);
 });
 
-test('tree: hasil import ditambahkan, kolom data, cek validitas', () => {
-    const api = { name: 'a', method: 'POST', path: '/x/${data.id}', headers: '', body: "{ no: data['no hp'], s: session.data.x }", expectedStatus: '', extract: '' };
+test('tree: imported steps are appended, data columns, validity check', () => {
+    const api = { name: 'a', method: 'POST', path: '/x/${data.id}', headers: '', body: "{ no: data['phone no'], s: session.data.x }", expectedStatus: '', extract: '' };
     const generated = buildScript({ channel: 'C', bpName: 'B', steps: [{ transaction: 'T9', think: '2', autoHeaders: 'X: 1', apis: [api, api] }] });
     valid(generated);
     const src = "import { runScript } from '../../../../framework/index.js';\nexport function B() {\n    runScript({ name: 'B', fn: (data, session) => {\n    } });\n}\n";
@@ -159,22 +159,22 @@ test('tree: hasil import ditambahkan, kolom data, cek validitas', () => {
     valid(out);
     assert.deepEqual(shape(out).slice(2, 8), ['0.fn.0:header', '0.fn.1:transaction', '0.fn.1.0:api', '0.fn.1.1:api', '0.fn.2:delay', '0.fn.3:header']);
     assert.match(out, /^import \{ sleep \} from 'k6';\nimport \{ runScript, addAutoHeader, transaction, api \}/);
-    assert.deepEqual(dataNames(`${out}\n// data.komentar\nconst u = '/files/data.json';`), ['id', 'no hp']);
-    assert.throws(() => checkEdit(src, `${src}\nconst a = ;`), /tidak valid/);
+    assert.deepEqual(dataNames(`${out}\n// data.comment\nconst u = '/files/data.json';`), ['id', 'phone no']);
+    assert.throws(() => checkEdit(src, `${src}\nconst a = ;`), /invalid/);
     for (const [text, source] of [['"status":"00"', '\'"status":"00"\''], ['/a/i', '/a/i'], ['(j) => j.ok', '(j) => j.ok']]) assert.deepEqual([writeExpect(text), readExpect(source)], [source, text]);
 });
 
-// ── Langkah nonaktif ─────────────────────────────────────────────────────────
+// ── Disabled steps ───────────────────────────────────────────────────────────
 const OFF_SRC = `export function BP() {
     runScript({ name: 'BP', fn: (data, session) => {
-        // login dulu
+        // login first
         transaction('T1', () => {
             api({
                 url: '/a',
                 body: \`<x>
-isi
+content
   </x>\`,
-            }); // catatan
+            }); // note
 
             think(1);
         });
@@ -185,7 +185,7 @@ isi
 }
 `;
 
-test('langkah nonaktif: bolak-balik persis sama, termasuk isi template', () => {
+test('disabled steps: an exact round trip, including template content', () => {
     for (const eol of ['\n', '\r\n']) {
         const src = OFF_SRC.replace(/\n/g, eol);
         const tree = parseScript(src);
@@ -200,24 +200,24 @@ test('langkah nonaktif: bolak-balik persis sama, termasuk isi template', () => {
     }
 });
 
-test('langkah nonaktif: jumlah saudara tetap, isinya terbaca, dan bisa digeser', () => {
+test('disabled steps: the number of siblings is unchanged, the content is readable, and they can be moved', () => {
     const tree = parseScript(OFF_SRC);
     const off = turnOff(OFF_SRC, findNode(tree, '0.fn.0'));
     const after = parseScript(off);
     assert.deepEqual(after.roots[0].children[0].children.map((n) => n.kind), ['off', 'transaction', 'delay']);
     const { inner } = findNode(after, '0.fn.0');
     assert.equal(readText(inner.node.name.source), 'T1');
-    // dua langkah nonaktif berurutan tidak menyatu
+    // two consecutive disabled steps do not merge
     const both = turnOff(off, findNode(after, '0.fn.1'));
     assert.deepEqual(parseScript(both).roots[0].children[0].children.map((n) => n.kind), ['off', 'off', 'delay']);
-    // digeser lalu diaktifkan lagi: isi template tidak berubah
+    // moved and then enabled again: template content is unchanged
     const moved = moveNode(off, after, '0.fn.0', 1);
     const node = findNode(parseScript(moved.code), moved.path);
     assert.equal(node.kind, 'off');
-    assert.match(turnOn(moved.code, node), /<x>\nisi\n {2}<\/x>/);
+    assert.match(turnOn(moved.code, node), /<x>\ncontent\n {2}<\/x>/);
 });
 
-test('langkah nonaktif: potongan di baris yang sama tidak ikut hilang', () => {
+test('disabled steps: other code on the same line is not lost', () => {
     const src = "runScript({ name: 'A', fn: () => { think(1); think(2); } });\n";
     const off = turnOff(src, findNode(parseScript(src), '0.fn.0'));
     assert.deepEqual(parseScript(off).roots[0].children[0].children.map((n) => n.kind), ['off', 'delay']);
@@ -227,20 +227,20 @@ test('langkah nonaktif: potongan di baris yang sama tidak ikut hilang', () => {
     assert.equal(moduleError(last), null);
 });
 
-test('extract boundary: baca dan tulis', () => {
+test('boundary extract: read and write', () => {
     const row = { name: 'csrf', type: 'boundary', rule: 'name="csrf" value="', right: '"', all: false, notFound: '' };
     const src = `runScript({ fn: () => { api({ url: '/a', extract: [${writeExtract(row)}] }); } });`;
     const api = findNode(parseScript(src), '0.fn.0');
     assert.deepEqual(readExtract(api.object.items[1].array.items[0]), row);
-    assert.throws(() => writeExtract({ ...row, right: '' }), /kosong/);
+    assert.throws(() => writeExtract({ ...row, right: '' }), /empty/);
 });
 
-test('tree: header otomatis, sekali pakai, dan dihentikan', () => {
+test('tree: auto, one-time, and stopped headers', () => {
     const src = `import { runScript } from '../../../../framework/index.js';
 export function B() {
     runScript({
         name: 'B',
-        init: () => { api({ url: '/login' }); addAutoHeader('Authorization', \`Bearer \${session.t}\`); addHeader('X-Sisa', '1'); },
+        init: () => { api({ url: '/login' }); addAutoHeader('Authorization', \`Bearer \${session.t}\`); addHeader('X-Left', '1'); },
         fn: () => {
             addHeader('X-Id', 'abc');
             batch(() => { api({ url: '/a' }); api({ url: '/b', headers: { authorization: 'x' } }); });
@@ -256,8 +256,8 @@ export function B() {
     valid(src);
     const { byApi, uses } = headerFlow(parseScript(src).roots), sent = (p) => byApi.get(p).filter((h) => !h.replaced).map((h) => h.name);
     assert.deepEqual(sent('0.init.0'), []);
-    assert.deepEqual(sent('0.fn.1.0'), ['Authorization', 'X-Id']);   // X-Sisa dari init tidak terbawa
-    assert.deepEqual(sent('0.fn.1.1'), []);                          // ditulis sendiri oleh request
+    assert.deepEqual(sent('0.fn.1.0'), ['Authorization', 'X-Id']);   // X-Left from init does not carry over
+    assert.deepEqual(sent('0.fn.1.1'), []);                          // set by the request itself
     assert.deepEqual([sent('0.fn.3'), sent('0.fn.6')], [[], []]);
     assert.deepEqual([...uses], [['0.init.1', 1], ['0.init.2', 0], ['0.fn.0', 1], ['0.fn.4', 0]]);
     assert.deepEqual(at(src, '0.fn.0').fn, 'addHeader');

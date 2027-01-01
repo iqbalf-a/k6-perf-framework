@@ -1,148 +1,148 @@
-# Modul Script
+# Scripts Module
 
-Daftar kiri berisi channel dan script di dalamnya, satu baris per script. Klik panah di depan nama script untuk melihat file CSV-nya. Di disk, tiap script punya satu folder sendiri di `workspace/scripts/<channel>/`. Klik **+** untuk script baru. Tiap file terbuka di tab sendiri, dan tanda titik berarti ada perubahan yang belum disimpan.
+The list on the left contains the channels and their scripts, one row per script. Click the arrow in front of a script to see its CSV files. On disk, every script has its own folder in `workspace/scripts/<channel>/`. Click **+** for a new script. Each file opens in its own tab, and a dot means there are unsaved changes.
 
-Script yang sama bisa dikerjakan lewat dua tampilan:
+You can work on the same script in two views:
 
-| Tampilan | Isinya |
-|----------|--------|
-| **Tree** | Susunan BP → transaksi → API seperti JMeter. Pilih satu langkah, ubah isiannya di kanan |
-| **Kode** | Kode JavaScript-nya langsung |
+| View | Content |
+|------|---------|
+| **Tree** | BP → transactions → APIs, like JMeter. Select a step and edit its fields on the right |
+| **Code** | The JavaScript code itself |
 
-Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari Tree hanya mengganti bagian yang diubah; komentar dan kode lain tetap.
+Both change the same file, so you can switch at any time. A change in the Tree only replaces the part you changed; comments and other code stay as they are.
 
-## Menghapus Script
+## Deleting a Script
 
-Arahkan kursor ke script, file CSV, atau channel di daftar kiri, lalu klik ikon tempat sampah di ujung kanannya. Di baris yang sedang dipilih, ikonnya selalu tampil. Scenario dihapus dengan cara yang sama di modul **Scenario**.
+Point at a script, CSV file, or channel in the list on the left, then click the trash icon at the end of its row. On the selected row the icon is always visible. Scenarios are deleted the same way in the **Scenarios** module.
 
-- Menghapus script ikut memindahkan seluruh folder BP-nya, termasuk data CSV. Menghapus channel memindahkan semua script di dalamnya.
-- Sebelum dihapus, dashboard menyebutkan scenario dan script lain yang masih memakainya.
-- Yang baru dihapus bisa langsung dikembalikan dengan **Pulihkan**, atau kapan saja lewat **Baru dihapus** di bawah daftar.
+- Deleting a script moves its entire BP folder, including its CSV data. Deleting a channel moves every script in it.
+- Before deleting, the dashboard lists the scenarios and other scripts that still use it.
+- You can bring back what you just deleted with **Restore**, or at any time through **Recently deleted** below the list.
 
-File yang dihapus disimpan di `.studio/trash`. Untuk membuangnya selamanya, hapus isi folder itu lewat File Explorer. File yang dihapus lewat File Explorer tidak masuk ke **Baru dihapus**.
+Deleted files are kept in `.studio/trash`. To remove them for good, delete the content of that folder in File Explorer. Files deleted in File Explorer do not appear in **Recently deleted**.
 
-## Langkah di Tree
+## Steps in the Tree
 
-| Langkah | Kode | Isian |
-|------|------|-------|
-| **Transaksi** | `transaction()` | Nama, dan tabel method, URL, serta status semua API di dalamnya |
-| **API** | `api()` | Method, URL, status, headers, body, extract, isi response yang diharapkan, batas tunggu |
-| **Jeda** | `think()` / `sleep()` | Tetap atau acak, dalam detik |
-| **Header otomatis** | `addAutoHeader()` | Dikirim di semua API sesudahnya |
-| **Header sekali pakai** | `addHeader()` | Dikirim di satu API berikutnya saja. Pilih di **Berlaku untuk**. Lihat [bedanya](./auth#addautoheader-dan-addheader) |
-| **Paralel** | `batch()` | API di dalamnya dikirim bersamaan |
-| **Kode** | selain di atas | JavaScript bebas |
+| Step | Code | Fields |
+|------|------|--------|
+| **Transaction** | `transaction()` | Name, and a table with the method, URL, and status of every API inside it |
+| **API** | `api()` | Method, URL, status, headers, body, extract, expected response content, timeout |
+| **Think time** | `think()` / `sleep()` | Fixed or random, in seconds |
+| **Auto header** | `addAutoHeader()` | Sent with every following API |
+| **One-time header** | `addHeader()` | Sent with the next API only. Choose it under **Applies to**. See [the difference](./auth#addautoheader-and-addheader) |
+| **Parallel** | `batch()` | The APIs inside it are sent at the same time |
+| **Code** | anything else | Free-form JavaScript |
 
-Garis di kiri menghubungkan request dengan transaksinya. Tombol di samping judul **Transaksi dan request** menutup atau membuka semua transaksi sekaligus. Setelah diuji, transaksi yang isinya bermasalah menampilkan jumlah request yang gagal, juga saat ditutup.
+The lines on the left connect requests to their transaction. The button next to the **Transactions and requests** heading collapses or expands all transactions at once. After a test, transactions with problems show the number of failed requests, even when collapsed.
 
-`if`, `for`, dan `while` di script yang ditulis manual tampil sebagai **Blok** beserta isinya. Bentuk lain, termasuk `if … else`, tampil sebagai **Kode**.
+`if`, `for`, and `while` in hand-written scripts appear as a **Block** with their content. Other forms, including `if … else`, appear as **Code**.
 
-## Mengisi Nilai
+## Entering Values
 
-- Isian ditulis ke kode saat menekan Enter atau pindah isian (Body: Ctrl+Enter). Esc mengembalikan nilai semula.
-- Nilai dinamis ditulis `${session.nama}` untuk hasil extract, atau `${data.nama}` untuk [parameter dan kolom CSV](./variable-sources).
-- **Body** berisi object atau JSON, tanpa `${ }`: `{ id: session.orderId, qty: 2 }`.
-- Klik **{ }** di isian URL, nilai header, atau Body untuk memilih nilainya tanpa menulis kode: tanggal, nomor unik, angka atau teks acak, UUID, hasil extract, kolom CSV, dan parameter. Contoh hasilnya langsung tampil, dan import-nya ditambahkan sendiri. Di Body, letakkan kursor di nilai yang mau diganti dulu.
-- Nama BP, data CSV, dan bagian **Sekali per VU** (`init`) diatur di baris teratas.
+- A field is written to the code when you press Enter or leave it (Body: Ctrl+Enter). Esc restores the previous value.
+- Write dynamic values as `${session.name}` for extracted values, or `${data.name}` for [parameters and CSV columns](./variable-sources).
+- **Body** holds an object or JSON, without `${ }`: `{ id: session.orderId, qty: 2 }`.
+- Click **{ }** in a URL, header value, or Body field to choose a value without writing code: dates, unique numbers, random numbers or text, UUIDs, extracted values, CSV columns, and parameters. A sample is shown right away, and the import is added for you. In Body, place the cursor in the value you want to replace first.
+- The BP name, CSV data, and the **Once per VU** section (`init`) are set in the top row.
 
-## Parameter
+## Parameters
 
-Tab **Parameter** di atas daftar langkah berisi semua nilai yang dipakai script, dipisah menurut asalnya:
+The **Parameters** tab above the step list contains every value used by the script, grouped by origin:
 
-- **Dideklarasikan**: waktu, teks, CSV, angka acak, nomor VU, dan lainnya. Dibaca lewat `data.nama`.
-- **Dari respons**: nilai hasil extract, berikut request asalnya. Dibaca lewat `session.nama`.
-- **Milik channel**: isi `parameter.config.js`. Dibaca lewat `parameter.nama`.
+- **Declared**: time, text, CSV, random number, VU number, and more. Read with `data.name`.
+- **From responses**: extracted values, with the request they come from. Read with `session.name`.
+- **From channel**: the content of `parameter.config.js`. Read with `parameter.name`.
 
-Klik **Tambah parameter**, pilih jenisnya, lalu isi. Contoh nilainya langsung tampil. Waktu boleh memakai format sendiri, misalnya `uniqHHMMSS` menjadi `uniq070957`.
+Click **Add parameter**, choose a type, and fill it in. A sample value is shown right away. Time can use your own format, for example `uniqHHMMSS` becomes `uniq070957`.
 
-- Sesudah script diuji, kolom **Nilai saat uji** menunjukkan nilai yang dipakai di iterasi itu.
-- **Dipakai** menunjukkan berapa kali nilainya dibaca. Klik barisnya untuk melihat di langkah mana.
-- Mengganti nama parameter ikut mengganti semua pemakaiannya di script.
-- Dari tombol **{ }**, centang **Simpan sebagai parameter** supaya nilai yang sama bisa dipakai di beberapa request.
+- After the script is tested, the **Value in test** column shows the value used in that iteration.
+- **Used** shows how many times the value is read. Click the row to see in which steps.
+- Renaming a parameter renames every use of it in the script.
+- In the **{ }** picker, check **Save as parameter** to use the same value in several requests.
 
-Daftar jenis dan aturannya ada di [Parameter BP](./variable-sources#parameter-bp).
+Types and rules are listed in [BP parameters](./variable-sources#bp-parameters).
 
-## Menonaktifkan Langkah
+## Disabling Steps
 
-Tombol **Nonaktifkan** di kanan atas isian (atau Ctrl+/) membuat satu langkah dilewati tanpa menghapusnya. Mengklik tombol yang sama mengaktifkannya lagi, persis seperti semula. Di file, langkah itu menjadi komentar bertanda `//~` dan `//|`, jadi bisa juga diaktifkan dengan menghapus tandanya:
+The **Disable** button at the top right of the fields (or Ctrl+/) skips a step without deleting it. Click the same button to enable it again, exactly as it was. In the file, the step becomes a comment marked `//~` and `//|`, so you can also enable it by removing the markers:
 
 ```js
-//~ transaction('BP001_03_Cetak', () => {
-//|     api({ url: '/api/cetak' });
+//~ transaction('BP001_03_Print', () => {
+//|     api({ url: '/api/print' });
 //| });
 ```
 
-Langkah sesudahnya yang memakai hasil extract dari langkah nonaktif akan mendapat nilai kosong.
+Later steps that use a value extracted by a disabled step get an empty value.
 
-## Uji Script
+## Testing a Script
 
-Tombol **Uji** menyimpan perubahan, lalu menjalankan script itu dengan satu VU. Panah di sebelahnya membuka pengaturan uji:
+The **Test** button saves your changes, then runs the script with one VU. The arrow next to it opens the test settings:
 
-| Pengaturan | Fungsi |
-|------------|--------|
-| **Jumlah iterasi** | 1 sampai 20 |
-| **Baris data** | Baris CSV yang dipakai. Bila barisnya berganti tiap iterasi, uji mulai dari baris ini |
-| **Jeda antar iterasi** | Dalam detik, sebelum iterasi berikutnya dimulai |
-| **Lewati jeda** | `think()` dan `sleep()` tidak ditunggu, supaya uji cepat selesai |
-| **Lanjut walau gagal** | Request yang gagal tetap dicatat, tetapi langkah sesudahnya tetap dijalankan |
+| Setting | Function |
+|---------|----------|
+| **Number of iterations** | 1 to 20 |
+| **Data row** | The CSV row to use. If the row changes every iteration, the test starts from this row |
+| **Delay between iterations** | In seconds, before the next iteration starts |
+| **Skip think time** | `think()` and `sleep()` do not wait, so the test finishes quickly |
+| **Continue on failure** | Failed requests are still recorded, but the following steps run anyway |
 
-Pengaturan ini hanya berlaku untuk uji, tidak untuk test di scenario. Sesudah uji:
+These settings only apply to the script test, not to tests in a scenario. After a test:
 
-- Status dan lamanya tampil di tiap langkah, dan isi request serta response ada di panel bawah.
-- Bila lebih dari satu iterasi, pilih iterasi yang dilihat di kanan atas panel bawah. Bagian **Sekali per VU** hanya dijalankan di iterasi pertama, kecuali gagal.
-- Tab **Variabel** menampilkan isi `session` sesudah request yang dipilih, siapa yang mengisinya, dan isi baris CSV-nya.
-- Klik sebuah nilai di response JSON atau header untuk menjadikannya **extract**. Untuk response HTML atau teks, pilih nilainya dengan mouse lalu klik **Buat extract dari pilihan**.
-- Tiap extract menampilkan nilai yang didapat saat uji, atau pemberitahuan bila tidak ditemukan.
-- Response XML dirapikan. Response HTML bisa dilihat sebagai **Halaman**; JavaScript di dalamnya tidak dijalankan.
-- Tab **Transaksi** merangkum semua iterasi: jumlah lolos dan gagal, serta waktu tercepat, rata-rata, dan terlama.
-- Tab **Masalah** berisi error dan peringatan dari k6.
+- Every step shows its status and duration, and the request and response content is in the bottom panel.
+- With more than one iteration, choose the iteration to view at the top right of the bottom panel. The **Once per VU** section only runs in the first iteration, unless it fails.
+- The **Variables** tab shows the content of `session` after the selected request, what set each value, and the content of the CSV row.
+- Click a value in a JSON response or header to turn it into an **extract**. For HTML or text responses, select the value with the mouse and click **Create extract from selection**.
+- Every extract shows the value it got in the test, or a notice when it was not found.
+- XML responses are formatted. HTML responses can be viewed as a **Page**; JavaScript in it is not executed.
+- The **Transactions** tab summarizes all iterations: the number passed and failed, and the fastest, average, and slowest time.
+- The **Issues** tab contains errors and warnings from k6.
 
-## Mencari di Semua Script
+## Searching All Scripts
 
-Tekan **Ctrl+K** lalu ketik URL, nama variabel, atau potongan kode. Baris yang memuatnya di semua script dan `parameter.config.js` ikut tampil, dan membukanya langsung menuju baris itu.
+Press **Ctrl+K** and type a URL, variable name, or piece of code. Matching lines in every script and `parameter.config.js` are listed, and opening one takes you straight to that line.
 
-## Menulis Kode
+## Writing Code
 
-Tampilan **Kode** membuka langkah yang sedang dipilih di Tree, dan sebaliknya.
+The **Code** view opens at the step selected in the Tree, and vice versa.
 
-| Tombol | Fungsi |
-|--------|--------|
-| Ctrl+Spasi | Tampilkan saran. Juga muncul sendiri saat mengetik, termasuk isi `session.`, `data.`, dan `parameter.` |
-| Enter / Tab | Pakai saran. Import dari framework ditambahkan sendiri |
-| Ctrl+F / Ctrl+H | Cari / cari dan ganti. F3 dan Shift+F3 berpindah hasil |
-| Ctrl+/ | Jadikan komentar, atau kembalikan |
-| Shift+Alt+F | Rapikan indentasi, sama dengan tombol **Rapikan**. Hanya spasi di awal dan akhir baris yang berubah |
+| Key | Function |
+|-----|----------|
+| Ctrl+Space | Show suggestions. They also appear while you type, including the content of `session.`, `data.`, and `parameter.` |
+| Enter / Tab | Accept a suggestion. Framework imports are added for you |
+| Ctrl+F / Ctrl+H | Find / find and replace. F3 and Shift+F3 move between matches |
+| Ctrl+/ | Comment out, or uncomment |
+| Shift+Alt+F | Format indentation, same as the **Format** button. Only spaces at the start and end of lines change |
 
-Klik **Fungsi** di atas kode untuk melihat semua fungsi framework beserta contohnya. **Sisipkan di kursor** menaruhnya di posisi terakhir kursor.
+Click **Functions** above the code to see every framework function with an example. **Insert at cursor** puts it at the last cursor position.
 
-## Semua Transaksi
+## All Transactions
 
-**Semua transaksi** di kiri bawah menampilkan transaksi dari seluruh script dalam satu tabel. Klik satu baris untuk membuka langkahnya. Transaksi yang namanya dipakai juga di script lain diberi catatan, karena angkanya akan tergabung bila keduanya dijalankan dalam satu scenario.
+**All transactions** at the bottom left shows the transactions of every script in one table. Click a row to open its step. Transactions whose name is also used in another script are flagged, because their figures are merged when both run in the same scenario.
 
-## Data CSV
+## CSV Data
 
-Klik panah di depan nama script lalu pilih file CSV atau `.dat`-nya, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik, ditempel dari Excel, atau diambil dari file lain. Kolom yang dipakai script tetapi tidak ada di CSV ditandai, begitu juga jumlah baris yang kurang dari VU di scenario.
+Click the arrow in front of a script and choose its CSV or `.dat` file, or click **Open CSV data** in the BP settings. You can type, paste from Excel, or load another file. Columns that the script uses but the CSV lacks are flagged, and so is a row count below the number of VUs in a scenario.
 
-Cara tiap VU memilih barisnya diatur di pengaturan BP, di bawah **Pakai data CSV**: **Ambil baris**, **Ganti baris**, dan **Bila baris habis**. Artinya ada di [Aturan baris CSV](./variable-sources#aturan-baris-csv).
+How each VU selects its rows is set in the BP settings, under **Use CSV data**: **Select next row**, **Update value on**, and **When out of rows**. Their meaning is explained in [CSV row rules](./variable-sources#csv-row-rules).
 
-## Channel
+## Channels
 
-Klik nama channel untuk mengisi `parameter.config.js`: alamat dasar (`BASE_URL`), label `CHANNEL`, batas tunggu request (`TIMEOUT`), dan nilai lain yang dipakai bersama lewat `parameter.NAMA`. **Tes koneksi** mencoba alamat itu dari komputer yang menjalankan dashboard.
+Click a channel name to edit `parameter.config.js`: the base URL (`BASE_URL`), the `CHANNEL` label, the request timeout (`TIMEOUT`), and other values shared through `parameter.NAME`. **Test connection** tries the address from the computer running the dashboard.
 
-## Keyboard di Tree
+## Keyboard in the Tree
 
-| Tombol | Fungsi |
-|--------|--------|
-| ↑ ↓ ← → | Pindah, buka, dan tutup cabang |
-| Alt+↑ / Alt+↓ | Geser langkah, termasuk keluar masuk transaksi |
-| Ctrl+/ | Nonaktifkan atau aktifkan langkah |
-| Delete | Hapus langkah |
-| Ctrl+S | Simpan |
+| Key | Function |
+|-----|----------|
+| ↑ ↓ ← → | Move, expand, and collapse branches |
+| Alt+↑ / Alt+↓ | Move a step, including into and out of transactions |
+| Ctrl+/ | Disable or enable a step |
+| Delete | Delete a step |
+| Ctrl+S | Save |
 
-## Menyimpan
+## Saving
 
-**Simpan** menulis ke `workspace/scripts/<channel>/<bp>/<bp>.js`. `parameter.config.js` dan file CSV contoh ikut dibuat bila belum ada, dan tidak pernah ditimpa. Bila file script berubah di luar dashboard, ada konfirmasi dulu dan isi lamanya disimpan sebagai `.js.bak`.
+**Save** writes to `workspace/scripts/<channel>/<bp>/<bp>.js`. `parameter.config.js` and a sample CSV file are created when they do not exist, and never overwritten. If the script file changed outside the dashboard, you are asked first and the old content is kept as `.js.bak`.
 
 ::: info
-Script, data CSV, dan parameter hanya bisa dibuka dan disimpan dari komputer yang menjalankan dashboard, lewat `http://localhost`.
+Without sign-in, scripts, CSV data, and parameters can only be opened and saved from the computer running the dashboard, through `http://localhost`.
 :::

@@ -1,32 +1,32 @@
 # Custom Metrics
 
-## Metric yang Direkam
+## Recorded Metrics
 
-| Metric | Type | Keterangan |
-|--------|------|------------|
+| Metric | Type | Description |
+|--------|------|-------------|
 | `api_duration` | Trend | Response time per API call |
-| `trx_duration` | Trend | Response time per transaksi (semua) |
-| `trx_duration_pass` | Trend | Response time transaksi sukses |
-| `trx_duration_fail` | Trend | Response time transaksi gagal |
-| `trx_count` | Counter | Jumlah transaksi dieksekusi |
-| `trx_count_pass` | Counter | Jumlah transaksi sukses |
-| `trx_count_fail` | Counter | Jumlah transaksi gagal |
+| `trx_duration` | Trend | Response time per transaction (all) |
+| `trx_duration_pass` | Trend | Response time of passed transactions |
+| `trx_duration_fail` | Trend | Response time of failed transactions |
+| `trx_count` | Counter | Number of transactions executed |
+| `trx_count_pass` | Counter | Number of passed transactions |
+| `trx_count_fail` | Counter | Number of failed transactions |
 
-Semua metric direkam otomatis oleh `transaction()` dan `api()` — tidak perlu kode tambahan di script BP.
+All metrics are recorded automatically by `transaction()` and `api()`; BP scripts need no extra code.
 
-## Tag
+## Tags
 
-| Tag | Contoh | Keterangan |
-|-----|--------|------------|
-| `transaction` | `BP001_01_Login` | Nama transaksi |
-| `group` | `::GrafanaPizza` | Channel (format k6 `::X`) |
-| `api` | `001_01_01_/api/token` | Nama API (khusus `api_duration`) |
+| Tag | Example | Description |
+|-----|---------|-------------|
+| `transaction` | `BP001_01_Login` | Transaction name |
+| `group` | `::GrafanaPizza` | Channel (k6 `::X` format) |
+| `api` | `001_01_01_/api/token` | API name (`api_duration` only) |
 
-Format `::X` pada tag `group` mengikuti konvensi k6 — Grafana variable `Group` dengan regex `::(.*?)` bisa memfilter built-in metrics dan custom metrics sekaligus.
+The `::X` format of the `group` tag follows the k6 convention: a Grafana variable `Group` with the regex `::(.*?)` can filter built-in and custom metrics at the same time.
 
-## Contoh di Grafana
+## Grafana Examples
 
-TPS (transaksi per detik, sukses saja):
+TPS (transactions per second, passed only):
 
 ```promql
 sum by (transaction) (
@@ -34,7 +34,7 @@ sum by (transaction) (
 )
 ```
 
-Avg response time per transaksi:
+Average response time per transaction:
 
 ```promql
 avg by (transaction) (

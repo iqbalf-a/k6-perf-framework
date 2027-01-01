@@ -6,7 +6,7 @@ import { trxState } from './_trxState.js';
 
 export function api(options) {
     const request = withNextHeaders(options);
-    // Jika dipanggil di dalam batch() callback — enqueue saja, jangan execute
+    // Called inside a batch() callback: only enqueue, do not execute
     if (batchState.active) {
         batchState.queue.push(request);
         return null;
@@ -18,8 +18,8 @@ export function api(options) {
     const res = http.request(p.method, p.url, p.body, p.params);
     const isSuccess = handleResponse(p, res);
 
-    // Dipanggil terakhir — setelah check, log, dan extract selesai.
-    // Melempar error untuk menghentikan transaksi (dan iterasi).
+    // Called last, after check, log, and extract are done.
+    // Throws an error to stop the transaction (and the iteration).
     if (!isSuccess && trxState.onFail) trxState.onFail();
 
     return res;
