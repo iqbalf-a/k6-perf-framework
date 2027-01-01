@@ -12,14 +12,15 @@ export const resultId = (r) => r.name.replace(/\.csv$/i, '');
 export const describeResult = (r) => (r.scenario ? [r.scenario, r.mode, r.summary?.by?.name].filter(Boolean).join(', ') : r.name);
 
 /* Daftar scenario di kiri. module: 'scenario' | 'run'. */
-export function ScenarioItems({ list, module, current, go, dirty = () => false }) {
+export function ScenarioItems({ list, module, current, go, dirty = () => false, onRemove }) {
   const running = useRunning();
   return list.map((s) => {
     const plan = loadPlan(s, 'loadtest');
     return (
       <SideItem key={s.name} to={`${module}/${s.name}`} go={go} icon="load" label={s.name} on={s.name === current} dirty={dirty(s.name)}
         sub={s.fresh ? 'Belum disimpan' : s.bps.length === 0 ? 'Ditulis lewat kode' : plan.vus > 0 ? `${plan.vus} VU, ${fmtMinutes(plan.minutes)}` : 'Jumlah VU belum diisi'}
-        end={running === s.name && 'berjalan'} endTone="text-good" />
+        end={running === s.name && 'berjalan'} endTone="text-good"
+        onRemove={onRemove && !s.fresh && running !== s.name ? () => onRemove(s.name) : undefined} />
     );
   });
 }

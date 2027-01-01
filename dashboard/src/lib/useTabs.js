@@ -25,12 +25,18 @@ export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t
     setTabs(rest);
     if (t === current) go(rest.length ? `${module}/${rest[Math.min(i, rest.length - 1)].path}` : module, true);
   };
+  // File yang sudah dihapus: tabnya ditutup tanpa bertanya.
+  const drop = (gone) => {
+    const rest = tabs.filter((t) => !gone(t));
+    setTabs(rest);
+    if (current && gone(current)) go(rest.length ? `${module}/${rest.at(-1).path}` : module, true);
+  };
   // describe(tab) → { icon, live?, title? }
   const bar = (describe) => ({
     active: current?.id, onClose: close, onSelect: (id) => go(`${module}/${tabs.find((t) => t.id === id).path}`),
     items: tabs.map((t) => ({ id: t.id, label: labelOf(t), dirty: t.dirty, ...describe(t) })),
   });
-  return { tabs, current, patch, open, rename, bar };
+  return { tabs, current, patch, open, rename, drop, bar };
 }
 
 /* Ambil ulang tiap modul dilihat atau jendela difokuskan: file bisa berubah di luar. */

@@ -8,6 +8,7 @@ import { BTN, BTN_OUTLINE, INPUT, LABEL } from '../lib/ui.js';
 import { rememberScript, recentScripts } from '../lib/recent.js';
 import { useList, useTabs } from '../lib/useTabs.js';
 import { Icon } from '../components/Icon.jsx';
+import { useTrash } from '../components/Trash.jsx';
 import { Empty, FormDialog, Link, Notice, SideFilter, SideGroup, SideItem, TextInput, Workspace } from '../components/common.jsx';
 import { BpEditor, newScript } from './BpEditor.jsx';
 import { ChannelEditor } from './ChannelEditor.jsx';
@@ -16,6 +17,7 @@ import { TransactionList } from './TransactionList.jsx';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const partsOf = (t) => { const [channel, bp, file] = t.path.split('/'); return { channel, bp, file }; };
+const KINDS = ['bp', 'data', 'channel'];
 const TRX = '~transaksi';                                 // bukan nama channel yang sah
 const labelOf = (t) => {
   if (t.path === TRX) return 'Semua transaksi';
@@ -33,7 +35,9 @@ export function ScriptModule({ active, path, go }) {
   const testing = useStore(inspect, (s) => (isBusy(s) ? s.target?.folder : null));
 
   const channel = path[0] === TRX ? undefined : path[0];
-  const { tabs, current, patch, open, rename, bar } = useTabs({ module: 'script', path: path.join('/'), active, go, labelOf });
+  const { tabs, current, patch, open, rename, drop, bar } = useTabs({ module: 'script', path: path.join('/'), active, go, labelOf });
+  const trash = useTrash({ module: 'script', kinds: KINDS, active, tabs, drop, go, onChange: reload });
+  const removable = (target) => (target.channel === '_template' ? undefined : () => trash.ask(target));
   const items = bar((t) => { if (t.path === TRX) return { icon: 'list' }; const f = partsOf(t); return { title: t.path, icon: f.file ? 'file' : f.bp ? 'code' : 'folder', live: Boolean(testing) && t.path === testing }; });
 
   const here = path.length === 2 ? path.join('/') : null;
@@ -71,14 +75,14 @@ export function ScriptModule({ active, path, go }) {
             const open = q ? true : folds[c.channel] ?? (shown.length <= 4 || c.channel === channel);
             return (
               <React.Fragment key={c.channel}>
-                {item(c.channel, { icon: 'folder', label: c.channel, open, onToggle: () => setFolds((f) => ({ ...f, [c.channel]: !open })) })}
+                {item(c.channel, { icon: 'folder', label: c.channel, open, onToggle: () => setFolds((f) => ({ ...f, [c.channel]: !open })), onRemove: channels?.some((x) => x.channel === c.channel) ? removable({ kind: 'channel', channel: c.channel }) : undefined })}
                 {open && (
                   <>
                     {unsaved.filter((t) => t.channel === c.channel).map((t) => item(t.path, { icon: 'code', label: `${t.bp}.js`, depth: 1, color: 'text-accent' }))}
                     {c.bps.map((b) => (
                       <React.Fragment key={b.bp}>
-                        {b.script && item(`${c.channel}/${b.bp}`, { icon: 'code', label: `${b.bp}.js`, depth: 1, color: 'text-accent' })}
-                        {b.data.map((f) => item(`${c.channel}/${b.bp}/${f}`, { icon: 'file', label: f, depth: 1 }))}
+                        {b.script && item(`${c.channel}/${b.bp}`, { icon: 'code', label: `${b.bp}.js`, depth: 1, color: 'text-accent', onRemove: removable({ kind: 'bp', channel: c.channel, bp: b.bp }) })}
+                        {b.data.map((f) => item(`${c.channel}/${b.bp}/${f}`, { icon: 'file', label: f, depth: 1, onRemove: removable({ kind: 'data', channel: c.channel, bp: b.bp, file: f }) }))}
                       </React.Fragment>
                     ))}
                   </>
@@ -89,6 +93,7 @@ export function ScriptModule({ active, path, go }) {
           {channels?.length === 0 && <p className="m-0 px-3 text-muted">Belum ada script.</p>}
         </div>
         {count > 0 && <div className="shrink-0 border-t border-border py-1">{item(TRX, { icon: 'list', label: 'Semua transaksi' })}</div>}
+        {trash.footer}
       </>
     )}>
       {tabs.map((t) => {
@@ -119,6 +124,7 @@ export function ScriptModule({ active, path, go }) {
           )}
         </Empty>
       )}
+      {trash.dialog}
       {creating && (
         <FormDialog title={creating.copy ? `Salin ${creating.copy.bp}` : creating.importing ? 'Script baru dari rekaman' : 'Script baru'} submit={creating.importing ? 'Lanjut pilih rekaman' : 'Buat'} onClose={() => setCreating(null)} onSubmit={create}>
           <label className={LABEL}>Channel

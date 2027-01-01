@@ -11,6 +11,16 @@ Script yang sama bisa dikerjakan lewat dua tampilan:
 
 Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari Tree hanya mengganti bagian yang diubah; komentar dan kode lain tetap.
 
+## Menghapus Script
+
+Arahkan kursor ke script, file CSV, atau channel di daftar kiri, lalu klik ikon tempat sampah di ujung kanannya. Di baris yang sedang dipilih, ikonnya selalu tampil. Scenario dihapus dengan cara yang sama di modul **Scenario**.
+
+- Menghapus script ikut memindahkan seluruh folder BP-nya, termasuk data CSV. Menghapus channel memindahkan semua script di dalamnya.
+- Sebelum dihapus, dashboard menyebutkan scenario dan script lain yang masih memakainya.
+- Yang baru dihapus bisa langsung dikembalikan dengan **Pulihkan**, atau kapan saja lewat **Baru dihapus** di bawah daftar.
+
+File yang dihapus disimpan di `.studio/trash`. Untuk membuangnya selamanya, hapus isi folder itu lewat File Explorer. File yang dihapus lewat File Explorer tidak masuk ke **Baru dihapus**.
+
 ## Langkah di Tree
 
 | Langkah | Kode | Isian |

@@ -10,7 +10,7 @@ import { csvFiles, parseScript, readText, walk } from '../src/lib/scriptTree.js'
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const RESERVED = /^(_template|con|prn|aux|nul|com\d|lpt\d)$/i; // template framework & nama terlarang di Windows
 
-const fail = (status, message) => Object.assign(new Error(message), { status });
+export const fail = (status, message) => Object.assign(new Error(message), { status });
 const quote = (s) => `'${s.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 const csvCell = (s) => (/[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 export const read = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return null; throw e; } };
@@ -30,7 +30,7 @@ export function isLocalRequest(req) {
     && (host === 'localhost' || net.isIP(host) > 0);
 }
 
-function checkName(label, value) {
+export function checkName(label, value) {
   if (typeof value !== 'string' || !NAME.test(value)) throw fail(400, `${label} hanya boleh berisi huruf, angka, _ dan -.`);
 }
 function checkNames(channel, bp) {

@@ -11,6 +11,7 @@ import { useScenarios, useTabs } from '../lib/useTabs.js';
 import { CodeArea } from '../components/CodeEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { ScenarioItems, useRunning } from '../components/Lists.jsx';
+import { useTrash } from '../components/Trash.jsx';
 import { LoadChart, LoadSummary } from '../components/LoadChart.jsx';
 import { CopyButton, Dock, Empty, FormDialog, Link, Main, Messages, Modal, Notice, Panel, Segmented, SideFilter, SideGroup, TextInput, UnitInput, Workspace } from '../components/common.jsx';
 
@@ -21,7 +22,8 @@ export function ScenarioModule({ active, path, go }) {
   const { list, error, reload } = useScenarios(active);
   const [creating, setCreating] = React.useState(null);   // { copy: kode, from } atau {}
   const [filter, setFilter] = React.useState('');
-  const { tabs, current, patch, open, bar } = useTabs({ module: 'scenario', path: path.join('/'), active, go, fallback: list?.[0]?.name });
+  const { tabs, current, patch, open, drop, bar } = useTabs({ module: 'scenario', path: path.join('/'), active, go, fallback: list?.[0]?.name });
+  const trash = useTrash({ module: 'scenario', kinds: ['scenario'], active, tabs, drop, go, onChange: reload });
   const running = useRunning();
   const items = bar((t) => ({ icon: 'load', live: t.path === running }));
   const asked = useStore(newScenario).at, seen = React.useRef(0);
@@ -44,8 +46,9 @@ export function ScenarioModule({ active, path, go }) {
         {list?.length > 10 && <SideFilter label="Cari scenario" value={filter} onChange={setFilter} />}
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {error && <Notice className="mx-2">{error}</Notice>}
-          <ScenarioItems list={shown} module="scenario" current={current?.path} go={go} dirty={(name) => tabs.some((t) => t.dirty && t.path === name)} />
+          <ScenarioItems list={shown} module="scenario" current={current?.path} go={go} dirty={(name) => tabs.some((t) => t.dirty && t.path === name)} onRemove={(name) => trash.ask({ kind: 'scenario', name })} />
         </div>
+        {trash.footer}
       </>
     )}>
       {tabs.map((t) => (
@@ -59,6 +62,7 @@ export function ScenarioModule({ active, path, go }) {
           Scenario menentukan script mana yang dijalankan, oleh berapa VU, dan selama berapa lama.
         </Empty>
       )}
+      {trash.dialog}
       {creating && (
         <FormDialog title={creating.from ? `Salin ${creating.from}` : 'Scenario baru'} submit="Buat" onClose={() => setCreating(null)} onSubmit={create}>
           <TextInput name="name" label="Nama scenario" autoFocus defaultValue={creating.from ? `${creating.from}_salinan` : ''} placeholder="scenario_nama_project" hint="Jadi nama file di workspace/scenarios." />

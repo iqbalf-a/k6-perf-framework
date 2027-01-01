@@ -106,16 +106,16 @@ export const SideGroup = ({ title, add, onAdd, icon = 'plus' }) => (
 export const SideFilter = ({ value, onChange, label }) => (
   <div className="px-2 pb-1.5 shrink-0"><input type="search" aria-label={label} placeholder={label} className={cx(INPUT, '!h-7 !px-2 text-[13px]')} value={value} onChange={(e) => onChange(e.target.value)} /></div>
 );
-export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0, open, onToggle, color, dirty, title }) {
+export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0, open, onToggle, color, dirty, title, onRemove }) {
   return (
-    <div className={cx('relative flex items-stretch', on ? 'bg-accent-soft text-head' : 'text-text hover:bg-surface-2')}>
+    <div className={cx('group relative flex items-stretch', on ? 'bg-accent-soft text-head' : 'text-text hover:bg-surface-2')}>
       {onToggle && (
         <button type="button" aria-label={`${open ? 'Lipat' : 'Buka'} ${label}`} aria-expanded={open} onClick={onToggle} className="grid place-items-center w-[22px] pl-1 border-0 bg-transparent text-muted hover:text-head -outline-offset-2">
           <span className={cx('flex', !open && '-rotate-90')}><Icon name="down" size={13} /></span>
         </button>
       )}
       <Link to={to} go={go} aria-current={on ? 'page' : undefined} title={title || label}
-        className={cx('flex items-center gap-2 flex-1 min-w-0 pr-3 no-underline text-inherit -outline-offset-2', sub ? 'min-h-[46px]' : 'min-h-[30px]', on && 'font-medium')} style={{ paddingLeft: onToggle ? 2 : 12 + depth * 14 }}>
+        className={cx('flex items-center gap-2 flex-1 min-w-0 no-underline text-inherit -outline-offset-2', sub ? 'min-h-[46px]' : 'min-h-[30px]', on && 'font-medium', onRemove && on ? 'pr-9' : 'pr-3')} style={{ paddingLeft: onToggle ? 2 : 12 + depth * 14 }}>
         <span className={cx('flex', color || 'text-muted')}><Icon name={icon} /></span>
         <span className="min-w-0 flex-1">
           <span className="block truncate">{label}</span>
@@ -124,6 +124,8 @@ export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0
         {dirty && <span title="Belum disimpan" className="w-2 h-2 rounded-full bg-accent shrink-0" />}
         {end && <span className={cx('text-[12.5px] font-medium tabular-nums shrink-0', endTone || 'text-muted')}>{end}</span>}
       </Link>
+      {/* Selalu tampil di baris yang dipilih; baris lain saat ditunjuk atau difokuskan. */}
+      {onRemove && <button type="button" aria-label={`Hapus ${label}`} title={`Hapus ${label}`} onClick={onRemove} className={cx('absolute right-1 inset-y-0 my-auto grid place-items-center w-7 h-7 rounded border-0 text-muted hover:text-bad', on ? 'bg-accent-soft' : 'bg-surface-2 opacity-0 group-hover:opacity-100 focus-visible:opacity-100')}><Icon name="trash" size={14} /></button>}
     </div>
   );
 }

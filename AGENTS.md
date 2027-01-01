@@ -37,6 +37,7 @@ npm test                                          # Unit test (node --test)
 - `dashboard/` — Web UI (React SPA + Express)
   - `server.js`, `routes/runner.js`, `lib/` — backend
   - `lib/users.js`, `lib/presence.js`, `routes/users.js` — akun, sesi login, peran, dan siapa yang online; `reset-password.js` untuk admin yang lupa password
+  - `lib/trash.js` — hapus & pulihkan script, CSV, channel, dan scenario; file dipindah ke `.studio/trash`, layarnya di `src/components/Trash.jsx`
   - `lib/machine.js` — keadaan komputer dashboard, tampil di `src/components/ServerStatus.jsx`
   - `shared/scenario.js`, `shared/csv.js` — baca/tulis file scenario & data CSV (dipakai server & UI)
   - `src/modules`, `src/components`, `src/lib` — frontend; warna lewat token di `src/index.css` (terang & gelap memakai susunan yang sama)
@@ -58,6 +59,7 @@ npm test                                          # Unit test (node --test)
   - `dist/` — di-commit; build ulang setiap mengubah `src/`
 - `tests/` — Unit test logika murni
 - `results/` — Output CSV hasil test
+- `.studio/trash/` — File yang dihapus dari dashboard, masih bisa dipulihkan
 - `.studio/users.json` — Akun & sesi dashboard (tidak di-commit); selama belum ada, dashboard terbuka tanpa login
 
 ## Key API Endpoints
@@ -76,6 +78,7 @@ Selain `/api/me`, `/api/login`, dan `/api/setup`, semua butuh login bila login a
 - `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & data CSV
 - `GET /api/scripts/search?q=` — Baris yang memuat teks itu di semua script & `parameter.config.js`
 - `GET /api/scripts/transactions` — Semua transaksi dari seluruh script (`listTransactions`)
+- `GET|POST /api/trash`, `GET /api/trash/check`, `POST /api/trash/:id/restore` — Yang baru dihapus, hapus, cek pemakaian, dan pulihkan (akses sama dengan isi script)
 - `POST /api/scripts/ping` — Tes koneksi ke `BASE_URL`
 - `GET /api/bp-catalog` — BP + function yang bisa dipakai di scenario
 - `GET /api/results` — List CSV hasil test + ringkasannya

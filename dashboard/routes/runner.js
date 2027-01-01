@@ -10,6 +10,7 @@ import https from 'https';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
 import { createQueue } from '../lib/queue.js';
+import { createTrash } from '../lib/trash.js';
 import { machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
 import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
@@ -75,6 +76,7 @@ export function createRunnerRouter(root, { presence }) {
   const K6_BIN      = path.join(root, 'bin', process.platform === 'win32' ? 'k6.exe' : 'k6');
 
   const router = Router();
+  const trash = createTrash(root);
   const runner = createK6Runner({ bin: K6_BIN, cwd: root });
   let writing = null; // CSV yang sedang ditulis k6
   let rev = Date.now(); // naik tiap ada file atau hasil yang berubah: halaman orang lain ikut memuat ulang
@@ -111,7 +113,7 @@ export function createRunnerRouter(root, { presence }) {
     catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Gagal mengakses file: ${err.message}` }); }
   };
 
-  router.use(['/api/scenarios', '/api/scripts'], (req, res, next) => {
+  router.use(['/api/scenarios', '/api/scripts', '/api/trash'], (req, res, next) => {
     if (req.method === 'POST' && req.path !== '/ping') res.on('finish', () => { if (res.statusCode < 400) rev++; });
     next();
   });
@@ -225,6 +227,23 @@ export function createRunnerRouter(root, { presence }) {
     try { return await ping(url); }
     catch (err) { throw Object.assign(new Error(`${url.host} tidak bisa dihubungi: ${err.message || err.code}`), { status: 502 }); }
   }));
+
+  // ── Hapus & pulihkan script, data CSV, channel, dan scenario ────────────────
+  router.get('/api/trash', scriptAccess(() => ({ items: trash.list() })));
+  router.get('/api/trash/check', scriptAccess((req) => trash.inspect(req.query)));
+  router.post('/api/trash', scriptAccess((req) => {
+    const target = req.body || {}, { scripts, scenarios, path: at } = trash.inspect(target), now = runner.busy && runner.info;
+    if (now) {
+      // Dipakai langsung, atau lewat script lain (CSV, kode yang diimpor).
+      const viaScripts = () => scripts.some((s) => { const [channel, bp] = s.split('/'); return trash.inspect({ kind: 'bp', channel, bp }).scenarios.includes(now.scenario); });
+      const inUse = now.target
+        ? scripts.includes(now.target.folder) || `workspace/scripts/${now.target.folder}/`.startsWith(`${at}/`)
+        : target.kind === 'scenario' ? target.name === now.scenario : scenarios.includes(now.scenario) || viaScripts();
+      if (inUse) throw Object.assign(new Error('Sedang dipakai test yang berjalan. Tunggu sampai selesai, atau hentikan dulu.'), { status: 409 });
+    }
+    return trash.remove(target, byOf(req.user));
+  }));
+  router.post('/api/trash/:id/restore', scriptAccess((req) => trash.restore(req.params.id)));
 
   // ── Keadaan komputer dashboard (admin) ───────────────────────────────────────
   router.get('/api/server', (req, res) => (req.user.role === 'admin' && (!req.user.open || isLocalRequest(req))
