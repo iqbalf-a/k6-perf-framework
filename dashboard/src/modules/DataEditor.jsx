@@ -2,7 +2,8 @@ import React from 'react';
 import { parsePasted, parseTable, tableProblem, tableText } from '../../shared/csv.js';
 import { loadPlan } from '../../shared/scenario.js';
 import { getJson, postJson } from '../lib/api.js';
-import { fmtN } from '../lib/format.js';
+import { fmtMinutes, fmtN } from '../lib/format.js';
+import { coverage, describeRule, ruleOf } from '../lib/dataRule.js';
 import { dataColumns } from '../lib/scriptTree.js';
 import { BTN, BTN_GHOST, BTN_OUTLINE, CHECKBOX, cx, LINK, TEXTAREA } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
@@ -40,7 +41,9 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
     if (!active) return;
     getJson('/api/scenarios/detail').then(({ scenarios }) => setUsage(scenarios.flatMap((s) => {
       const i = s.bps.findIndex((b) => b.importPath?.includes(`/scripts/${folder}/`));
-      return i < 0 ? [] : [{ name: s.name, vus: loadPlan(s, 'loadtest').bps[i].vus }];
+      if (i < 0) return [];
+      const plan = loadPlan(s, 'loadtest');
+      return [{ name: s.name, vus: plan.bps[i].vus, minutes: plan.minutes }];
     }).sort((a, b) => b.vus - a.vus))).catch(() => {});
   }, [active, folder]);
 
@@ -121,7 +124,8 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
 
   const used = React.useMemo(() => dataColumns(script.code), [script.code]);
   const missing = used.filter((c) => !columns.includes(c));
-  const top = usage[0], enough = !top || rows.length >= top.vus;
+  const { rule } = React.useMemo(() => ruleOf(script.code), [script.code]);
+  const top = usage[0], fit = top && top.vus > 0 ? coverage(rule, { rows: rows.length, vus: top.vus, minutes: top.minutes }) : null;
   const secret = columns.some((c) => SECRET.test(c));
   if (doc.missing) return <Main tabs={tabs}><Empty title={`${file} tidak bisa dibuka`}>{doc.missing}</Empty></Main>;
   return (
@@ -129,7 +133,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
       <>
         <Segmented label="Tampilan" value={view} options={[['table', 'Tabel'], ['text', 'Teks CSV']]} onChange={(v) => { flush(); setView(v); }} />
         {!template && <button type="button" className={BTN_OUTLINE} onClick={() => fileRef.current.click()}><Icon name="file" />Buka CSV</button>}
-        <input ref={fileRef} type="file" accept=".csv,.txt" hidden aria-label="File CSV" onChange={openCsv} />
+        <input ref={fileRef} type="file" accept=".csv,.dat,.txt" hidden aria-label="File CSV" onChange={openCsv} />
         {!template && <button type="button" className={BTN_OUTLINE} onClick={() => setPasting(true)}><Icon name="copy" />Tempel dari Excel</button>}
         <button type="button" className={BTN} onClick={save} disabled={template || doc.saving || (!doc.dirty && !pending.current)} title="Ctrl+S"><Icon name="save" />{doc.saving ? 'Menyimpan…' : 'Simpan'}</button>
       </>
@@ -150,7 +154,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
             <div ref={box} onScroll={onScroll} className="h-full overflow-auto scroll-thin">
               <table className="border-separate border-spacing-0 min-w-full">
                 <thead><tr>
-                  <th scope="col" className="sticky top-0 z-10 w-[64px] bg-surface px-3.5 text-right font-medium text-[12.5px] text-muted border-b border-border">VU</th>
+                  <th scope="col" className="sticky top-0 z-10 w-[64px] bg-surface px-3.5 text-right font-medium text-[12.5px] text-muted border-b border-border">{rule.next === 'unique' && rule.update === 'once' ? 'VU' : 'Baris'}</th>
                   {columns.map((c, j) => (
                     <th key={j} scope="col" className="sticky top-0 z-10 p-0 bg-surface border-b border-l border-border min-w-[150px]">
                       <span className="flex items-center">
@@ -186,13 +190,13 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
             </div>
           </Panel>
           <div className="grid grid-rows-[auto_minmax(0,1fr)] gap-px min-h-0">
-            <Panel title="Cukup untuk berapa VU?" bodyClass="p-3.5 grid gap-2">
+            <Panel title={rule.update === 'once' && rule.next === 'unique' ? 'Cukup untuk berapa VU?' : 'Pembagian baris'} bodyClass="p-3.5 grid gap-2">
               <div className="flex flex-wrap items-baseline gap-x-2"><strong className="text-[24px] leading-tight font-semibold text-head tabular-nums">{fmtN(rows.length)} baris</strong>
-                {top && <span className={cx('font-semibold', enough ? 'text-good' : 'text-bad')}>{enough ? `cukup untuk ${fmtN(top.vus)} VU` : `kurang ${fmtN(top.vus - rows.length)} untuk ${fmtN(top.vus)} VU`}</span>}
+                {fit && <span className={cx('font-semibold', fit.ok ? 'text-good' : fit.ok === false ? 'text-bad' : 'text-warn')}>{fit.label}</span>}
               </div>
-              {top && top.vus > 0 && <div className="h-2 rounded-sm bg-plan overflow-hidden"><div className="h-full bg-done" style={{ width: `${Math.min(100, (rows.length / top.vus) * 100)}%` }} /></div>}
-              <p className="m-0 text-muted">Tiap VU memakai satu baris. {top
-                ? <><Link to={`scenario/${top.name}`} go={go} className="text-accent no-underline hover:underline">{top.name}</Link> menjalankan {bp} dengan {fmtN(top.vus)} VU.{!enough && ' Test dihentikan bila barisnya kurang.'}</>
+              {fit && fit.need > 1 && rule.next === 'unique' && <div className="h-2 rounded-sm bg-plan overflow-hidden"><div className="h-full bg-done" style={{ width: `${Math.min(100, (rows.length / fit.need) * 100)}%` }} /></div>}
+              <p className="m-0 text-muted">{describeRule(rule)} {top
+                ? <><Link to={`scenario/${top.name}`} go={go} className="text-accent no-underline hover:underline">{top.name}</Link> menjalankan {bp} dengan {fmtN(top.vus)} VU.{fit?.note && ` Test ini ${fmtMinutes(top.minutes)}. ${fit.note}`}</>
                 : 'Belum ada scenario yang memakai BP ini.'}</p>
             </Panel>
             <Panel title="Dipakai di script" actions={used.length > 0 && (missing.length ? <span className="text-bad font-medium">{missing.length} kolom belum ada</span> : <span className="text-good font-medium">semua kolom ada</span>)}>

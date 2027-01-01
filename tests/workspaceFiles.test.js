@@ -71,7 +71,7 @@ test('cek kesiapan: script, data, dan alamat tiap BP', (t) => {
     put('CH/A/A.js', code); put('CH/A/A_data.csv', 'user\na\nb\n'); put('CH/parameter.config.js', "export const parameter = {\n    BASE_URL : 'https://10.x.x.x',\n};");
     const bp = (fn, file) => ({ name: fn, fn, importPath: `../scripts/CH/${file}` });
     const [a, gone, wrong] = checkBps(root, [bp('A', 'A/A.js'), bp('B', 'B/B.js'), bp('Z', 'A/A.js')]);
-    assert.deepEqual([a.problem, a.csv, a.missing, a.address, a.transactions], [null, { file: 'A_data.csv', found: true, rows: 2 }, ['pin'], 'empty', ['T']]);
+    assert.deepEqual([a.problem, a.csv, a.missing, a.address, a.transactions], [null, { file: 'A_data.csv', found: true, rows: 2, rule: { next: 'unique', update: 'once', end: 'abort' }, custom: false }, ['pin'], 'empty', ['T']]);
     assert.match(gone.problem, /tidak ditemukan/);
     assert.match(wrong.problem, /function Z tidak ada/);
     assert.match(checkBps(root, [{ name: 'X', fn: 'X', importPath: '../scripts/../../x/a.js' }])[0].problem, /tidak dikenali/);

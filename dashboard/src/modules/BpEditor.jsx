@@ -22,6 +22,7 @@ import { NodePanel } from '../components/NodePanel.jsx';
 import { reasonOf, ResponseDock } from '../components/ResponseDock.jsx';
 import { Resizable, useSize } from '../components/Splitter.jsx';
 import { StepTable } from '../components/StepTable.jsx';
+import { ruleOf } from '../lib/dataRule.js';
 import { PLAN, TestButton } from '../components/TestButton.jsx';
 import { NamesContext } from '../components/ValuePicker.jsx';
 import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/common.jsx';
@@ -179,7 +180,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
   useSaveKey(active && !template, doc.save);
 
   const latest = reply?.code === code ? reply : null;
-  const relative = usesBaseUrl(code), files = csvFiles(code), csv = files.length > 0;
+  const relative = usesBaseUrl(code), files = csvFiles(code), csv = files.length > 0, { rule } = React.useMemo(() => ruleOf(code), [code]);
   const transactions = []; walk(tree.roots, (n) => { if (n.kind === 'transaction') transactions.push(n); });
 
   // Nama untuk saran otomatis dan tombol { }: hasil extract, kolom CSV, isi parameter.config.js.
@@ -222,7 +223,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
         {!template && <button type="button" className={BTN_OUTLINE} onClick={() => { if (ready()) setImporting(true); }} disabled={Boolean(tree.error)}><Icon name="downArrow" />Import HAR atau cURL</button>}
         {testing
           ? <button type="button" className={BTN_OUTLINE} onClick={inspect.stop} disabled={status === 'stopping'}><Icon name="stop" size={14} />Hentikan uji</button>
-          : <TestButton {...{ plan, setPlan, csv }} dirty={doc.dirty} onRun={tryIt} disabled={running || Boolean(blocker) || isBusy({ status }) || doc.text === null} title={blocker ? `${blocker}. Tunggu sampai selesai.` : 'Jalankan script ini dengan 1 VU'} />}
+          : <TestButton {...{ plan, setPlan, csv, rule }} dirty={doc.dirty} onRun={tryIt} disabled={running || Boolean(blocker) || isBusy({ status }) || doc.text === null} title={blocker ? `${blocker}. Tunggu sampai selesai.` : 'Jalankan script ini dengan 1 VU'} />}
         <button type="button" className={BTN} onClick={() => doc.save()} disabled={template || doc.saving || !doc.dirty} title="Ctrl+S"><Icon name="save" />{doc.saving ? 'Menyimpan…' : 'Simpan'}</button>
       </>
     )}>
@@ -278,7 +279,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, go, onDirty, onSave
             <InvalidContext.Provider value={report}><NamesContext.Provider value={template ? null : names}>
               <fieldset disabled={template} className="grid content-start gap-3 p-3.5 m-0 border-0 min-w-0">
                 <NodePanel key={`${node.path}${node.kind}`} node={node} src={code} apply={apply} onToggle={toggle} tab={apiTab} setTab={setApiTab} call={calls[matches.get(node.path)?.[0]]}
-                  bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${bp}_data.csv`) }} />
+                  bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${csvFiles(code)[0] || `${bp}_data.csv`}`) }} />
               </fieldset>
             </NamesContext.Provider></InvalidContext.Provider>
           </Panel></Resizable>

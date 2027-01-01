@@ -1,6 +1,7 @@
 import React from 'react';
 import { loadPlan } from '../../shared/scenario.js';
 import { getJson } from '../lib/api.js';
+import { coverage } from '../lib/dataRule.js';
 import { fmtDay, fmtMinutes, fmtMs, fmtN, fmtPct } from '../lib/format.js';
 import { run, system, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
@@ -47,13 +48,13 @@ function buildChecks({ check, detail, plan, mode }) {
 
   const withCsv = bps.map((b, i) => ({ ...b, vus: plan.bps[i]?.vus || 0 })).filter((b) => b.csv);
   if (withCsv.length) {
-    const need = (b) => (wraps ? 1 : b.vus);   // testhit & spike memakai barisnya bergantian
-    const bad = withCsv.find((b) => !b.csv.found || b.missing.length || b.csv.rows < need(b));
+    const seen = withCsv.map((b) => ({ ...b, fit: coverage(b.csv.rule, { rows: b.csv.rows, vus: b.vus, minutes: plan.minutes, iterations: plan.iterations, wraps }) }));
+    const bad = seen.find((b) => !b.csv.found || b.missing.length || b.fit.ok === false), tight = seen.find((b) => b.fit.ok === null);
     const to = (b) => `${script(b)}/${b.csv.file}`;
     out.push(bad ? {
       ok: false, title: 'Data CSV belum siap', to: to(bad),
-      text: !bad.csv.found ? `${bad.csv.file} tidak ditemukan` : bad.missing.length ? `${bad.csv.file} tidak punya kolom ${bad.missing.join(', ')}` : `${bad.csv.file} berisi ${fmtN(bad.csv.rows)} baris, butuh ${fmtN(need(bad))}`,
-    } : { ok: true, title: 'Data CSV cukup', text: withCsv.length === 1 ? `${fmtN(withCsv[0].csv.rows)} baris${wraps ? '' : ` untuk ${fmtN(need(withCsv[0]))} VU`}` : `${withCsv.length} file`, to: to(withCsv[0]) });
+      text: !bad.csv.found ? `${bad.csv.file} tidak ditemukan` : bad.missing.length ? `${bad.csv.file} tidak punya kolom ${bad.missing.join(', ')}` : `${bad.csv.file} ${bad.fit.text}`,
+    } : tight ? { ok: null, title: 'Data CSV mungkin habis', text: `${tight.csv.file}: ${[tight.fit.text, tight.fit.note].filter(Boolean).join('. ')}`, to: to(tight) } : { ok: true, title: 'Data CSV cukup', text: seen.length === 1 ? [seen[0].fit.text, seen[0].fit.note].filter(Boolean).join('. ') : `${seen.length} file`, to: to(seen[0]) });
   }
 
   const channels = [...new Map(bps.filter((b) => b.address !== 'none').map((b) => [b.channel, b.address]))];

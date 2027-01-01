@@ -37,6 +37,7 @@ export function BP001_Transfer() {
 | `init(data, session)` | | Dijalankan sekali per VU sebelum iterasi pertama, setara `vuser_init` |
 | `parameter` | | Object dari `parameter.config.js`. `BASE_URL`, `CHANNEL`, dan `TIMEOUT` (batas tunggu tiap request, dalam detik) dibaca dari sini |
 | `dataset` | | Hasil `loadCSV()`. Jangan ditulis bila BP tidak butuh CSV |
+| `dataRule` | | Cara memilih baris CSV. Lihat [Aturan baris CSV](./variable-sources#aturan-baris-csv). Tanpa ini tiap VU memakai satu baris terus |
 
 ### Login sekali dengan init
 

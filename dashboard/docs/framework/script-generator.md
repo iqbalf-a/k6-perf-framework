@@ -51,7 +51,7 @@ Tombol **Uji** menyimpan perubahan, lalu menjalankan script itu dengan satu VU. 
 | Pengaturan | Fungsi |
 |------------|--------|
 | **Jumlah iterasi** | 1 sampai 20 |
-| **Baris data** | Baris CSV yang dipakai semua iterasi |
+| **Baris data** | Baris CSV yang dipakai. Bila barisnya berganti tiap iterasi, uji mulai dari baris ini |
 | **Jeda antar iterasi** | Dalam detik, sebelum iterasi berikutnya dimulai |
 | **Lewati jeda** | `think()` dan `sleep()` tidak ditunggu, supaya uji cepat selesai |
 | **Lanjut walau gagal** | Request yang gagal tetap dicatat, tetapi langkah sesudahnya tetap dijalankan |
@@ -91,7 +91,9 @@ Klik **Fungsi** di atas kode untuk melihat semua fungsi framework beserta contoh
 
 ## Data CSV
 
-Klik file CSV di kiri, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik, ditempel dari Excel, atau diambil dari file lain. Kolom yang dipakai script tetapi tidak ada di CSV ditandai, begitu juga jumlah baris yang kurang dari VU di scenario.
+Klik file CSV atau `.dat` di kiri, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik, ditempel dari Excel, atau diambil dari file lain. Kolom yang dipakai script tetapi tidak ada di CSV ditandai, begitu juga jumlah baris yang kurang dari VU di scenario.
+
+Cara tiap VU memilih barisnya diatur di pengaturan BP, di bawah **Pakai data CSV**: **Ambil baris**, **Ganti baris**, dan **Bila baris habis**. Artinya ada di [Aturan baris CSV](./variable-sources#aturan-baris-csv).
 
 ## Channel
 

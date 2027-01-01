@@ -127,7 +127,7 @@ Jalankan biasa: `k6perf run -Mode loadtest -Scenario scenario_x` → BP001 = 60 
 | Total VU | `loadConfig.totalVus` di scenario, atau `-Vus` bila diisi. |
 | Total persen | **Tidak wajib 100%.** Persen = rasio & dibagi proporsional — total VU **selalu = `totalVus`**. Kalau ≠ 100%, muncul warning. |
 | Pembulatan | Metode *largest-remainder* — jumlah VU **persis** sama dengan `totalVus` (tidak ada VU hilang/berlebih). |
-| Jumlah data CSV | BP yang memakai CSV butuh baris ≥ jumlah VU-nya, jika tidak test di-abort dengan pesan jelas. BP tanpa CSV tidak dibatasi. |
+| Jumlah data CSV | BP yang memakai CSV butuh baris ≥ jumlah VU-nya, jika tidak test di-abort dengan pesan jelas. BP tanpa CSV tidak dibatasi. Bila barisnya berganti tiap iterasi, lihat [Aturan baris CSV](./framework/variable-sources#aturan-baris-csv). |
 
 Jadi kalau totalnya meleset (lupa hitung), tetap aman — semua dengan `totalVus: 100`:
 

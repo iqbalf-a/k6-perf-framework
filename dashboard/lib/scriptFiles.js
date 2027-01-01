@@ -38,14 +38,14 @@ function checkNames(channel, bp) {
   checkName('Nama BP', bp);
 }
 
-/* Channel → isi foldernya. script: ada <bp>/<bp>.js; data: file .csv di folder itu. */
+/* Channel → isi foldernya. script: ada <bp>/<bp>.js; data: file .csv & .dat di folder itu. */
 export function listScripts(scriptsDir) {
   return dirs(scriptsDir).map((channel) => ({
     channel,
     config: fs.existsSync(path.join(scriptsDir, channel, 'parameter.config.js')),
     bps: dirs(path.join(scriptsDir, channel)).map((bp) => {
       const files = fs.readdirSync(path.join(scriptsDir, channel, bp));
-      return { bp, script: files.includes(`${bp}.js`), data: files.filter((f) => /\.csv$/i.test(f)).sort() };
+      return { bp, script: files.includes(`${bp}.js`), data: files.filter((f) => /\.(csv|dat)$/i.test(f)).sort() };
     }),
   }));
 }
@@ -181,7 +181,7 @@ export function saveConfig(scriptsDir, { channel, code, previous, overwrite }) {
 function dataFile(scriptsDir, { channel, bp, file }) {
   checkNames(channel, bp);
   const name = file || `${bp}_data.csv`;
-  if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.csv$/i.test(name)) throw fail(400, 'Nama file CSV tidak valid.');
+  if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.(csv|dat)$/i.test(name)) throw fail(400, 'Nama file data tidak valid: harus berakhiran .csv atau .dat.');
   return path.join(scriptsDir, channel, bp, name);
 }
 export function readData(scriptsDir, q) {

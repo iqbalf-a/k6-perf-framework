@@ -15,6 +15,7 @@ import { parameter } from '../parameter.config.js';
 
 // ── Data CSV (OPSIONAL) — hanya bila flow butuh data berbeda per VU ───────────
 // Butuh CSV : uncomment 2 baris di bawah + `dataset` di runScript().
+// Baris baru tiap iterasi: tambahkan dataRule: { next: 'unique', update: 'iteration' } di runScript().
 // Tidak     : biarkan, dan hapus BPxxx_data.csv dari folder BP ini.
 // import { loadCSV } from '../../../../framework/index.js';
 // const dataset = loadCSV(import.meta.resolve('./BPxxx_data.csv'));

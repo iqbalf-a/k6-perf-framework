@@ -5,6 +5,7 @@ import path from 'path';
 import { parseTable } from '../shared/csv.js';
 import { moduleError } from '../src/lib/scriptTemplate.js';
 import { csvFiles, dataColumns, transactionNames, usesBaseUrl } from '../src/lib/scriptTree.js';
+import { ruleOf } from '../src/lib/dataRule.js';
 import { baseUrlOf, read } from './scriptFiles.js';
 
 // Alamat bawaan template ('https://10.x.x.x') sama dengan belum diisi.
@@ -28,7 +29,7 @@ export function checkBps(scriptsDir, bps) {
     if (file) {
       const text = read(path.join(dir, file));
       const table = text === null ? null : parseTable(text);
-      out.csv = { file, found: table !== null, rows: table?.rows.length ?? 0 };
+      out.csv = { file, found: table !== null, rows: table?.rows.length ?? 0, ...ruleOf(code) };
       if (table) out.missing = dataColumns(code).filter((c) => !table.columns.includes(c));
     }
     if (usesBaseUrl(code)) {

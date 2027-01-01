@@ -3,7 +3,9 @@ import {
   addExtract, addHeaderRow, addInit, dataColumns, ensureImport, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
   replace, setCsv, setProp, statusText, writeExpect, writeExpression, writeExtract, writeStatus, writeText,
 } from '../lib/scriptTree.js';
+import { RULE_VALUES } from '../../../framework/data/dataRule.js';
 import { toTimeout } from '../../../framework/utils/timeout.js';
+import { describeRule, readRule, runsOut, writeRule } from '../lib/dataRule.js';
 import { hasBody, quote } from '../lib/scriptTemplate.js';
 import { nameFor, tryExtract } from '../lib/testResults.js';
 import { BTN_ICON, BTN_OUTLINE, CHECKBOX, cx, LABEL, LINK, METHOD_COLOR, SELECT } from '../lib/ui.js';
@@ -237,6 +239,30 @@ function HeaderPanel({ node, src, apply }) {
   );
 }
 
+const RULE_TEXT = {
+  next:   ['Ambil baris', { unique: 'Unik per VU (Unique)', sequential: 'Berurutan (Sequential)', random: 'Acak (Random)' }],
+  update: ['Ganti baris', { once: 'Tidak, satu baris terus (Once)', iteration: 'Tiap iterasi (Each iteration)' }],
+  end:    ['Bila baris habis', { abort: 'Hentikan VU itu (Abort)', cycle: 'Ulang dari awal (Cycle)', last: 'Pakai baris terakhir (Last)' }],
+};
+/* Cara memilih baris CSV, setara jendela Parameter di VuGen. */
+function DataRule({ node, src, apply }) {
+  const { rule, custom } = readRule(node.object);
+  if (custom) return <Hint>Aturan barisnya (dataRule) ditulis dengan kode. Ubah di tampilan Kode.</Hint>;
+  return (
+    <div className="grid gap-2.5">
+      {Object.entries(RULE_TEXT).filter(([key]) => key !== 'end' || runsOut(rule)).map(([key, [label, text]]) => (
+        <label key={key} className={LABEL}>{label}
+          <select aria-label={label} className={SELECT} value={rule[key]} onChange={(e) => apply(writeRule(src, node.object, key === 'next' ? { next: e.target.value, update: rule.update } : { ...rule, [key]: e.target.value }))}>
+            {RULE_VALUES[key].map((v) => <option key={v} value={v}>{key === 'end' && v === 'abort' && rule.update === 'once' ? 'Hentikan test (Abort)' : text[v]}</option>)}
+          </select>
+        </label>
+      ))}
+      <Hint>{describeRule(rule)}</Hint>
+      {rule.update === 'iteration' && node.children.some((c) => c.kind === 'init' && /\bdata\s*\./.test(src.slice(c.start, c.end))) && <Notice tone="warn">Bagian sekali per VU membaca data, jadi login-nya tetap memakai baris pertama VU itu walau barisnya berganti tiap iterasi.</Notice>}
+    </div>
+  );
+}
+
 function BpPanel({ node, src, apply, bp }) {
   const csv = node.object.items.some((it) => it.key === 'dataset');
   const columns = dataColumns(src);
@@ -245,8 +271,9 @@ function BpPanel({ node, src, apply, bp }) {
       <Field label="Nama BP" value={bp.name} commit={bp.rename} readOnly={!bp.rename} hint={bp.rename ? 'Jadi nama file dan function. Contoh: BP001_LoginInquiry' : 'Untuk memakai nama lain, salin ke script baru.'} />
       <label className={cx(CHECKBOX, '!items-start')}>
         <input type="checkbox" className="m-0 mt-0.5 w-4 h-4 accent-accent" checked={csv} onChange={(e) => apply(setCsv(src, node, e.target.checked, `${bp.name}_data.csv`))} />
-        <span><span className="block font-medium text-head">Pakai data CSV</span><span className="block text-[12.5px] text-muted">Tiap VU memakai satu baris, dibaca lewat data.namaKolom</span></span>
+        <span><span className="block font-medium text-head">Pakai data CSV</span><span className="block text-[12.5px] text-muted">Dibaca lewat data.namaKolom</span></span>
       </label>
+      {csv && <DataRule node={node} src={src} apply={apply} />}
       {csv && (
         <Hint>
           {columns.length > 0 && <>Kolom yang dibaca: <span className="font-mono text-head">{columns.join(', ')}</span>. </>}

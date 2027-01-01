@@ -64,7 +64,7 @@ const KEYS = {
     header: ["header: '$0',", 'Untuk header'], pattern: ["pattern: '$0',", 'Untuk regex'], left: ["left: '$0',", 'Untuk boundary: teks sebelum nilai'], right: ["right: '$0',", 'Untuk boundary: teks sesudah nilai'],
     all: ['all: true,$0', 'Ambil semua yang cocok'], notFound: ["notFound: '$0',", 'warning, error, ignore'],
   },
-  runScript: { name: ["name: '$0',", 'Nama BP'], dataset: ['dataset,$0', 'Data CSV dari loadCSV'], parameter: ['parameter,$0', 'Isi parameter.config.js'], init: ['init: (data, session) => {\n    $0\n},', 'Sekali per VU, sebelum iterasi pertama'], fn: ['fn: (data, session) => {\n    $0\n},', 'Diulang tiap iterasi'] },
+  runScript: { name: ["name: '$0',", 'Nama BP'], dataset: ['dataset,$0', 'Data CSV dari loadCSV'], dataRule: ["dataRule: { next: 'unique', update: 'iteration', end: 'abort' },$0", 'Cara memilih baris CSV'], parameter: ['parameter,$0', 'Isi parameter.config.js'], init: ['init: (data, session) => {\n    $0\n},', 'Sekali per VU, sebelum iterasi pertama'], fn: ['fn: (data, session) => {\n    $0\n},', 'Diulang tiap iterasi'] },
 };
 const WORDS = ['const', 'let', 'if', 'else', 'for', 'while', 'return', 'throw', 'true', 'false', 'null', 'undefined'];
 const rows = (table) => Object.entries(table).map(([label, [insert, detail]]) => ({ label, insert, detail }));

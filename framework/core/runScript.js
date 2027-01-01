@@ -1,4 +1,4 @@
-import { getData, noData } from '../data/userProvider.js';
+import { noData, takeRow } from '../data/userProvider.js';
 import http from 'k6/http';
 import { sleep } from 'k6';
 import { getSession } from './session.js';
@@ -8,7 +8,6 @@ import { clearAutoHeaders, restoreHeaders, snapshotHeaders } from '../http/heade
 import { pushLoki } from '../observability/loki.js';
 import { toTimeout } from '../utils/timeout.js';
 import { inspectActive, emitIteration } from '../http/inspect.js';
-import { getVuUserIndex } from './vuContext.js';
 
 // Entry point standar untuk setiap fungsi BP — setara "Action" di LoadRunner VuGen.
 // Menangani: ambil data VU, set session.channel, try/catch IterationAbortError,
@@ -17,6 +16,10 @@ import { getVuUserIndex } from './vuContext.js';
 // Parameter:
 //   dataset   — [opsional] hasil loadCSV(). Tidak butuh CSV? Jangan tulis dataset sama
 //               sekali; jumlah VU BP itu juga tidak lagi dibatasi jumlah baris CSV
+//   dataRule  — [opsional] cara memilih baris CSV, setara jendela Parameter di VuGen:
+//               { next: 'unique' | 'sequential' | 'random', update: 'once' | 'iteration',
+//                 end: 'abort' | 'cycle' | 'last' }. Lihat framework/data/dataRule.js.
+//               Default: satu baris tetap untuk tiap VU
 //   name      — nama BP untuk pesan error (biasanya nama fungsi BP)
 //   parameter — [opsional] object dari parameter.config.js; parameter.CHANNEL dipakai
 //               sebagai label group Grafana (tag: ::CHANNEL); default: 'default'
@@ -36,7 +39,11 @@ export function runScript(options) {
     const { name, parameter, init, fn } = options;
     // Cek key-nya, bukan nilainya: `dataset` yang ditulis tapi undefined adalah
     // kesalahan script, bukan BP tanpa CSV.
-    const data = 'dataset' in options ? getData(options.dataset, name) : noData(name);
+    const taken = 'dataset' in options ? takeRow(options.dataset, name, options.dataRule) : { data: noData(name), row: null };
+    // Jatah baris VU ini habis (end: 'abort'). k6 tidak bisa menghentikan satu VU, jadi
+    // VU ini menunggu tanpa mengirim request sampai test selesai.
+    if (!taken) { sleep(1); return; }
+    const { data, row } = taken;
     const session = getSession();
     session.channel = parameter?.CHANNEL;   // jika tidak di-set → transaction() pakai 'default'
 
@@ -44,7 +51,7 @@ export function runScript(options) {
     runState.timeout = toTimeout(parameter?.TIMEOUT);
     runState.unauthorized = false;
     if (inspectActive && __ITER > 0 && Number(__ENV.ITER_DELAY) > 0) sleep(Number(__ENV.ITER_DELAY));
-    if (inspectActive) emitIteration({ ...data }, options.dataset ? getVuUserIndex(options.dataset.length) + 1 : null);
+    if (inspectActive) emitIteration({ ...data }, row);
 
     try {
         if (init) startFromInit(name, session, () => init(data, session));

@@ -12,9 +12,10 @@ const OPTIONS = [
   ['keepGoing', 'Lanjut walau gagal', 'Request gagal tidak menghentikan iterasi'],
 ];
 
-/* Tombol uji + pengaturannya. plan = { iterations, row, noThink, keepGoing, delay }; csv = script memakai data CSV. */
-export function TestButton({ plan, setPlan, csv, dirty, disabled, title, onRun }) {
+/* Tombol uji + pengaturannya. rule = aturan baris CSV-nya. plan = { iterations, row, noThink, keepGoing, delay }; csv = script memakai data CSV. */
+export function TestButton({ plan, setPlan, csv: used, rule, dirty, disabled, title, onRun }) {
   const [open, setOpen] = React.useState(false);
+  const csv = used && rule.next !== 'random', each = rule.update === 'iteration';
   const box = React.useRef(null);
   React.useEffect(() => {
     if (!open) return undefined;
@@ -41,7 +42,7 @@ export function TestButton({ plan, setPlan, csv, dirty, disabled, title, onRun }
               <span><span className="block text-head">{label}</span><span className="block text-[12.5px] text-muted">{hint}</span></span>
             </label>
           ))}
-          <p className="m-0 text-[12.5px] text-muted">Dijalankan dengan 1 VU.{csv && ' Semua iterasi memakai baris data yang sama, seperti satu VU saat test.'}</p>
+          <p className="m-0 text-[12.5px] text-muted">Dijalankan dengan 1 VU.{csv && (each ? ' Tiap iterasi maju satu baris, mulai dari baris di atas.' : ' Semua iterasi memakai baris data yang sama, seperti satu VU saat test.')}{used && !csv && ' Baris datanya dipilih acak.'}</p>
         </form>
       )}
     </div>

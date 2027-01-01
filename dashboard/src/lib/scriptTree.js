@@ -568,7 +568,9 @@ export function ensureImport(src, names) {
 /* Nyalakan / matikan data CSV untuk satu runScript. */
 export function setCsv(src, root, on, file) {
   if (!on) {
-    let code = setProp(src, root.object, 'dataset', null);
+    const rule = root.object.items.findIndex((it) => it.key === 'dataRule');
+    let code = rule < 0 ? src : removeItem(src, root.object, rule);
+    code = setProp(code, rule < 0 ? root.object : parseScript(code).roots.find((r) => r.path === root.path).object, 'dataset', null);
     if (!/\bdataset\b/.test(code.replace(/^const dataset = .*$/m, '').replace(/\/\/.*$/gm, ''))) code = code.replace(/\n?^const dataset = .*\r?\n/m, '');
     return code;
   }

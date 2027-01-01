@@ -34,7 +34,8 @@ k6-perf-framework/
 │   ├── auth/basicAuth.js         # basicAuth(username, password) → base64
 │   ├── data/
 │   │   ├── csvLoader.js          # Load CSV → SharedArray (cached)
-│   │   └── userProvider.js       # getData() — ambil data sesuai index VU
+│   │   ├── dataRule.js           # Aturan pengambilan baris: unique, sequential, random
+│   │   └── userProvider.js       # Baris untuk VU & iterasi yang sedang berjalan
 │   ├── utils/
 │   │   ├── csv.js                # Parser CSV
 │   │   ├── dateHelper.js         # today(), daysAgo(), year, dll

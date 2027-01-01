@@ -19,7 +19,7 @@ export function testLabel(folder) {
   const t = lastTest(folder);
   if (!t) return ['Belum diuji', 'text-muted'];
   if (t.ok) return [`Berhasil, ${(t.ms / 1000).toFixed(1)} detik`, 'text-good font-medium'];
-  return [t.total ? `${t.failed} dari ${t.total} request gagal` : 'Gagal dijalankan', 'text-bad font-medium'];
+  return [!t.total ? 'Gagal dijalankan' : t.failed ? `${t.failed} dari ${t.total} request gagal` : 'Ada masalah, lihat tab Masalah', 'text-bad font-medium'];
 }
 
 /* Satu channel: daftar BP-nya dan parameter.config.js (alamat dasar, label, nilai bersama). */

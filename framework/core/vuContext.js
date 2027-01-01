@@ -7,13 +7,30 @@ let _bpList = null;
 const SEQUENTIAL = ['testhit', 'spike'].includes(__ENV.MODE || 'testhit');
 
 // Uji dari dashboard boleh memilih baris data (1 = baris pertama).
-const TEST_ROW = __ENV.INSPECT === '1' ? parseInt(__ENV.DATA_ROW) || 0 : 0;
+export const TEST_ROW = __ENV.INSPECT === '1' ? parseInt(__ENV.DATA_ROW) || 0 : 0;
 
 export function setBpList(list) {
     _bpList = list;
 }
 
-// Baris data CSV untuk VU ini.
+// Posisi VU ini di dalam BP yang dijalankannya: { vu: urutan mulai 0, vus: jumlah VU BP itu }.
+export function getSeat() {
+    if (_bpList !== null && !SEQUENTIAL) {
+        let offset = 0;
+        for (const bp of _bpList) {
+            if (__VU <= offset + bp.users) {
+                // BP yang ditulis dua kali di bpList tetap berbagi satu file.
+                const same = _bpList.filter((b) => b.fn === bp.fn);
+                const before = same.slice(0, same.indexOf(bp)).reduce((n, b) => n + b.users, 0);
+                return { vu: before + __VU - offset - 1, vus: same.reduce((n, b) => n + b.users, 0) };
+            }
+            offset += bp.users;
+        }
+    }
+    return { vu: __VU - 1, vus: Math.max(1, exec.instance.vusInitialized) };
+}
+
+// Baris data CSV untuk VU ini bila runScript() tidak memakai dataRule.
 //   testhit/spike  : urut per VU, berputar bila VU > jumlah baris
 //   loadtest/stress: 1 baris unik per VU di dalam BP-nya; abort bila data kurang
 export function getVuUserIndex(dataLength) {

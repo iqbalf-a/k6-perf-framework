@@ -1,7 +1,8 @@
 // Parser CSV — fungsi murni. Mendukung:
 //   - nilai ber-quote ("a,b" dan "" sebagai escape), termasuk baris baru di dalam quote
 //   - BOM UTF-8 (file hasil "Save as CSV UTF-8" dari Excel)
-//   - delimiter ; (Excel dengan regional Indonesia) — dideteksi dari baris header
+//   - delimiter ; (Excel dengan regional Indonesia) atau tab (sebagian file .dat VuGen)
+//     — dideteksi dari baris header
 export function parseCSV(text) {
     const { rows } = splitCSV(text);
     if (rows.length < 2) return [];
@@ -19,7 +20,7 @@ export function parseCSV(text) {
 export function splitCSV(text) {
     const src = text.replace(/^\uFEFF/, '');
     const headerLine = src.trimStart().split(/\r?\n/, 1)[0];
-    const delim = !headerLine.includes(',') && headerLine.includes(';') ? ';' : ',';
+    const delim = [',', ';', '\t'].find((d) => headerLine.includes(d)) || ',';
     return { delim, rows: splitRows(src, delim) };
 }
 
