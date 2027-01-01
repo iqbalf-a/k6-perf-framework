@@ -48,6 +48,7 @@ Every CSV in `results/` is listed on the left. For other files, click **+**:
 | Section | Content |
 |---------|---------|
 | Summary | Key figures, response time and throughput charts, and the transaction and API tables (min, average, max, percentiles, passed, failed) |
+| SLA | Every limit of the scenario with its actual value and result. Only for a scenario with an [SLA](../running-tests#sla) |
 | Charts | Response time, TPS, and RPS of each transaction/API, failed requests, and VUs |
 | TPS and RPS | Minimum, average, and maximum of each transaction/API |
 | Checks | Passed and failed for each check |

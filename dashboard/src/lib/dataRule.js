@@ -37,9 +37,10 @@ const TIGHT = 10;   // seconds per iteration; above this the data most likely ru
 const long = (sec) => (sec >= 90 ? `${Number((sec / 60).toFixed(1))} min` : `${Number(sec.toFixed(1))} s`);
 
 /* Are there enough rows? minutes = test duration (null = unknown), iterations = testhit iterations.
+   pacing = seconds from one iteration to the next (0 = none).
    wraps = testhit/spike mode, which reuses rows in turn when the rule is the default.
    → { ok: true | false (the test fails) | null (needs attention), need: minimum number of rows, label, text, note } */
-export function coverage(rule, { rows, vus, minutes = null, iterations = null, wraps = false }) {
+export function coverage(rule, { rows, vus, minutes = null, iterations = null, pacing = 0, wraps = false }) {
   const n = plural(rows, 'row'), each = rule.update === 'iteration';
   if (rows === 0) return { ok: false, need: 1, label: 'no rows yet', text: 'This file has no data yet.' };
   if (rule.next !== 'unique' && !(rule.next === 'sequential' && each && rule.end === 'abort')) {
@@ -55,7 +56,7 @@ export function coverage(rule, { rows, vus, minutes = null, iterations = null, w
 
   const each1 = rowsPerVu(rule, rows, vus), share = `${plural(each1, 'row')} per VU`;
   if (rule.end !== 'abort') return { ok: true, need: vus, label: share, text: `${share}, then ${rule.end === 'cycle' ? 'repeating' : 'stays on the last row'}` };
-  const least = minutes ? (minutes * 60) / each1 : 0;
+  const needed = minutes ? (minutes * 60) / each1 : 0, least = needed > pacing ? needed : 0;   // seconds per iteration
   const few = iterations !== null ? each1 < Math.ceil(iterations / Math.max(1, vus)) : least > TIGHT;
   return { ok: few ? null : true, need: vus, label: share, text: `${share}${!least && few ? `, not enough for ${plural(iterations, 'iteration')}` : ''}`, note: least ? `Enough if one iteration takes at least ${long(least)}.` : '' };
 }

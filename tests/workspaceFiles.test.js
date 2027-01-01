@@ -102,13 +102,13 @@ test('live figures per transaction, the rest merged', () => {
     const keys = Object.keys(trxThresholds(JSON.stringify(['T1', 'T2'])));
     assert.equal(keys.length, 6);
     assert.deepEqual(trxThresholds(undefined), {});
-    const m = (id, sample) => ({ id, attributes: { sample } });
+    const none = { avg: null, p90: null, p95: null, p99: null }, m = (id, sample) => ({ id, attributes: { sample } });
     const rows = toTransactions([
         m('trx_count', { count: 10 }), m('trx_count_fail', { count: 3 }),
-        m('trx_count{transaction:T1}', { count: 6 }), m('trx_count_fail{transaction:T1}', { count: 1 }), m('trx_duration{transaction:T1}', { avg: 5, 'p(95)': 9 }),
+        m('trx_count{transaction:T1}', { count: 6 }), m('trx_count_fail{transaction:T1}', { count: 1 }), m('trx_duration{transaction:T1}', { avg: 5, 'p(90)': 8, 'p(95)': 9 }),
         m('trx_count{transaction:T2}', { count: 0 }), m('trx_duration{transaction:T2}', { avg: 0, 'p(95)': 0 }),
     ], ['T1', 'T2']);
-    assert.deepEqual(rows, [{ name: 'T1', n: 6, fail: 1, avg: 5, p95: 9 }, { name: 'T2', n: 0, fail: 0, avg: null, p95: null }, { name: null, n: 4, fail: 2, avg: null, p95: null }]);
+    assert.deepEqual(rows, [{ name: 'T1', n: 6, fail: 1, avg: 5, p90: 8, p95: 9, p99: null }, { name: 'T2', n: 0, fail: 0, ...none }, { name: null, n: 4, fail: 2, ...none }]);
 });
 
 test('live log: helper thresholds are hidden, the user\'s own thresholds stay', () => {

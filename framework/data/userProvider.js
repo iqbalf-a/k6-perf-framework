@@ -1,5 +1,5 @@
 import exec from 'k6/execution';
-import { getSeat, getVuUserIndex, TEST_ROW } from '../core/vuContext.js';
+import { getSeat, getVuUserIndex, iterationOfVu, TEST_ROW, whenReseated } from '../core/vuContext.js';
 import { watchColumns } from '../utils/watchColumns.js';
 import { isDefaultRule, pickRow, toRule } from './dataRule.js';
 import { attachParams, ruleOfParam } from './params.js';
@@ -31,7 +31,7 @@ export function takeData(options) {
         return row;
     };
     try {
-        live = attachParams(data, params, { vu: __VU, iteration: __ITER + 1, memory: memory[bp] ??= {}, drawCsv });
+        live = attachParams(data, params, { vu: __VU, iteration: iterationOfVu() + 1, memory: memory[bp] ??= {}, drawCsv });
     } catch (e) { exec.test.abort(`[${bp}] ${e.message}`); }
     if (done) return null;
 
@@ -68,6 +68,7 @@ function drawRow(dataset, bp, rule, key = '') {
 }
 
 const used = {};   // per VU: { rule, turn, kept, done } per BP + file
+whenReseated(() => [used, memory].forEach((all) => Object.keys(all).forEach((bp) => delete all[bp])));
 
 function nextIndex(rows, bp, given, key) {
     const mine = used[`${bp}|${key}`] ??= { rule: readRule(bp, given), turn: 0, kept: null, done: false };

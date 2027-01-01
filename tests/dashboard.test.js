@@ -1,10 +1,10 @@
 // Unit tests for the dashboard's pure logic (no npm install). Run: npm test
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateScenarioSource, normalizeScenario, parseScenarioSource } from '../dashboard/shared/scenario.js';
+import { generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, planMix } from '../dashboard/shared/scenario.js';
 import { autoGranularity, buildChartView } from '../dashboard/src/lib/chartData.js';
 import { parseOffset } from '../dashboard/src/lib/format.js';
-import { switchMode, toScenario, validateScenario } from '../dashboard/src/lib/scenarioForm.js';
+import { addBp, emptyForm, formFromDetail, setOwn, switchMode, toScenario, validateScenario } from '../dashboard/src/lib/scenarioForm.js';
 import { alignViews, caveats, compareRows, summaryRows, toneOf } from '../dashboard/src/lib/compare.js';
 import { buildScript, toIdent } from '../dashboard/src/lib/scriptTemplate.js';
 
@@ -20,6 +20,53 @@ test('scenario: save then read back = the same data', () => {
     assert.equal(back.generated, true);
     // same-named functions from two files must not produce duplicate imports
     assert.match(src, /import \{ Main as Main_2 \} from '\.\.\/scripts\/B\/BP\/BP\.js'/);
+});
+
+test('scenario: pacing, own schedules, ramp-down, and SLA survive saving', () => {
+    const schedule = { startAfter: 2, rampStep: 0, rampInterval: 1, holdDuration: 4, rampDownStep: 1, rampDownInterval: 0.5 };
+    const sla = { 'A 01 (Login)': { p95: 2000, failed: 1 }, B_02: { avg: 750.5 } };
+    const src = generateScenarioSource(normalizeScenario({
+        mode: 'users', loadConfig: { ...loadConfig, rampDownStep: 3, rampDownInterval: 1 }, sla: { ...sla, 'bad {name}': { p95: 1 }, empty: { p95: '' } },
+        bps: [bp('A', { value: 3, pacing: 30, schedule }), bp('B', { value: 2 })],
+    }));
+    const back = parseScenarioSource(src);
+    assert.deepEqual([back.generated, back.unparsed], [true, 0]);
+    assert.deepEqual(back.bps.map((b) => [b.name, b.users, b.pacing, b.schedule]), [['A', 3, 30, schedule], ['B', 2, 0, null]]);
+    assert.deepEqual(back.sla, sla);
+    assert.equal(back.loadConfig.rampDownStep, 3);
+    assert.match(src, /slaThresholds\(sla\)/);
+    // A form opened and saved without changes keeps the same file, apart from BPs that now spell out their schedule.
+    const again = parseScenarioSource(generateScenarioSource(toScenario(formFromDetail(back))));
+    assert.deepEqual([again.bps[0].schedule, again.sla, again.loadConfig], [schedule, sla, back.loadConfig]);
+    // Values that cannot be read are never overwritten without asking.
+    for (const [a, b] of [['holdDuration: 4', 'holdDuration: HOLD'], ['p95: 2000', 'p95: LIMIT'], ['pacing: 30', 'pacing: PACE'], ['rampDownStep: 3', 'rampDownStep: STEP']]) {
+        assert.ok(src.includes(a));
+        assert.equal(parseScenarioSource(src.replace(a, b)).generated, false, b);
+    }
+    assert.ok(!/slaThresholds|schedule|pacing|rampDown/.test(generateScenarioSource(normalizeScenario({ mode: 'users', loadConfig, bps: [bp('A')] }))));
+});
+
+test('load plan: BPs with their own schedule', () => {
+    const own = { rampStep: 1, rampInterval: 1, holdDuration: 3 };
+    const plan = loadPlan({ loadConfig, bps: [{ name: 'A', users: 2, schedule: own }, { name: 'B', users: 4, schedule: { ...own, startAfter: 5, rampStep: 0, rampDownStep: 2, rampDownInterval: 1 } }] }, 'loadtest');
+    assert.deepEqual([plan.vus, plan.minutes, plan.own], [4, 9, true]);
+    assert.deepEqual(plan.bps.map((b) => [b.start, b.minutes]), [[0, 4], [5, 4]]);
+    assert.deepEqual(plan.steps.map((s) => [s.t, s.vus]), [[0, 1], [1, 2], [4, 0], [5, 4], [8, 2]]);
+    assert.deepEqual(planMix(plan).map((b) => b.vus), [[1, 2, 0, 0, 0], [0, 0, 0, 4, 2]]);
+    const shared = loadPlan({ loadConfig: { rampStep: 5, rampInterval: 1, holdDuration: 2, rampDownStep: 5, rampDownInterval: 1 }, bps: [{ name: 'A', users: 10 }, { name: 'B', users: 10 }] }, 'loadtest');
+    assert.deepEqual([shared.rampMinutes, shared.holdMinutes, shared.minutes], [3, 2, 8]);
+    assert.deepEqual(planMix(shared).map((b) => b.vus), [[3, 5, 8, 10, 8, 5, 3], [2, 5, 7, 10, 7, 5, 2]]);
+});
+
+test('scenario form: a schedule per BP keeps the load about the same', () => {
+    let form = { ...emptyForm(), mode: 'users' };
+    for (const ch of ['A', 'B']) form = addBp(form, { bp: ch, fn: 'Main', importPath: `../scripts/${ch}/${ch}/${ch}.js` });
+    form = { ...form, loadConfig: { ...form.loadConfig, rampStep: 4, holdDuration: 6 }, bps: form.bps.map((b, i) => ({ ...b, value: [6, 2][i] })) };
+    const own = setOwn(form, true), scenario = toScenario(own);
+    assert.deepEqual(scenario.bps.map((b) => [b.schedule.startAfter, b.schedule.rampStep, b.schedule.holdDuration]), [[0, 3, 6], [0, 1, 6]]);
+    assert.equal(validateScenario(scenario), null);
+    assert.match(validateScenario(toScenario({ ...own, bps: own.bps.map((b) => ({ ...b, value: 900, schedule: { ...b.schedule, rampStep: 1 } })) })), /more than 500/);
+    assert.ok(toScenario(setOwn(own, false)).bps.every((b) => b.schedule === null));
 });
 
 test('scenario: a hand-edited file is not considered safe to overwrite', () => {
@@ -55,12 +102,12 @@ const bpList = [
 });
 
 test('scenario form: switching Absolute <-> Percentage keeps the load split', () => {
-    const form = { mode: 'users', rampType: 'stepped', loadConfig: { ...loadConfig, totalVus: '' }, bps: [bp('A', { value: 3 }), bp('B', { value: 7 })] };
+    const form = { mode: 'users', loadConfig: { ...loadConfig, rampType: 'stepped', downType: 'simultaneous', totalVus: '' }, bps: [bp('A', { value: 3 }), bp('B', { value: 7 })] };
     const pct = switchMode(form, 'percent');
     assert.deepEqual(pct.bps.map((b) => b.value), [30, 70]);
     assert.equal(pct.loadConfig.totalVus, 10);
     assert.deepEqual(switchMode(pct, 'users').bps.map((b) => b.value), [3, 7]);
-    assert.equal(toScenario({ ...form, rampType: 'simultaneous' }).loadConfig.rampStep, 0);
+    assert.equal(toScenario({ ...form, loadConfig: { ...form.loadConfig, rampType: 'simultaneous' } }).loadConfig.rampStep, 0);
     assert.match(validateScenario(toScenario({ ...pct, loadConfig: { ...loadConfig, totalVus: '' } })), /Total VUs/);
 });
 

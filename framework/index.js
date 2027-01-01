@@ -20,7 +20,7 @@ export { api_duration, trx_duration }      from './core/metrics.js';
 // ── HTTP ──────────────────────────────────────────────────────────────────────
 export { api }                             from './http/api.js';
 export { batch }                           from './http/batch.js';
-export { transaction, IterationAbortError } from './http/transaction.js';
+export { transaction, slaThresholds, IterationAbortError } from './http/transaction.js';
 export {
     addHeader, addAutoHeader, deleteAutoHeader, clearAutoHeaders, buildHeaders,
 } from './http/headers.js';

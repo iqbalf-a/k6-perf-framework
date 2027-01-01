@@ -45,6 +45,8 @@ export function fmtClock(sec) {
 }
 // minutes → "20 min" / "1.5 h"
 export const fmtMinutes = (m) => (m >= 120 ? `${+(m / 60).toFixed(1)} h` : m >= 1 || m === 0 ? `${+m.toFixed(1)} min` : `${Math.round(m * 60)} s`);
+// Value of an SLA limit or its result: key 'failed' = percent, the rest = ms
+export const fmtLimit = (key, v) => (v == null ? '-' : key === 'failed' ? fmtPct(v) : fmtMs(v));
 // ms as "458 ms" or "1.24 s"
 export const fmtMs = (ms) => (ms == null ? '-' : ms >= 10_000 ? `${(ms / 1000).toFixed(1)} s` : ms >= 100 ? `${Math.round(ms).toLocaleString('en-US')} ms` : `${+ms.toFixed(1)} ms`);
 export const fmtDay = (at) => new Date(at).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '');

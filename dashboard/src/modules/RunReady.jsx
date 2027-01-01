@@ -8,7 +8,7 @@ import { useStore } from '../lib/store.js';
 import { BTN, BTN_OUTLINE, cx, INPUT, LABEL } from '../lib/ui.js';
 import { testLabel } from './ChannelEditor.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { resultId } from '../components/Lists.jsx';
+import { resultId, SlaBadge } from '../components/Lists.jsx';
 import { LoadChart, LoadSummary } from '../components/LoadChart.jsx';
 import { CopyButton, Dock, Empty, Link, Main, Messages, Notice, Panel, UnitInput } from '../components/common.jsx';
 
@@ -46,9 +46,9 @@ function buildChecks({ check, detail, plan, mode }) {
       : { ok: true, title: 'Script tests passed', text: tested.length === 1 ? `${tested[0].b.name}, ${tested[0].label[0].split(', ')[1]}` : plural(tested.length, 'BP') });
   }
 
-  const withCsv = bps.flatMap((b, i) => b.csvs.map((csv) => ({ ...b, csv, vus: plan.bps[i]?.vus || 0 })));
+  const withCsv = bps.flatMap((b, i) => b.csvs.map((csv) => ({ ...b, csv, vus: plan.bps[i]?.vus || 0, minutes: plan.bps[i]?.minutes, pacing: wraps ? 0 : detail.bps[i]?.pacing })));
   if (withCsv.length) {
-    const seen = withCsv.map((b) => ({ ...b, fit: coverage(b.csv.rule, { rows: b.csv.rows, vus: b.vus, minutes: plan.minutes, iterations: plan.iterations, wraps }) }));
+    const seen = withCsv.map((b) => ({ ...b, fit: coverage(b.csv.rule, { rows: b.csv.rows, vus: b.vus, minutes: b.minutes, pacing: b.pacing, iterations: plan.iterations, wraps }) }));
     const bad = seen.find((b) => !b.csv.found || b.csv.missing.length || b.fit.ok === false), tight = seen.find((b) => b.fit.ok === null);
     const to = (b) => `${script(b)}/${b.csv.file}`;
     out.push(bad ? {
@@ -69,6 +69,12 @@ function buildChecks({ check, detail, plan, mode }) {
     out.push(!plan.vus ? { ok: false, title: 'Number of VUs not set', text: 'Set the allocation or total VUs', to: `scenario/${detail.name}` }
       : idle.length ? { ok: null, title: 'Some BPs get no VUs', text: idle.map((b) => b.name).join(', '), to: `scenario/${detail.name}` }
         : { ok: true, title: 'Load is configured', text: `${plural(plan.vus, 'VU')}, ${fmtMinutes(plan.minutes)}`, to: `scenario/${detail.name}` });
+  }
+  const limits = testhit ? [] : Object.keys(detail.sla || {});
+  if (limits.length) {
+    const names = new Set(bps.flatMap((b) => b.transactions)), gone = limits.filter((n) => !names.has(n)), open = [...names].filter((n) => !limits.includes(n)).length;
+    out.push(gone.length ? { ok: null, title: 'SLA without a transaction', text: `Not found in the scripts: ${gone.slice(0, 3).join(', ')}${gone.length > 3 ? `, and ${gone.length - 3} more` : ''}`, to: `scenario/${detail.name}` }
+      : { ok: true, title: 'SLA is set', text: `${plural(limits.length, 'transaction')} with limits${open ? `, ${open} without` : ''}`, to: `scenario/${detail.name}` });
   }
   out.push(k6 ? { ok: true, title: 'k6 found', text: 'in the bin folder' } : { ok: false, title: 'k6 not found', text: 'Download k6 and place k6.exe in the bin folder' });
   return out;
@@ -174,6 +180,7 @@ export function RunReady({ tabs, active, go, name, detail, loaded, busy, results
             <div className="grid gap-1 p-3.5">
               <Link to={`analysis/${resultId(last)}`} go={go} className="font-semibold text-head no-underline hover:underline">Last run {fmtDay(last.mtime)}{last.summary.by && ` by ${last.summary.by.name}`}</Link>
               <span className="text-muted">{last.mode}, p95 {fmtMs(last.summary.p95)}, {fmtPct(last.summary.errorPct)} of requests failed</span>
+              <SlaBadge passed={last.summary.slaPassed} prefix />
             </div>
           )}
         </Panel>

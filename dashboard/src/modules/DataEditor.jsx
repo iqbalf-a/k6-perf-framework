@@ -45,7 +45,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
       const i = s.bps.findIndex((b) => b.importPath?.includes(`/scripts/${folder}/`));
       if (i < 0) return [];
       const plan = loadPlan(s, 'loadtest');
-      return [{ name: s.name, vus: plan.bps[i].vus, minutes: plan.minutes }];
+      return [{ name: s.name, vus: plan.bps[i].vus, minutes: plan.bps[i].minutes, pacing: s.bps[i].pacing }];
     }).sort((a, b) => b.vus - a.vus))).catch(() => {});
   }, [active, folder]);
 
@@ -126,7 +126,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
 
   const { rule, columns: used } = React.useMemo(() => useOf(script.code, file), [script.code, file]);
   const missing = used.filter((c) => !columns.includes(c));
-  const top = usage[0], fit = top && top.vus > 0 ? coverage(rule, { rows: rows.length, vus: top.vus, minutes: top.minutes }) : null;
+  const top = usage[0], fit = top && top.vus > 0 ? coverage(rule, { rows: rows.length, vus: top.vus, minutes: top.minutes, pacing: top.pacing }) : null;
   const secret = columns.some((c) => SECRET.test(c));
   if (doc.missing) return <Main tabs={tabs}><Empty title={`Cannot open ${file}`}>{doc.missing}</Empty></Main>;
   return (
@@ -197,7 +197,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
               </div>
               {fit && fit.need > 1 && rule.next === 'unique' && <div className="h-2 rounded-sm bg-plan overflow-hidden"><div className="h-full bg-done" style={{ width: `${Math.min(100, (rows.length / fit.need) * 100)}%` }} /></div>}
               <p className="m-0 text-muted">{describeRule(rule)} {top
-                ? <><Link to={`scenario/${top.name}`} go={go} className="text-accent no-underline hover:underline">{top.name}</Link> runs {bp} with {plural(top.vus, 'VU')}.{fit?.note && ` This test takes ${fmtMinutes(top.minutes)}. ${fit.note}`}</>
+                ? <><Link to={`scenario/${top.name}`} go={go} className="text-accent no-underline hover:underline">{top.name}</Link> runs {bp} with {plural(top.vus, 'VU')}.{fit?.note && ` It runs for ${fmtMinutes(top.minutes)}. ${fit.note}`}</>
                 : 'No scenario uses this BP yet.'}</p>
             </Panel>
             <Panel title="Used in the script" actions={used.length > 0 && (missing.length ? <span className="text-bad font-medium">{plural(missing.length, 'column')} missing</span> : <span className="text-good font-medium">all columns present</span>)}>

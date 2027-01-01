@@ -19,7 +19,9 @@ const RUNNING  = /^running \(.*\), \d+\/\d+ VUs/;
 const PROGRESS = /^\S+\s.*\[\s*(\d+)%\s*\]/;
 // Thresholds that always pass (trxThresholds in the framework) only make k6 count per
 // transaction. They are not the user's rules, so they stay out of the summary.
-const HELPER = /^ {4}trx_(?:duration|count|count_fail)\{transaction:.*\}$/;
+const RESULT = /^ {4}[✓✗] /;
+// BPs with their own schedule are one k6 scenario per group of VUs: list only the first ones.
+const GROUP = /^\s+\* \S+: \d+ looping VUs /, MAX_LISTED = 12;
 const HELPER_RESULT = /^ {4}\S+ '(?:p\(95\)|count)>=0' /;
 
 // The core of a message without the parts that always differ, so identical errors group together.
@@ -29,19 +31,20 @@ const groupKey = (msg) => msg.replace(/\n[\s\S]*/, '').replace(/ \| VU \d+ iter 
 export function createLogFilter(now = Date.now) {
   const groups = new Map(); // key → { level, message, count }
   let quota = BURST, last = now(), skipped = 0, blank = false, progress = null;
-  let held = null;   // heading printed only if its content does not belong to the thresholds above
+  let held = null;   // threshold block: { title, metric }, printed once a line that is not a helper needs them
+  let listed = 0;
 
   // k6's end summary without the helper threshold block. → line to display
   function summaryLine(line) {
-    if (/^\s*█ THRESHOLDS\s*$/.test(line)) { held = [line]; return null; }
-    if (held && !line.trim()) return null;
-    if (held && HELPER.test(line)) { held = [held[0], line]; return null; }
-    if (held && HELPER_RESULT.test(line) && held.length > 1) { held.pop(); return null; }
+    if (GROUP.test(line) && ++listed > MAX_LISTED) return null;
+    if (/^\s*█ THRESHOLDS\s*$/.test(line)) { held = { title: line, metric: null, printed: false }; return null; }
     if (!held) return line;
+    if (!line.trim() || HELPER_RESULT.test(line)) return null;
+    if (/^ {4}\S/.test(line) && !RESULT.test(line)) { held.metric = line; return null; }
     const isTotal = /^\s*█/.test(line);
-    const out = [...(isTotal && held.length === 1 ? [] : held), ...(isTotal ? [''] : []), line].join('\n');
-    held = isTotal ? null : [];
-    return out;
+    const out = isTotal ? [...(held.printed ? [''] : []), line] : [...(held.printed ? [] : [held.title, '']), ...(held.metric ? [held.metric] : []), line];
+    held = isTotal ? null : { ...held, metric: null, printed: true };
+    return out.join('\n');
   }
 
   function countSame(level, key) {

@@ -29,7 +29,7 @@ export const useBlocker = () => useStore(system, ({ jobs }) => {
 });
 
 // ── Test ─────────────────────────────────────────────────────────────────────
-const NO_RUN = { info: null, points: [], progress: null, top: [], tx: [], error: '', csvPath: null };
+const NO_RUN = { info: null, points: [], progress: null, top: [], tx: [], error: '', csvPath: null, crossed: false };
 export const runLog = createLog();
 export const run = createK6Stream('run', NO_RUN, {
   start(info) {
@@ -41,8 +41,8 @@ export const run = createK6Stream('run', NO_RUN, {
   history: (points) => run.set({ points }),
   stats: ({ point, progress, top, tx }) => run.set((s) => ({ progress, top, tx: tx || s.tx, points: point ? addPoint(s.points, point) : s.points })),
   done(d, status) {
-    runLog.append(status === 'stopped' ? '\n[stopped] the test was stopped on request\n' : `\n[finished] exit code ${d.code}\n`);
-    run.set({ csvPath: d.csvPath });
+    runLog.append(status === 'stopped' ? '\n[stopped] the test was stopped on request\n' : `\n[finished] exit code ${d.code}${d.code === 99 ? ', a limit was crossed' : ''}\n`);
+    run.set({ csvPath: d.csvPath, crossed: d.code === 99 });
     setTimeout(syncRuns);   // k6 is free: the queue moves
   },
   error(error) { run.set({ error }); setTimeout(syncRuns); },

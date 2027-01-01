@@ -1,7 +1,8 @@
 import React from 'react';
+import { judgeSla, SLA_LABEL } from '../../shared/sla.js';
 import { autoGranularity, buildChartView } from '../lib/chartData.js';
 import { alignViews, caveats, change, compareRows, MIN_DIFF_MS, MIN_SAMPLE, rankOf, secondsOf, STATUS, summaryRows, toneOf } from '../lib/compare.js';
-import { fmt2, fmtDay, fmtDuration, fmtMs, fmtN, fmtOffset, fmtPct, parseOffset, plural } from '../lib/format.js';
+import { fmt2, fmtDay, fmtDuration, fmtLimit, fmtMs, fmtN, fmtOffset, fmtPct, parseOffset, plural } from '../lib/format.js';
 import { analyzeRange, lengthOf, openPath } from '../lib/results.js';
 import { reportHtml } from '../lib/report.js';
 import { system } from '../lib/runs.js';
@@ -10,7 +11,7 @@ import { ChartPanel } from '../components/Chart.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Kpis } from '../components/Kpis.jsx';
-import { describeResult } from '../components/Lists.jsx';
+import { describeResult, verdictText } from '../components/Lists.jsx';
 import { Empty, FormDialog, Main, Messages, Notice, Panel, Segmented, Tabs, TextInput } from '../components/common.jsx';
 
 const BAD = 'rgb(var(--bad))';
@@ -35,6 +36,14 @@ const COLS = {
   rps: [text('api', 'API', NAME), text('tx', 'Transaction', 'text-muted'), rate2('min', 'RPS min'), rate2('avg', 'RPS average'), rate2('p90', 'RPS p90'), rate2('max', 'RPS max')],
   checks: [text('check', 'Check', NAME), count('pass', 'Passed'), count('fail', 'Failed', redIfAny), count('total', 'Count'), percent('rate', 'Passed %')],
 };
+
+const SLA_COLS = [
+  text('transaction', 'Transaction', NAME), text('metric', 'Metric'),
+  { key: 'limit', label: 'Limit', format: (v, r) => fmtLimit(r.key, v), csv: (v) => v }, { key: 'value', label: 'Actual', format: (v, r) => fmtLimit(r.key, v), csv: (v) => (v == null ? '' : +v.toFixed(2)), className: (v, r) => (r.ok === false ? 'text-bad font-semibold' : '') },
+  { key: 'result', label: 'Result', className: (v, r) => (r.ok ? 'text-good' : r.ok === false ? 'text-bad font-semibold' : 'text-warn') },
+];
+// Crossed limits first, then those without data.
+const slaRows = (sla) => sla.rows.map((r) => ({ ...r, metric: SLA_LABEL[r.key], result: r.ok ? 'Passed' : r.ok === false ? 'Failed' : 'No data', order: r.ok === false ? 2 : r.ok ? 0 : 1 }));
 
 /* Names ordered by total time spent → color & legend priority.
    Computed from the full data, so colors do not change when filters are used. */
@@ -116,6 +125,10 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
   const chart = (title, key, props) => <ChartPanel key={key} title={title} times={charts.times} origin={charts.origin} clock={!a} series={charts[key]} {...props} />;
   const compared = React.useMemo(() => (a ? { tx: compareRows(a.txTable, b.txTable, ['transaction'], metric, limit), api: compareRows(a.apiTable, b.apiTable, ['transaction', 'api'], metric, limit) } : null), [a, b, metric, limit]);
 
+  // The limits stored with the result, judged on the figures on screen (so they follow the time range).
+  const limits = item?.summary?.sla;
+  const sla = React.useMemo(() => (b && limits ? judgeSla(limits, b.txTable.map((t) => ({ ...t, name: t.transaction, n: t.sample, fail: t.error }))) : null), [b, limits]);
+
   // A single HTML file with the figures on screen: including the time range and baseline.
   const saveReport = () => {
     const by = (rows, key) => [...rows].sort((x, y) => (y[key] ?? 0) - (x[key] ?? 0)), sc = b.statCards;
@@ -128,9 +141,10 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
         a && `Compared with the result of ${ref.label}. Changes below ${limit}% are treated as equal.`,
       ].filter(Boolean),
       notes: [...(item?.running ? ['The test was still running when this report was created, so the figures are not final.'] : []), ...(a ? caveats(a, b) : [])],
-      kpis: kpis(a, b, limit),
+      kpis: [...slaKpi(sla), ...kpis(a, b, limit)],
       charts: [plot('Transaction response time, average', 'trxRt', rt), plot('API response time, average', 'apiRt', rt), ...(a ? [plot('Transactions per second', 'tps'), plot('Successful requests per second', 'rps')] : [plot('Throughput per second', 'rate'), plot('Transactions per second, by transaction', 'tps')]), plot('Failed requests per second', 'errors'), plot('Active VUs', 'vus', { digits: 0 })],
       tables: [
+        ...(sla ? [{ title: 'SLA', columns: SLA_COLS, rows: by(slaRows(sla), 'order') }] : []),
         ...(a ? [{ title: 'Transactions vs baseline', columns: compareColumns('tx', metric), rows: by(compared.tx.map(withText), 'rank') }] : []),
         { title: 'Transactions', columns: COLS.tx, rows: by(b.txTable, 'p95') }, { title: 'API', columns: COLS.api, rows: by(b.apiTable, 'p95') }, { title: 'Checks', columns: COLS.checks, rows: by(b.checksTable, 'fail') },
       ],
@@ -160,7 +174,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
       : <Empty title="Reading CSV…">Large files take a few seconds.</Empty>}</Main>;
   }
 
-  const sections = [['summary', 'Summary'], ['charts', 'Charts'], a ? ['overall', 'Overview'] : ['throughput', 'TPS and RPS'], ...(b.checksTable.length ? [['checks', `Checks ${b.checksTable.length}`]] : [])];
+  const sections = [['summary', 'Summary'], ...(sla ? [['sla', `SLA ${sla.met} of ${sla.total}`]] : []), ['charts', 'Charts'], a ? ['overall', 'Overview'] : ['throughput', 'TPS and RPS'], ...(b.checksTable.length ? [['checks', `Checks ${b.checksTable.length}`]] : [])];
   const shown = sections.some(([id]) => id === section) ? section : 'summary';
   const pickTable = <Segmented label="Table content" value={table} options={[['tx', 'Transactions'], ['api', 'API']]} onChange={setTable} />;
   const PLOTS = 'grid grid-cols-2 gap-px auto-rows-[minmax(230px,1fr)]';
@@ -180,7 +194,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
       <div className={cx('row-start-3 min-h-0 overflow-auto scroll-thin', loading && 'opacity-60')}>
         {shown === 'summary' && (
           <div className="grid grid-rows-[auto_minmax(230px,1.15fr)_minmax(200px,1fr)] gap-px h-full min-h-[560px]">
-            <Kpis items={kpis(a, b, limit)} />
+            <Kpis items={[...slaKpi(sla), ...kpis(a, b, limit)]} />
             <div className="grid grid-cols-2 gap-px min-h-0">
               {chart('Transaction response time, average', 'trxRt', RT)}
               {a ? chart('Transactions per second', 'tps') : chart('Throughput per second', 'rate')}
@@ -191,6 +205,7 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
                 : <DataTable key="api" title="API" columns={COLS.api} rows={b.apiTable} file={`${name}-api.csv`} initialSort="p95" searchKey="api" searchHint="Search APIs" filterKey="transaction" filterHint="All transactions" actions={pickTable} />}
           </div>
         )}
+        {shown === 'sla' && <DataTable title="SLA" className="h-full" columns={SLA_COLS} rows={slaRows(sla)} file={`${name}-sla.csv`} initialSort="order" searchKey="transaction" searchHint="Search transactions" filterKey="result" filterHint="All results" />}
         {shown === 'charts' && (
           <div className={cx(PLOTS, 'min-h-full')}>
             {chart('Transaction response time, average', 'trxRt', RT)}
@@ -230,6 +245,8 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
   );
 }
 
+const slaKpi = (sla) => (sla ? [{ label: 'SLA', value: verdictText(sla.passed), sub: `${sla.met} of ${sla.total} met`, tone: sla.passed ? 'good' : sla.passed === false ? 'bad' : 'warn' }] : []);
+
 function kpis(a, b, limit) {
   const sc = b.statCards, ref = a?.statCards;
   const perSecond = (r, arr) => (r && secondsOf(r) ? sum(arr) / secondsOf(r) : 0);
@@ -242,7 +259,7 @@ function kpis(a, b, limit) {
   };
   const pct = (v) => (v == null ? '-' : fmtPct(v));
   return [
-    row('Response time p95', 'ms', 'down', sc.p95Duration, ref?.p95Duration, fmtMs, `avg ${fmtMs(sc.avgDuration)}, p99 ${fmtMs(sc.p99Duration)}`),
+    { ...row('Response time p95', 'ms', 'down', sc.p95Duration, ref?.p95Duration, fmtMs, `avg ${fmtMs(sc.avgDuration)}, p99 ${fmtMs(sc.p99Duration)}`), wide: true },
     row('Transactions/s', 'rate', 'up', perSecond(b, b.series.tps), a && perSecond(a, a.series.tps), fmt2, `peak ${fmtN(sc.peakTps)}`),
     row('Requests/s', 'rate', 'up', perSecond(b, b.series.rps), a && perSecond(a, a.series.rps), fmt2, `peak ${fmtN(sc.peakRps)}, passed only`),
     { ...row('Failed requests', 'percent', 'down', sc.errorPct, ref?.errorPct, pct, plural(sc.errorReqs, 'request')), tone: !a && sc.errorPct >= 1 ? 'bad' : !a && sc.errorPct > 0 ? 'warn' : null },

@@ -4,12 +4,18 @@ import { fmtDay, fmtMinutes, fmtPct, plural } from '../lib/format.js';
 import { isBusy } from '../lib/k6Stream.js';
 import { run } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
+import { cx } from '../lib/ui.js';
 import { SideItem } from './common.jsx';
 
 /* Name of the scenario being run, or null. */
 export const useRunning = () => useStore(run, (s) => (isBusy(s) ? s.info?.scenario : null)) || null;
 export const resultId = (r) => r.name.replace(/\.csv$/i, '');
 export const describeResult = (r) => (r.scenario ? [r.scenario, r.mode, r.summary?.by?.name].filter(Boolean).join(', ') : r.name);
+
+/* SLA verdict of a result: true | false | null (some limits have no data) | undefined (no SLA). */
+const VERDICT = { true: ['Passed', 'text-good'], false: ['Failed', 'text-bad'], null: ['Incomplete', 'text-warn'] };
+export const verdictText = (passed) => VERDICT[passed]?.[0];
+export const SlaBadge = ({ passed, prefix }) => (passed === undefined ? null : <span className={cx('font-semibold', VERDICT[passed][1])}>{prefix && 'SLA '}{prefix ? VERDICT[passed][0].toLowerCase() : VERDICT[passed][0]}</span>);
 
 /* Scenario list on the left. module: 'scenario' | 'run'. */
 export function ScenarioItems({ list, module, current, go, dirty = () => false, onRemove }) {
@@ -27,6 +33,7 @@ export function ScenarioItems({ list, module, current, go, dirty = () => false, 
 
 /* Test result list. sub(r): replacement caption, e.g. "Baseline". */
 export const ResultItems = ({ list, current, go, sub = () => null }) => list.map((r) => (
-  <SideItem key={r.name} to={`analysis/${resultId(r)}`} go={go} icon="chart" label={fmtDay(r.mtime)} on={resultId(r) === current} title={`${r.name}${r.summary?.by ? `, run by ${r.summary.by.name}` : ''}`}
-    sub={sub(r) || describeResult(r)} end={r.running ? 'running' : r.summary && fmtPct(r.summary.errorPct)} endTone={r.running ? 'text-good' : r.summary?.errorPct >= 1 && 'text-bad'} />
+  <SideItem key={r.name} to={`analysis/${resultId(r)}`} go={go} icon="chart" label={fmtDay(r.mtime)} on={resultId(r) === current} title={`${r.name}${r.summary?.by ? `, run by ${r.summary.by.name}` : ''}${r.summary?.slaPassed === undefined ? '' : `, SLA ${verdictText(r.summary.slaPassed).toLowerCase()}`}`}
+    sub={sub(r) || describeResult(r)} end={r.running ? 'running' : r.summary && (r.summary.slaPassed === undefined ? fmtPct(r.summary.errorPct) : verdictText(r.summary.slaPassed))}
+    endTone={r.running ? 'text-good' : !r.summary ? '' : r.summary.slaPassed === undefined ? r.summary.errorPct >= 1 && 'text-bad' : VERDICT[r.summary.slaPassed][1]} />
 ));

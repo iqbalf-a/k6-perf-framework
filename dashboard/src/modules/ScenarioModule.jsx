@@ -1,11 +1,11 @@
 import React from 'react';
 import { cleanScenarioName, generateScenarioSource, loadPlan, parseScenarioSource } from '../../shared/scenario.js';
 import { getJson, postJson } from '../lib/api.js';
-import { fmtMinutes, plural } from '../lib/format.js';
-import { addBp, emptyForm, folderOf, formFromDetail, sum, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
+import { fmtClock, fmtMinutes, fmtN, plural } from '../lib/format.js';
+import { addBp, emptyForm, folderOf, formFromDetail, setOwn, sum, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
 import { moduleError } from '../lib/scriptTemplate.js';
 import { createStore, useStore } from '../lib/store.js';
-import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx, INPUT } from '../lib/ui.js';
+import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, CODE_BLOCK, cx, INPUT, LABEL, SELECT } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
 import { useScenarios, useTabs } from '../lib/useTabs.js';
 import { CodeArea } from '../components/CodeEditor.jsx';
@@ -13,7 +13,8 @@ import { Icon } from '../components/Icon.jsx';
 import { ScenarioItems, useRunning } from '../components/Lists.jsx';
 import { useTrash } from '../components/Trash.jsx';
 import { LoadChart, LoadSummary } from '../components/LoadChart.jsx';
-import { CopyButton, Dock, Empty, FormDialog, Link, Main, Messages, Modal, Notice, Panel, Segmented, SideFilter, SideGroup, TextInput, UnitInput, Workspace } from '../components/common.jsx';
+import { SlaTable } from '../components/SlaTable.jsx';
+import { CopyButton, Dock, Empty, FormDialog, Link, Main, Messages, Modal, Notice, Panel, Segmented, SideFilter, SideGroup, Tabs, TextInput, UnitInput, Workspace } from '../components/common.jsx';
 
 // Other modules request a new scenario with newScenario.set({ at: Date.now() }).
 export const newScenario = createStore({ at: 0 });
@@ -78,6 +79,8 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
   const [form, setForm] = React.useState(emptyForm);
   const [catalog, setCatalog] = React.useState([]);
   const [adding, setAdding] = React.useState(false);
+  const [lower, setLower] = React.useState('load');       // 'load' | 'sla'
+  const [picked, setPicked] = React.useState(0);          // BP whose schedule is shown
   const [saved, setSaved] = React.useState(null);         // old copy created when saving
   const url = `/api/scenarios/${encodeURIComponent(name)}`;
   const structured = (code) => { const d = parseScenarioSource(code); return d.generated ? toScenario(formFromDetail(d)) : null; };
@@ -103,8 +106,8 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
     doc.change(written.current, { step: field.current !== key || !key });   // typing in one field = one Undo step
     field.current = key;
   };
-  const setBp = (i, key, value) => update(`${i}.${key}`, { ...form, bps: form.bps.map((b, k) => (k === i ? { ...b, [key]: value } : b)) });
-  const setLc = (key) => (e) => update(key, { ...form, loadConfig: { ...form.loadConfig, [key]: e.target.value } });
+  const setBp = (i, key, value, field = `${i}.${key}`) => update(['rampType', 'downType'].some((k) => field.endsWith(k)) ? '' : field, { ...form, bps: form.bps.map((b, k) => (k === i ? { ...b, [key]: value } : b)) });
+  const setLc = (key, value) => update(key, { ...form, loadConfig: { ...form.loadConfig, [key]: value } });
 
   const save = async () => {
     // Rewriting a hand-written file from the form drops its comments & extra code.
@@ -115,7 +118,8 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
   React.useEffect(() => { if (active) getJson('/api/bp-catalog').then((d) => setCatalog(d.catalog)).catch(() => {}); }, [active]);
   const toRun = async () => { if (!doc.dirty || await save()) go(`run/${name}`); };
 
-  const percent = form.mode === 'percent', { loadConfig: lc } = form;
+  const percent = form.mode === 'percent', { loadConfig: lc, own } = form, turn = Math.min(picked, form.bps.length - 1);
+  const limits = Object.keys(form.sla).length;
   const plan = loadPlan(detail, 'loadtest');
   const total = percent ? sum(form.bps.map((b) => b.value)) : 0;
   const readable = detail.bps.length > 0 || detail.generated;
@@ -156,7 +160,7 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
             </>
           )}>
             <table className="grid-table">
-              <thead><tr><th className="l">BP</th><th className="l">Channel</th><th className="l w-[170px]">{percent ? 'Share' : 'Count'}</th><th>VUs</th><th className="l w-[170px]">Think time</th><th className="w-12"><span className="sr-only">Delete</span></th></tr></thead>
+              <thead><tr><th className="l">BP</th><th className="l">Channel</th><th className="l w-[150px]">{percent ? 'Share' : 'Count'}</th><th>VUs</th><th className="l w-[150px]" title="Pause after the BP finishes">Think time</th><th className="l w-[150px]" title="From the start of one iteration to the start of the next, in loadtest and stress modes. Empty = the next iteration starts right away.">Pacing</th>{own && <th className="l w-[140px]">Schedule</th>}<th className="w-12"><span className="sr-only">Delete</span></th></tr></thead>
               <tbody>
                 {form.bps.map((b, i) => {
                   const folder = folderOf(b.importPath), vus = plan.bps[i]?.vus ?? 0;
@@ -167,34 +171,42 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
                       <td className="l"><UnitInput className="bare" height={30} label={`${percent ? 'Share' : 'Number of VUs'} ${b.name}`} unit={percent ? '%' : 'VU'} step={percent ? 'any' : 1} value={b.value} onChange={(e) => setBp(i, 'value', e.target.value)} /></td>
                       <td className={cx('font-semibold', vus ? 'text-head' : 'text-warn')} title={vus ? undefined : 'This BP gets no VUs'}>{vus}</td>
                       <td className="l"><UnitInput className="bare" height={30} label={`Think time ${b.name}`} unit="seconds" value={b.thinkTime} onChange={(e) => setBp(i, 'thinkTime', e.target.value)} /></td>
+                      <td className="l" title={b.pacing > 0 ? `At most ${fmtN(Math.round((vus * 3600) / b.pacing))} iterations per hour with ${plural(vus, 'VU')}` : undefined}><UnitInput className="bare" height={30} label={`Pacing ${b.name}`} unit="seconds" placeholder="none" value={b.pacing} onChange={(e) => setBp(i, 'pacing', e.target.value)} /></td>
+                      {own && <td className="l"><button type="button" aria-pressed={i === turn} title={`Edit the schedule of ${b.name}`} className={cx('h-[30px] px-2.5 rounded border tabular-nums', i === turn && lower === 'load' ? 'border-accent bg-accent-soft text-head font-semibold' : 'border-border bg-transparent text-text hover:bg-surface-2')} onClick={() => { setPicked(i); setLower('load'); }}>{vus ? `${fmtClock(plan.bps[i].start * 60)} to ${fmtClock((plan.bps[i].start + plan.bps[i].minutes) * 60)}` : 'No VUs'}</button></td>}
                       <td><button type="button" className={cx(BTN_ICON, 'hover:!text-bad')} aria-label={`Delete ${b.name}`} title={`Delete ${b.name}`} onClick={() => update('', { ...form, bps: form.bps.filter((x) => x !== b) })}><Icon name="trash" /></button></td>
                     </tr>
                   );
                 })}
-                <tr><td colSpan="6" className="l !py-2.5"><button type="button" className={BTN_OUTLINE} onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add BP</button></td></tr>
+                <tr><td colSpan="8" className="l !py-2.5"><button type="button" className={BTN_OUTLINE} onClick={() => setAdding(true)}><Icon name="plus" size={14} />Add BP</button></td></tr>
               </tbody>
             </table>
           </Panel>
-          <div className="grid grid-cols-[minmax(0,1fr)_330px] gap-px min-h-0">
-            <Panel title="Load shape" bodyClass="" actions={plan.minutes > 0 && <LoadSummary plan={plan} />}>
-              {plan.minutes > 0 ? <LoadChart plan={plan} /> : <p className="m-0 p-3.5 text-muted">{form.bps.length === 0 ? 'Add a BP first.' : 'Set the number of VUs to see the load shape.'}</p>}
-            </Panel>
-            <Panel title="Load settings">
-              <div className="grid content-start gap-3 p-3.5">
-                {percent && <UnitInput label="Total VUs" unit="VU" min="1" step="1" value={lc.totalVus} onChange={setLc('totalVus')} />}
-                <div className="grid gap-1 text-[12.5px] text-muted">Start mode
-                  <Segmented label="Start mode" value={form.rampType} options={[['stepped', 'Gradual', 'Add a number of VUs at each interval'], ['simultaneous', 'All at once', 'All VUs start together']]} onChange={(v) => update('', { ...form, rampType: v })} />
-                </div>
-                {form.rampType === 'stepped' && (
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <UnitInput label="Add" unit="VU" min="1" step="1" value={lc.rampStep} onChange={setLc('rampStep')} />
-                    <UnitInput label="Every" unit="minutes" value={lc.rampInterval} onChange={setLc('rampInterval')} />
+          <div className="grid grid-rows-[34px_minmax(0,1fr)] gap-px min-h-0">
+            <div className="flex items-center gap-3 px-3.5 bg-surface">
+              <Tabs label="Scenario settings" tabs={[['load', 'Load'], ['sla', limits ? `SLA ${limits}` : 'SLA']]} value={lower} onChange={setLower} />
+              <span className="flex-1" />
+              {lower === 'load' ? plan.minutes > 0 && <LoadSummary plan={plan} /> : <span className="text-muted truncate">A test passes when every transaction stays within its limits. Empty = no limit.</span>}
+            </div>
+            {lower === 'sla' ? <div className="bg-surface min-h-0"><SlaTable bps={form.bps} sla={form.sla} active={active} onChange={(sla, key) => update(key, { ...form, sla })} /></div> : (
+              <div className="grid grid-cols-[minmax(0,1fr)_330px] gap-px min-h-0">
+                <div className="bg-surface min-h-0">{plan.minutes > 0 ? <LoadChart plan={plan} /> : <p className="m-0 p-3.5 text-muted">{form.bps.length === 0 ? 'Add a BP first.' : 'Set the number of VUs to see the load shape.'}</p>}</div>
+                <div className="grid content-start gap-2.5 py-2.5 px-3.5 bg-surface overflow-auto scroll-thin">
+                  {percent && <UnitInput label="Total VUs" unit="VU" min="1" step="1" value={lc.totalVus} onChange={(e) => setLc('totalVus', e.target.value)} />}
+                  <div className="flex items-center justify-between gap-2 text-[12.5px] text-muted">Schedule
+                    <Segmented label="Schedule" value={own} options={[[false, 'Same for all BPs', 'All BPs ramp up together'], [true, 'Per BP', 'Each BP starts, ramps up, and stops on its own']]} onChange={(v) => { setPicked(0); update('', setOwn(form, v)); }} />
                   </div>
-                )}
-                <UnitInput label="Hold at peak" unit="minutes" value={lc.holdDuration} onChange={setLc('holdDuration')} />
-                <p className="m-0 pt-2.5 border-t border-border text-[12.5px] text-muted">Applies to loadtest and stress modes.{plan.minutes > 0 && ` Total ${fmtMinutes(plan.minutes)}.`}</p>
+                  {own && form.bps[turn] && (
+                    <label className={LABEL}>BP
+                      <select aria-label="BP" className={SELECT} value={turn} onChange={(e) => setPicked(Number(e.target.value))}>{form.bps.map((b, i) => <option key={b.key} value={i}>{b.name}</option>)}</select>
+                    </label>
+                  )}
+                  {own
+                    ? form.bps[turn] && <Timing key={turn} own value={form.bps[turn].schedule} onChange={(key, v) => setBp(turn, 'schedule', { ...form.bps[turn].schedule, [key]: v }, `${turn}.schedule.${key}`)} />
+                    : <Timing value={lc} onChange={setLc} />}
+                  <p className="m-0 pt-2.5 border-t border-border text-[12.5px] text-muted">Applies to loadtest and stress modes.{plan.minutes > 0 && ` Total ${fmtMinutes(plan.minutes)}.`}</p>
+                </div>
               </div>
-            </Panel>
+            )}
           </div>
           <Dock label="Code" height="min(190px, 15vh)" tabs={[['code', doc.dirty ? 'Code to be written' : 'File content']]} value="code" onChange={() => {}} actions={<><CopyButton text={code} /><button type="button" className={BTN_GHOST} onClick={() => setView('code')}><Icon name="code" size={14} />Edit code</button></>}>
             <div className={cx('grid h-full min-h-0 divide-x divide-border-soft', tail && 'grid-cols-2')}>
@@ -206,6 +218,22 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
       )}
       {adding && <PickBp catalog={catalog} used={form.bps} onClose={() => setAdding(false)} onPick={(c) => { setAdding(false); update('', addBp(form, c)); }} />}
     </Main>
+  );
+}
+
+/* Ramp up, hold, and ramp down. own = of one BP, which may also start later. */
+function Timing({ value, onChange, own = false }) {
+  const field = (key, label, unit, props) => <UnitInput label={label} unit={unit} value={value[key]} onChange={(e) => onChange(key, e.target.value)} {...props} />;
+  const type = (key, label, options) => <div className="flex items-center justify-between gap-2 text-[12.5px] text-muted">{label}<Segmented label={label} value={value[key]} options={options} onChange={(v) => onChange(key, v)} /></div>;
+  const step = (stepKey, intervalKey, verb) => <div className="grid grid-cols-2 gap-2.5">{field(stepKey, verb, 'VU', { min: 1, step: 1 })}{field(intervalKey, 'Every', 'minutes')}</div>;
+  return (
+    <>
+      {type('rampType', 'Start', [['stepped', 'Gradual', 'Add a number of VUs at each interval'], ['simultaneous', 'All at once', 'All VUs start together']])}
+      {value.rampType === 'stepped' && step('rampStep', 'rampInterval', 'Add')}
+      <div className={cx(own && 'grid grid-cols-2 gap-2.5')}>{own && field('startAfter', 'Start after', 'minutes')}{field('holdDuration', 'Hold at peak', 'minutes')}</div>
+      {type('downType', 'Stop', [['stepped', 'Gradual', 'Stop a number of VUs at each interval'], ['simultaneous', 'All at once', 'All VUs stop together']])}
+      {value.downType === 'stepped' && step('rampDownStep', 'rampDownInterval', 'Remove')}
+    </>
   );
 }
 

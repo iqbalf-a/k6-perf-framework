@@ -28,7 +28,7 @@ export const seriesColor = (i) => (i >= 0 && i < MAX_COLORS ? `var(--s${i + 1})`
 // crypto.randomUUID only exists in a secure context (https/localhost).
 // The fallback keeps the dashboard working when opened by network IP
 // (http://10.x.x.x:3000); without it the Add BP button leads to a blank page.
-export const uid = () => (window.crypto?.randomUUID
+export const uid = () => (globalThis.crypto?.randomUUID
   ? crypto.randomUUID()
   : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`);
 

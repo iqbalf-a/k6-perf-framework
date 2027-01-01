@@ -2,6 +2,7 @@
 // With it, the result list and "vs the last run" do not have to read the CSV.
 import fs from 'fs';
 import path from 'path';
+import { hasSla, judgeSla } from '../shared/sla.js';
 
 const NAME = /^(.+)_(testhit|loadtest|stress|spike)_[\d-]+\.csv$/i;
 const fileOf = (dir, csv) => path.join(dir, `${csv.replace(/\.csv$/i, '')}.json`);
@@ -12,24 +13,30 @@ export function describeCsv(csv) {
   return { scenario: m?.[1] ?? null, mode: m?.[2] ?? null };
 }
 
+/* The limits are kept with the result: changing the scenario later does not change old verdicts. */
+const withSla = (sla, tx) => (hasSla(sla) ? { sla, slaPassed: judgeSla(sla, tx).passed } : {});
+
 /* Result of a run that just finished (see onFinal in k6Process.js). */
-export function fromRun({ points, tx, code, stopped, by }) {
+export function fromRun({ points, tx, code, stopped, by, sla }) {
   const last = points.at(-1);
   return {
     seconds: Math.round(last.t), vus: points.reduce((m, p) => Math.max(m, p.vus || 0), 0),
     reqs: last.reqs, errors: last.errors, errorPct: pct(last.errors, last.reqs), avg: last.avg, p95: last.p95,
-    code, stopped, ...(by && { by }), tx: tx.filter((t) => t.name && t.n > 0),
+    code, stopped, ...(by && { by }), ...withSla(sla, tx), tx: tx.filter((t) => t.name && t.n > 0),
   };
 }
 
 /* CSV analysis result (a run from CMD, or an old CSV without a summary). */
-export function fromAnalysis({ statCards: sc, timeRange, txTable }) {
+export function fromAnalysis({ statCards: sc, timeRange, txTable }, sla) {
+  const tx = txTable.map((t) => ({ name: t.transaction, n: t.sample, fail: t.error, avg: t.avg, p90: t.p90, p95: t.p95, p99: t.p99 }));
   return {
     seconds: Math.round((timeRange.end - timeRange.start) / 1000) + 1, vus: sc.vusMax,
     reqs: sc.totalReqs, errors: sc.errorReqs, errorPct: sc.errorPct, avg: sc.avgDuration, p95: sc.p95Duration,
-    tx: txTable.map((t) => ({ name: t.transaction, n: t.sample, fail: t.error, avg: t.avg, p95: t.p95 })),
+    ...withSla(sla, tx), tx,
   };
 }
+
+export const slaMode = (mode) => mode !== 'testhit';   // same as slaThresholds() in the framework
 
 export const writeSummary = (dir, csv, summary) => fs.writeFileSync(fileOf(dir, csv), JSON.stringify(summary));
 export function readSummary(dir, csv) {

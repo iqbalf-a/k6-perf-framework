@@ -37,8 +37,8 @@ export function createK6Stream(kind, initial, on) {
     listen('log', (d) => on.log?.(d.text));
     listen('stats', (d) => on.stats?.(d));
     listen('history', (d) => on.history?.(d.points));
-    listen('done', (d) => {
-      const next = d.stopped ? 'stopped' : d.code === 0 ? 'done' : 'error';
+    listen('done', (d) => {   // 99 = finished, but a threshold (SLA) was crossed
+      const next = d.stopped ? 'stopped' : d.code === 0 || d.code === 99 ? 'done' : 'error';
       on.done?.(d, next);
       end(next);
     });

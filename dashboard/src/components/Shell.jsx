@@ -58,7 +58,7 @@ function StatusBar({ route, me, onKeys }) {
       <span className="truncate">{path}</span>{together.length > 0 && <span className="text-warn">Also opened by {together.join(', ')}</span>}<span className="flex-1" />
       {busy && info ? (
         <>
-          <span className="text-good">{info.mode}{progress != null && ` ${progress}%`}</span>
+          <span className="text-good">{info.mode}{!info.plan?.minutes && progress != null && ` ${progress}%`}</span>
           {p && <><span>{p.vus == null ? '- VUs' : plural(p.vus, 'VU')}</span><span>{p.tps.toFixed(1)} TPS</span><span>{p.rps.toFixed(1)} RPS</span><span className={cx(p.errors > 0 && 'text-warn')}>{plural(p.errors, 'error')}</span></>}
         </>
       ) : k6 === false ? <span className="text-bad">k6 not found in the bin folder</span> : k6 ? <span>k6 ready</span> : null}

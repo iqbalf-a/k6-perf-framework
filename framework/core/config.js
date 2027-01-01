@@ -1,15 +1,17 @@
 import { sleep } from 'k6';
-import { allocateVus, rampSteps, trxThresholds } from './loadModel.js';
+import { allocateVus, LOAD_DEFAULTS, MAX_GROUPS, mergeThresholds, schedulePoints, trxThresholds, vuGroups } from './loadModel.js';
+import { setGroups, settle, takeSeat } from './vuContext.js';
 export { setBpList } from './vuContext.js';
 
 export const MODE = __ENV.MODE || 'testhit';
 
 const SUMMARY_STATS = ['avg', 'min', 'med', 'max', 'p(90)', 'p(95)', 'p(99)'];
 
-// loadConfig = { rampStep (users), rampInterval (minutes), holdDuration (minutes), totalVus (percent mode) }
-// totalUsers is computed from bpList
+// loadConfig = { rampStep (users), rampInterval (minutes), holdDuration (minutes),
+//                rampDownStep (users, 0 = all at once), rampDownInterval (minutes), totalVus (percent mode) }
+// totalUsers is computed from bpList. thresholds = k6 thresholds, usually slaThresholds(sla).
 export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
-    const allThresholds = { ...trxThresholds(__ENV.K6PERF_TRX), ...thresholds };
+    const allThresholds = mergeThresholds(trxThresholds(__ENV.K6PERF_TRX), thresholds);
     const hasThresholds = Object.keys(allThresholds).length > 0;
     const base = {
         insecureSkipTLSVerify: true,
@@ -18,14 +20,9 @@ export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
     };
 
     switch (mode) {
-        case 'loadtest': {
-            const { rampStep = 10, rampInterval = 1, holdDuration = 60 } = loadConfig;
-            return { ...base, scenarios: generateStages(rampStep, rampInterval, holdDuration, bpList, loadConfig) };
-        }
-        case 'stress': {
-            const { rampStep = 5, rampInterval = 1, holdDuration = 10 } = loadConfig;
-            return { ...base, scenarios: generateStages(rampStep, rampInterval, holdDuration, bpList, loadConfig) };
-        }
+        case 'loadtest':
+        case 'stress':
+            return { ...base, scenarios: buildScenarios(bpList, { ...LOAD_DEFAULTS[mode], ...loadConfig }) };
         case 'spike':
             return { ...base, vus: parseInt(__ENV.VUS) || 50, duration: __ENV.DURATION || '1m' };
         case 'testhit': {
@@ -39,24 +36,41 @@ export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
     }
 }
 
-// testhit/spike : every VU runs all BPs in order
-// loadtest/stress: every VU runs only 1 BP according to its __VU range
-// thinkTime (seconds) = pause after a BP finishes, applies in ALL modes.
+// testhit/spike  : every VU runs all BPs in order
+// loadtest/stress: every VU runs only 1 BP, according to its seat (see vuContext.js)
+//   thinkTime (seconds) = pause after a BP finishes, applies in ALL modes.
+//   pacing    (seconds) = from the start of one iteration to the start of the next, loadtest/stress
+//                         only. Equivalent to Pacing in LoadRunner: a faster response no longer
+//                         means more iterations, so the load stays the same between tests.
 export function dispatchVu(bpList, mode) {
     if (mode === 'testhit' || mode === 'spike') {
         bpList.forEach(runBp);
         return;
     }
-    let offset = 0;
-    for (const bp of bpList) {
-        if (__VU <= offset + bp.users) { runBp(bp); return; }
-        offset += bp.users;
+    const start = Date.now(), bp = takeSeat(bpList);
+    if (!bp) return;
+    try {
+        runBp(bp);
+    } finally {
+        const wait = Math.max(settle(), pacingLeft(bp, start));
+        if (wait > 0) sleep(wait / 1000);
     }
 }
 
 function runBp(bp) {
     bp.fn();
     if (bp.thinkTime > 0) sleep(bp.thinkTime);
+}
+
+let warned = false;
+function pacingLeft({ name, pacing }, start) {
+    if (!(pacing > 0)) return 0;
+    const left = pacing * 1000 - (Date.now() - start);
+    if (left < 0 && !warned) {
+        warned = true;
+        console.warn(`[${name}] an iteration took longer than the ${pacing} s pacing, so the next one starts right away and the load is lower than planned.`);
+    }
+    return left;
 }
 
 // ── PERCENTAGE-based VU distribution (JMeter style) ───────────────────────────
@@ -106,29 +120,52 @@ export function distributeVus(bpList, totalVus) {
     return bpList;
 }
 
-// Step pattern: spawn rampStep VUs at once → hold for rampInterval minutes → repeat
-// → once totalUsers is reached, hold for holdDuration minutes
-function generateStages(rampStep, rampIntervalMin, holdDurationMin, bpList, loadConfig) {
+const ms = (minutes) => `${Math.round(minutes * 60000)}ms`;
+
+function buildScenarios(bpList, load) {
     // A percent-based scenario that has not called distributeVus() itself.
     if (bpList.some(bp => bp.percent != null && bp.users == null)) {
-        distributeVus(bpList, parseInt(__ENV.VUS) || loadConfig.totalVus);
+        distributeVus(bpList, parseInt(__ENV.VUS) || load.totalVus);
     }
 
     const totalUsers = bpList.reduce((sum, bp) => sum + (Number(bp.users) || 0), 0);
     if (totalUsers <= 0) {
         throw new Error('Total VUs = 0: set `users` for each BP, or `percent` + `loadConfig.totalVus`, in the scenario file.');
     }
+    return bpList.some(bp => bp.schedule) ? ownSchedules(bpList, load) : sharedSchedule(load, totalUsers);
+}
 
-    if (!(rampStep > 0)) {
-        return { combined: { executor: 'constant-vus', vus: totalUsers, duration: `${holdDurationMin}m` } };
+// All BPs follow one schedule: start rampStep VUs at once → hold for rampInterval minutes →
+// repeat → hold for holdDuration minutes → stop the same way, when rampDownStep is set.
+function sharedSchedule(load, totalUsers) {
+    if (!(load.rampStep > 0) && !(load.rampDownStep > 0)) {
+        return { combined: { executor: 'constant-vus', vus: totalUsers, duration: ms(load.holdDuration) } };
     }
-
-    const stages = [{ duration: '0s', target: 0 }];
-    rampSteps(rampStep, rampIntervalMin, totalUsers).forEach(({ vus }) => {
+    const points = schedulePoints(load, totalUsers), stages = [];
+    points.forEach(({ t, vus }, i) => {
         stages.push({ duration: '0s', target: vus });
-        if (vus < totalUsers) stages.push({ duration: `${rampIntervalMin}m`, target: vus });
+        if (i < points.length - 1) stages.push({ duration: ms(points[i + 1].t - t), target: vus });
     });
-    stages.push({ duration: `${holdDurationMin}m`, target: totalUsers });
-
+    if (!(load.rampDownStep > 0)) stages.pop();   // the end of the test stops every VU
     return { combined: { executor: 'ramping-vus', stages, startVUs: 0, gracefulRampDown: '30s' } };
+}
+
+// bp.schedule = { startAfter (minutes), ...the same fields as loadConfig }. Fields left out
+// come from loadConfig.
+function ownSchedules(bpList, load) {
+    const scenarios = {}, groups = {};
+    bpList.forEach((bp, index) => {
+        vuGroups(schedulePoints({ ...load, ...bp.schedule }, Number(bp.users) || 0)).forEach((g, i) => {
+            const name = `${String(bp.name).replace(/[^\w-]/g, '_')}_${index + 1}_${i + 1}`;
+            scenarios[name] = {
+                executor: 'constant-vus', vus: g.count, startTime: ms(g.start), gracefulStop: '30s',
+                duration: ms(Math.max(g.minutes, 1 / 60)),   // k6 requires at least 1 second
+            };
+            groups[name] = { bp: index, first: g.first, count: g.count };
+        });
+    });
+    const count = Object.keys(groups).length;
+    if (count > MAX_GROUPS) throw new Error(`The schedules of the BPs need ${count} steps, more than ${MAX_GROUPS}. Start or stop more VUs per step.`);
+    setGroups(groups);
+    return scenarios;
 }

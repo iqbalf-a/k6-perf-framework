@@ -99,6 +99,8 @@ test('whether there are enough rows', () => {
     assert.deepEqual(fit({ end: 'cycle' }, { rows: 5 }), [null, '5 rows shared by 10 VUs', '']);
     assert.deepEqual(fit({ update: 'iteration' }, { minutes: 5 }), [null, '10 rows per VU', 'Enough if one iteration takes at least 30 s.']);
     assert.equal(fit({ update: 'iteration' }, { minutes: 1 })[0], true);
+    assert.deepEqual(fit({ update: 'iteration' }, { minutes: 5, pacing: 30 }), [true, '10 rows per VU', '']);   // 10 iterations in 5 minutes
+    assert.equal(fit({ update: 'iteration' }, { minutes: 5, pacing: 20 })[0], null);
     assert.equal(fit({ update: 'iteration' }, { rows: 5, wraps: true })[0], false);
     assert.deepEqual(fit({ update: 'iteration' }, { vus: 1, rows: 3, iterations: 5 }), [null, '3 rows per VU, not enough for 5 iterations', '']);
     assert.deepEqual(fit({ update: 'iteration', end: 'cycle' }, { minutes: 60 }), [true, '10 rows per VU, then repeating', '']);

@@ -73,19 +73,84 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 | Mode | Executor | Behavior |
 |------|----------|----------|
 | `testhit` | shared-iterations | Each iteration runs every BP in order |
-| `loadtest` | ramping-vus | Ramps up in steps per `loadConfig`, then holds at the peak |
+| `loadtest` | ramping-vus | Follows the schedule in `loadConfig`. With a schedule per BP, constant-vus for each group of VUs |
 | `stress` | ramping-vus | Same as `loadtest` (uses the same `loadConfig`); raise `users`/`totalVus` for a load above normal |
 | `spike` | constant-vus | N VUs at once, held for 1 minute; every VU runs every BP in order |
 
-`rampStep: 0` in `loadConfig` = no ramp-up, all VUs start together.
+## Schedule
 
-## Think Time
+`loadConfig` sets the load over time for `loadtest` and `stress`. In the Scenarios module, it is the **Load** tab.
+
+| Field | Form | Description |
+|-------|------|-------------|
+| `rampStep`, `rampInterval` | Start | Start this many VUs, every so many minutes. `rampStep: 0` = all at once |
+| `holdDuration` | Hold at peak | Minutes at the peak, counted from the last ramp-up step |
+| `rampDownStep`, `rampDownInterval` | Stop | Stop this many VUs, every so many minutes. Left out or `0` = all at once |
+
+A VU always finishes its iteration before it stops, for up to 30 seconds.
+
+During the ramp-up, VUs are spread over the BPs according to their share. With 60% and 40%, the first 10 VUs are about 6 and 4.
+
+::: warning
+In earlier versions, the BPs at the top of the list received their VUs first, so the mix was only right at the peak. Older results can differ from new ones during the ramp-up. To compare them, use **Full duration** in the Analysis module to measure only the time at the peak.
+:::
+
+### A Schedule per BP
+
+Choose **Per BP** to let each BP start, ramp up, and stop on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
+
+```js
+const bpList = [
+    { name: 'BP001', users: 60, fn: BP001 },
+    { name: 'BP002', users: 10, fn: BP002,
+      schedule: { startAfter: 10, rampStep: 0, holdDuration: 5 } },
+];
+```
+
+`startAfter` is in minutes from the start of the test. The other fields are the same as in `loadConfig`, and fields left out are taken from `loadConfig`. One scenario can have up to 500 steps in total; start or stop more VUs per step when you need fewer.
+
+## Think Time and Pacing
 
 `thinkTime` (seconds) in `bpList` = the pause after a BP finishes, before the next iteration. It applies in **every mode**.
 
 ::: warning
 `thinkTime` used to be ignored in `loadtest` and `stress`. Since this was fixed, scenarios that set `thinkTime` have a lower throughput than in older results. To compare with an old baseline, set `thinkTime: 0`.
 :::
+
+`pacing` (seconds) in `bpList` = the time from the start of one iteration to the start of the next, as in LoadRunner. It applies in `loadtest` and `stress`.
+
+```js
+{ name: 'BP001', users: 50, fn: BP001, thinkTime: 1, pacing: 30 },   // 50 VUs, each 1 iteration per 30 s = 6,000 per hour
+```
+
+Without pacing, a slower server also receives fewer requests, so two tests are hard to compare. With pacing, the load stays the same as long as an iteration takes less time than the pacing. When it takes longer, the next iteration starts right away and a warning appears once per VU. The think time is part of the pacing, not added to it.
+
+## SLA
+
+Limits per transaction decide whether a test passed. Set them in the **SLA** tab of a scenario; **All transactions** fills every row. In the file:
+
+```js
+import { slaThresholds } from '../../framework/index.js';
+
+const sla = {
+    'BP001_01_Login': { p95: 2000, failed: 1 },
+    'BP001_02_Search': { avg: 800, p99: 4000 },
+};
+export const options = createOptions(bpList, MODE, loadConfig, slaThresholds(sla));
+```
+
+`avg`, `p90`, `p95`, and `p99` are in milliseconds, `failed` is a percentage. A value equal to the limit still passes. The SLA is not used in `testhit`.
+
+| Result | Meaning |
+|--------|---------|
+| Passed | Every transaction stayed within its limits |
+| Failed | At least one limit was crossed |
+| Incomplete | No limit was crossed, but a transaction with limits never ran |
+
+- While a test runs, the **SLA** column shows which limits are crossed. Crossing a limit does not stop the test.
+- In the Analysis module, the **SLA** tab lists every limit and its actual value. It follows the time range, so you can leave out the ramp-up. It is also included in the report.
+- The limits are stored with the result: changing the scenario later does not change old results.
+- From the terminal, a test that crossed a limit ends with exit code `99`, which a CI pipeline can use. k6 treats a transaction that never ran as passed.
 
 ## VU Load Distribution (per BP)
 

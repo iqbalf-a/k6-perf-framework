@@ -13,7 +13,7 @@ import { createQueue } from '../lib/queue.js';
 import { createTrash } from '../lib/trash.js';
 import { machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
-import { fromAnalysis, fromRun, listResults, previousRun, readSummary, writeSummary } from '../lib/runSummary.js';
+import { describeCsv, fromAnalysis, fromRun, listResults, previousRun, readSummary, slaMode, writeSummary } from '../lib/runSummary.js';
 import { isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, toInt,
@@ -300,18 +300,19 @@ export function createRunnerRouter(root, { presence }) {
     }
     args.push(scenPath);
 
-    const names = [...new Set(checkBps(SCRIPTS_DIR, detail.bps).flatMap((b) => b.transactions))]
-      .filter((n) => n && !/[{},"\\]/.test(n)).slice(0, 100); // this character cannot be used in k6 thresholds
-    const previous = previousRun(RESULTS_DIR, scenario, mode);
+    const previous = previousRun(RESULTS_DIR, scenario, mode), sla = slaMode(mode) ? detail.sla : {};
+    const found = [...new Set([...checkBps(SCRIPTS_DIR, detail.bps).flatMap((b) => b.transactions), ...Object.keys(sla)])]
+      .filter((n) => n && !/[{},"\\]/.test(n)); // these characters cannot be used in k6 thresholds
+    const names = found.length > 100 ? found.sort((a, b) => (b in sla) - (a in sla)).slice(0, 100) : found;   // those with limits first
     const csvPath = csv && path.join(RESULTS_DIR, csv);
     writing = csv;
     rev++;
     runner.start({
       kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`, transactions: names,
-      info: { scenario, mode, by, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous },
+      info: { scenario, mode, by, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous, sla },
       doneInfo: { csv, csvPath },
       onExit: () => { writing = null; rev++; queue.finished('run'); },
-      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by })); },
+      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by, sla })); },
     });
     return testid;
   }
@@ -406,7 +407,9 @@ export function createRunnerRouter(root, { presence }) {
   router.rememberResult = (filePath, data) => {
     const csv = path.basename(filePath);
     if (!isResult(filePath) || csv === writing || !data.buckets.length || readSummary(RESULTS_DIR, csv)) return;
-    try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data)); } catch { /* only complements the result list */ }
+    const { scenario, mode } = describeCsv(csv);   // started from the terminal: the limits as they are now
+    const sla = slaMode(mode) && listScenarios().includes(scenario) ? readScenario(scenario).sla : {};
+    try { writeSummary(RESULTS_DIR, csv, fromAnalysis(data, sla)); } catch { /* only complements the result list */ }
   };
   router.isResult = isResult;
   router.dropQueue = (userId) => queue.remove((j) => j.by?.id === userId);   // this person may no longer run tests

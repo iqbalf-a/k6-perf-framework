@@ -1,7 +1,8 @@
 import React from 'react';
+import { judgeSla, SLA_LABEL, verdictOf } from '../../shared/sla.js';
 import { change, MIN_DIFF_MS, MIN_SAMPLE } from '../lib/compare.js';
 import { useElapsed } from '../lib/clock.js';
-import { fmtClock, fmtDay, fmtMinutes, fmtMs, fmtN, fmtPct, plural } from '../lib/format.js';
+import { fmtClock, fmtDay, fmtLimit, fmtMinutes, fmtMs, fmtN, fmtPct, plural } from '../lib/format.js';
 import { RUN_STATUS } from '../lib/k6Stream.js';
 import { run, runLog, system } from '../lib/runs.js';
 import { isViewer, useMe } from '../lib/session.js';
@@ -10,6 +11,7 @@ import { BTN, BTN_OUTLINE, cx, seriesColor } from '../lib/ui.js';
 import { ChartPanel } from '../components/Chart.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Kpis } from '../components/Kpis.jsx';
+import { verdictText } from '../components/Lists.jsx';
 import { planAt, planPoints } from '../components/LoadChart.jsx';
 import { LogView } from '../components/LogView.jsx';
 import { CopyButton, Dock, Main, Messages, Notice, Panel } from '../components/common.jsx';
@@ -22,7 +24,7 @@ const NO_LINES = { times: [], rate: [], p95: [], errors: [] };
 
 /* The test in progress (or just finished). Figures come from the server every ±2 seconds. */
 export function RunLive({ tabs, active, go, busy, onAgain }) {
-  const { status, info, points, progress, top, tx, error, csvPath } = useStore(run);
+  const { status, info, points, progress, top, tx, error, csvPath, crossed } = useStore(run);
   const [dock, setDock] = React.useState('log');
   const me = useMe(), owner = info.by && ` by ${info.by.id === me.id ? 'you' : info.by.name}`;
   const p = points.at(-1);
@@ -43,6 +45,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
   }, [points, info]);
   const chart = (title, series, props) => <ChartPanel title={title} times={lines.times} origin={info.startedAt} series={series} {...props} />;
   const peak = points.reduce((m, x) => (x.eps > m.eps ? x : m), { eps: 0 });
+  const sla = React.useMemo(() => judgeSla(info.sla, tx), [info, tx]);
   const errorPct = p ? share(p.errors, p.reqs) : 0;
 
   return (
@@ -54,7 +57,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
         {csv && p && <button type="button" className={busy ? BTN_OUTLINE : BTN} onClick={() => go(`analysis/${csv.replace(/\.csv$/i, '')}`)}><Icon name="chart" />{busy ? 'Analyze data so far' : 'Analyze results'}</button>}
       </>
     )}>
-      <Messages>{error && <Notice>{error}</Notice>}</Messages>
+      <Messages>{error && <Notice>{error}</Notice>}{!busy && crossed && sla?.passed !== false && <Notice tone="warn">k6 reports that a threshold was crossed. See the end of the log.</Notice>}</Messages>
       <div className="grid grid-rows-[104px_auto_minmax(190px,1fr)_auto] gap-px min-h-0 overflow-auto scroll-thin">
         <Schedule {...{ info, elapsed, busy, progress }} vus={p?.vus} />
         <Kpis items={[
@@ -63,6 +66,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
           { label: 'Requests/s', value: n1(p && (busy ? p.rps : p.reqs / Math.max(p.t, 1))), sub: plural(p?.reqs ?? 0, 'request') },
           { label: 'Response time p95', value: fmtMs(p?.p95), sub: `average ${fmtMs(p?.avg)}` },
           { label: 'Failed requests', value: p ? fmtPct(errorPct) : '-', sub: plural(p?.errors ?? 0, 'request'), tone: errorPct >= 1 ? 'bad' : errorPct > 0 ? 'warn' : null },
+          ...(sla ? [{ label: 'SLA', value: busy ? `${sla.met} of ${sla.total}` : verdictText(sla.passed), sub: busy ? 'transactions within limits' : `${sla.met} of ${sla.total} transactions`, tone: sla.passed === false ? 'bad' : sla.passed ? 'good' : busy ? null : 'warn' }] : []),
         ]} />
         <div className="grid grid-cols-3 gap-px min-h-0">
           {points.length > 1 ? (
@@ -74,7 +78,7 @@ export function RunLive({ tabs, active, go, busy, onAgain }) {
           ) : <div className="col-span-3 grid place-content-center bg-surface text-muted">{busy ? 'Waiting for the first figures from k6…' : 'The test finished before there was data to draw. See the log below.'}</div>}
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(270px,27%)] gap-px min-h-[70px]">
-          <Transactions tx={tx} previous={info.previous} />
+          <Transactions tx={tx} previous={info.previous} sla={sla} busy={busy} />
           <Panel title="Top errors" bodyClass="overflow-auto scroll-thin max-h-[230px]" actions={p?.errors > 0 && <span className="text-muted">{plural(p.errors, 'request')}</span>}>
             {top.length === 0 && <p className="m-0 p-3.5 text-muted">No errors.</p>}
             <ul className="m-0 p-0 list-none">{top.map((g) => <ErrorRow key={g.message} {...g} />)}</ul>
@@ -121,8 +125,8 @@ function Schedule({ info, elapsed, busy, progress, vus }) {
           )}
         </div>
         <div className="relative text-[12.5px] text-muted tabular-nums">
-          {total && plan.rampMinutes > 0 && x(plan.rampMinutes) > 14 && <span className={cx('absolute left-0', busy && at < 0.2 && 'invisible')}>Ramp up to {plural(plan.vus, 'VU')}</span>}
-          {total && plan.rampMinutes > 0 && <span className={cx('absolute whitespace-nowrap', busy && Math.abs(at * 100 - x(plan.rampMinutes)) < 14 && 'invisible')} style={{ left: `${x(plan.rampMinutes)}%` }}>Hold {fmtMinutes(minutes - plan.rampMinutes)}</span>}
+          {total && plan.rampMinutes > 0 && x(plan.rampMinutes) > 14 && <span className={cx('absolute left-0', busy && at < 0.2 && 'invisible')}>{plan.own ? `Peak ${plural(plan.vus, 'VU')}` : `Ramp up to ${plural(plan.vus, 'VU')}`}</span>}
+          {total && plan.rampMinutes > 0 && !plan.own && <span className={cx('absolute whitespace-nowrap', busy && Math.abs(at * 100 - x(plan.rampMinutes)) < 14 && 'invisible')} style={{ left: `${x(plan.rampMinutes)}%` }}>Hold {fmtMinutes(plan.holdMinutes)}</span>}
           {busy && <span className="absolute -translate-x-1/2 font-semibold text-head" style={{ left: `${Math.min(97, Math.max(3, at * 100))}%` }}>Now</span>}
           {total && at < 0.92 && <span className="absolute right-0">{fmtClock(total)}</span>}
         </div>
@@ -138,15 +142,26 @@ function versus(row, before) {
   return pct > 0 ? [`${pct.toFixed(0)}% slower`, 'text-bad font-semibold'] : [`${Math.abs(pct).toFixed(0)}% faster`, 'text-good font-semibold'];
 }
 
-function Transactions({ tx, previous }) {
+/* "p95 over 2 s": the limits a transaction has crossed so far. */
+function SlaCell({ rows, name, busy }) {
+  const verdict = verdictOf(rows, name), over = rows.filter((r) => r.transaction === name && r.ok === false);
+  const all = rows.filter((r) => r.transaction === name).map((r) => `${SLA_LABEL[r.key]} at most ${fmtLimit(r.key, r.limit)}`).join(', ');
+  if (verdict === undefined) return <td className="l text-muted">-</td>;
+  if (verdict === false) return <td className="l text-bad font-semibold" title={all}>{over.map((r) => `${SLA_LABEL[r.key]} over ${fmtLimit(r.key, r.limit)}`).join(', ')}</td>;
+  return <td className={cx('l', verdict ? 'text-good' : 'text-muted')} title={all}>{verdict ? 'Within limits' : busy ? 'Waiting for data' : 'No data'}</td>;
+}
+
+function Transactions({ tx, previous, sla, busy }) {
+  // Transactions that crossed a limit come first, the rest keep their order.
+  const bad = (t) => Boolean(sla) && verdictOf(sla.rows, t.name) === false, shown = [...tx].sort((a, b) => bad(b) - bad(a));
   const max = Math.max(1, ...tx.map((t) => t.p95 || 0));
   return (
     <div className="bg-surface overflow-auto scroll-thin max-h-[268px]">
       <table className="grid-table" aria-label="Transactions">
-        <thead><tr><th className="l">Transaction</th><th className="l w-[24%]">p95</th><th>Average</th><th>Count</th>{previous && <th title={`p95 vs ${previous.name}`}>vs {fmtDay(previous.at)}</th>}<th>Failed</th></tr></thead>
+        <thead><tr><th className="l">Transaction</th><th className="l w-[24%]">p95</th><th>Average</th><th>Count</th>{previous && <th title={`p95 vs ${previous.name}`}>vs {fmtDay(previous.at)}</th>}<th>Failed</th>{sla && <th className="l">SLA</th>}</tr></thead>
         <tbody>
-          {tx.length === 0 && <tr><td colSpan="6" className="l text-muted">No transactions completed yet.</td></tr>}
-          {tx.map((t) => {
+          {tx.length === 0 && <tr><td colSpan="7" className="l text-muted">No transactions completed yet.</td></tr>}
+          {shown.map((t) => {
             const failed = share(t.fail, t.n), [text, tone, why] = previous ? versus(t, previous.tx[t.name]) : [];
             return (
               <tr key={t.name ?? ''}>
@@ -155,6 +170,7 @@ function Transactions({ tx, previous }) {
                 <td>{fmtMs(t.avg)}</td><td>{fmtN(t.n)}</td>
                 {previous && <td className={tone} title={why}>{text}</td>}
                 <td className={failed >= 1 ? 'text-bad font-semibold' : failed > 0 ? 'text-warn font-semibold' : 'text-muted'}>{t.n ? fmtPct(failed) : '-'}</td>
+                {sla && <SlaCell rows={sla.rows} name={t.name} busy={busy} />}
               </tr>
             );
           })}

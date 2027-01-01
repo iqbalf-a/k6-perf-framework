@@ -1,6 +1,7 @@
 import React from 'react';
 import { fmtClock, fmtMinutes, plural } from '../lib/format.js';
-import { cx } from '../lib/ui.js';
+import { planMix } from '../../shared/scenario.js';
+import { cx, MAX_COLORS, seriesColor } from '../lib/ui.js';
 
 const NICE = [0.1, 0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60, 120, 240, 480];
 /* Planned step points (loadPlan) → [[minute, vu]] until the end. */
@@ -12,18 +13,32 @@ export function planPoints({ steps, minutes }) {
 }
 export const planAt = ({ steps }, minute) => steps.findLast((s) => s.t <= minute)?.vus ?? 0;
 
+function describe({ own, minutes, rampMinutes, holdMinutes }) {
+  const down = minutes - rampMinutes - holdMinutes;
+  if (own) return `Ends after ${fmtMinutes(minutes)}`;
+  return [rampMinutes > 0 ? `Ramp up ${fmtMinutes(rampMinutes)}, hold ${fmtMinutes(holdMinutes)}` : `All VUs start together, ${down > 0 ? 'hold ' : ''}${fmtMinutes(holdMinutes)}`, down > 0.001 && `ramp down ${fmtMinutes(down)}`].filter(Boolean).join(', ');
+}
 export const LoadSummary = ({ plan }) => (
   <span className="text-muted whitespace-nowrap">
-    {plan.rampMinutes > 0 ? `Ramp up ${fmtMinutes(plan.rampMinutes)}, hold ${fmtMinutes(plan.minutes - plan.rampMinutes)}` : `All VUs start together, ${fmtMinutes(plan.minutes)}`}, peak <strong className="font-semibold text-head">{plural(plan.vus, 'VU')}</strong>
+    {describe(plan)}, peak <strong className="font-semibold text-head">{plural(plan.vus, 'VU')}</strong>
   </span>
 );
 
-/* Load shape: number of VUs over time, filling the available space. */
+/* Load shape: number of VUs over time, filling the available space. Several BPs are stacked, so the
+   mix is visible at every moment; beyond the number of colors only the total is drawn. */
 export function LoadChart({ plan }) {
-  const { minutes, vus, steps, rampMinutes } = plan;
+  const { minutes, vus, steps, rampMinutes, own } = plan;
+  const key = JSON.stringify([steps, plan.bps]);
+  const mix = React.useMemo(() => (plan.bps.length > 1 && plan.bps.length <= MAX_COLORS ? planMix(plan) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = plan.bps.length > 1 ? plan.bps.map((b) => b.name) : [];
   const [hover, setHover] = React.useState(null);
   const x = (m) => (m / minutes) * 100, y = (v) => 100 - (v / vus) * 100;
-  const line = planPoints(plan).map(([m, v]) => `${x(m).toFixed(2)},${y(v).toFixed(2)}`).join(' ');
+  const path = (pts) => pts.map(([m, v]) => `${x(m).toFixed(2)},${y(v).toFixed(2)}`);
+  const line = path(planPoints(plan)).join(' ');
+  // Area of BP i = between the sum up to i - 1 and the sum up to i.
+  const upTo = (n) => path(planPoints({ minutes, steps: steps.map((s, k) => ({ t: s.t, vus: mix.slice(0, n).reduce((sum, b) => sum + b.vus[k], 0) })) }));
+  const areas = mix.map((b, i) => [...upTo(i + 1), ...upTo(i).reverse()].join(' '));
+  const now = hover === null ? -1 : steps.findLastIndex((s) => s.t <= hover);
   const step = NICE.find((s) => minutes / s <= 6) || Math.ceil(minutes / 6);
   const ticks = [];
   for (let m = 0; m < minutes - step * 0.4; m += step) ticks.push(m);
@@ -31,19 +46,22 @@ export function LoadChart({ plan }) {
   const rows = vus > 1 ? [vus, Math.round(vus / 2), 0] : [vus, 0];
   const onMove = (e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * minutes); };
   return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_18px] gap-x-2.5 gap-y-1.5 h-full pt-5 pb-2 px-4 text-[12.5px] text-muted tabular-nums">
+    <div className={cx('grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 h-full pb-2 px-4 text-[12.5px] text-muted tabular-nums', areas.length ? 'grid-rows-[auto_minmax(0,1fr)_18px] pt-2.5' : 'grid-rows-[minmax(0,1fr)_18px] pt-5')}>
+      {areas.length > 0 && <ul aria-label="BPs" className="col-span-2 m-0 mb-2 p-0 list-none flex flex-wrap gap-x-3.5 gap-y-0.5">{names.map((n, i) => <li key={n} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[2px]" style={{ background: seriesColor(i) }} />{n}</li>)}</ul>}
       <div className="relative min-w-[26px]">{rows.map((v) => <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>{v}</span>)}<span className="invisible">{vus}</span></div>
       <div className="relative" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" role="img" aria-label={`Load shape: ramps up to ${plural(vus, 'VU')}, ${fmtMinutes(minutes)} in total`}>
           {rows.map((v) => <line key={v} x1="0" x2="100" y1={y(v)} y2={y(v)} stroke="var(--chart-grid)" vectorEffect="non-scaling-stroke" />)}
-          <polygon points={`${line} 100,100 0,100`} fill="var(--fill)" />
-          <polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-          {rampMinutes > 0 && <line x1={x(rampMinutes)} x2={x(rampMinutes)} y1="0" y2="100" stroke="var(--muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
+          {areas.length > 0
+            ? areas.map((points, i) => <polygon key={names[i]} points={points} fill={seriesColor(i)} fillOpacity="0.55" stroke="rgb(var(--surface))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)
+            : <polygon points={`${line} 100,100 0,100`} fill="var(--fill)" />}
+          <polyline points={line} fill="none" stroke={areas.length ? 'var(--muted)' : 'var(--accent)'} strokeWidth={areas.length ? 1.5 : 2.5} vectorEffect="non-scaling-stroke" />
+          {rampMinutes > 0 && !own && <line x1={x(rampMinutes)} x2={x(rampMinutes)} y1="0" y2="100" stroke="var(--muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
         </svg>
         {hover !== null && (
           <>
             <span className="absolute inset-y-0 w-px bg-muted pointer-events-none" style={{ left: `${x(hover)}%` }} />
-            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {plural(planAt({ steps }, hover), 'VU')}</span>
+            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {plural(planAt({ steps }, hover), 'VU')}{mix.map((b, i) => now >= 0 && b.vus[now] > 0 && <span key={b.name} className="flex items-center gap-1.5 text-text"><span className="w-2 h-2 rounded-full" style={{ background: seriesColor(i) }} />{b.name}: {b.vus[now]}</span>)}</span>
           </>
         )}
       </div>

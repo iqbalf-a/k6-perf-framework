@@ -1,9 +1,10 @@
 import { group } from 'k6';
-import { Counter, Trend } from 'k6/metrics';
+import { Counter, Rate, Trend } from 'k6/metrics';
 import { trx_duration } from '../core/metrics.js';
 import { getSession } from '../core/session.js';
 import { runState, trxState } from './_trxState.js';
 import { emitTransaction, inspectActive } from './inspect.js';
+import { toSlaThresholds } from '../core/loadModel.js';
 
 // Test from the dashboard: a failing API is still recorded, but the next steps still run.
 const KEEP_GOING = inspectActive && __ENV.KEEP_GOING === '1';
@@ -13,6 +14,17 @@ const trx_count_pass = new Counter('trx_count_pass');
 const trx_count_fail = new Counter('trx_count_fail');
 const trx_duration_pass = new Trend('trx_duration_pass');
 const trx_duration_fail = new Trend('trx_duration_fail');
+const trx_failed = new Rate('trx_failed');   // only for transactions with a limit on failures
+
+// Limits per transaction → k6 thresholds for createOptions(). A test that crosses a limit ends
+// with exit code 99. Ignored in testhit: the first few requests say nothing about the load.
+//   createOptions(bpList, MODE, loadConfig, slaThresholds({ 'BP001_01_Login': { p95: 2000, failed: 1 } }))
+const limited = new Set();
+export function slaThresholds(sla) {
+    if ((__ENV.MODE || 'testhit') === 'testhit') return {};
+    Object.keys(sla || {}).forEach((name) => { if (sla[name].failed !== undefined) limited.add(name); });
+    return toSlaThresholds(sla);
+}
 
 class TransactionAbortError extends Error {}
 // `logged`: the cause was already printed as [API ERROR], so runScript does not repeat it.
@@ -48,6 +60,7 @@ export function transaction(name, fn) {
 
     trx_duration.add(duration, tags);
     trx_count.add(1, tags);
+    if (limited.has(name)) trx_failed.add(Boolean(error) || failed, tags);
     if (inspectActive) emitTransaction({ name, ok: !error && !failed, duration, init: Boolean(runState.visited) });
 
     if (!error && !failed) {

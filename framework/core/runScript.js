@@ -1,7 +1,8 @@
 import { takeData } from '../data/userProvider.js';
 import http from 'k6/http';
 import { sleep } from 'k6';
-import { getSession } from './session.js';
+import { clearSession, getSession } from './session.js';
+import { whenReseated } from './vuContext.js';
 import { IterationAbortError } from '../http/transaction.js';
 import { runState } from '../http/_trxState.js';
 import { clearAutoHeaders, restoreHeaders, snapshotHeaders } from '../http/headers.js';
@@ -75,6 +76,7 @@ export function runScript(options) {
 
 // Init results per BP of this VU: { session, headers, cookies }
 const inits = {};
+whenReseated(() => { clearSession(); Object.keys(inits).forEach((name) => delete inits[name]); });
 
 function startFromInit(name, session, init) {
     const saved = inits[name];

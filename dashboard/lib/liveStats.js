@@ -3,6 +3,8 @@
 const MAX_POINTS = 600;
 const TRX = /^trx_(duration|count|count_fail)\{transaction:([\s\S]*)\}$/;
 
+const NO_TIMES = { avg: null, p90: null, p95: null, p99: null };   // k6 only reports p99 at the end
+
 const samplesOf = (data) => Object.fromEntries((data || []).map((m) => [m.id, m.attributes.sample]));
 
 /* data = `data` from /v1/metrics; prev = previous point (for per-second rates). */
@@ -31,14 +33,14 @@ export function toPoint(data, t, prev) {
    order of names. Transactions with unknown names are merged into one row. */
 export function toTransactions(data, names) {
   const sample = samplesOf(data);
-  const rows = new Map(names.map((name) => [name, { name, n: 0, fail: 0, avg: null, p95: null }]));
+  const rows = new Map(names.map((name) => [name, { name, n: 0, fail: 0, ...NO_TIMES }]));
   for (const [id, s] of Object.entries(sample)) {
     const m = TRX.exec(id), row = m && rows.get(m[2]);
     if (!row) continue;
-    if (m[1] === 'count') row.n = s.count; else if (m[1] === 'count_fail') row.fail = s.count; else { row.avg = s.avg; row.p95 = s['p(95)']; }
+    if (m[1] === 'count') row.n = s.count; else if (m[1] === 'count_fail') row.fail = s.count; else Object.assign(row, { avg: s.avg, p90: s['p(90)'] ?? null, p95: s['p(95)'], p99: s['p(99)'] ?? null });
   }
-  const list = [...rows.values()].map((r) => (r.n ? r : { ...r, avg: null, p95: null }));
-  const rest = { name: null, n: sample.trx_count?.count ?? 0, fail: sample.trx_count_fail?.count ?? 0, avg: null, p95: null };
+  const list = [...rows.values()].map((r) => (r.n ? r : { ...r, ...NO_TIMES }));
+  const rest = { name: null, n: sample.trx_count?.count ?? 0, fail: sample.trx_count_fail?.count ?? 0, ...NO_TIMES };
   for (const r of list) { rest.n -= r.n; rest.fail -= r.fail; }
   return rest.n > 0 ? [...list, rest] : list;
 }

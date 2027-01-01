@@ -140,6 +140,8 @@
   .prose-doc h3 { @apply font-sans text-[16px] font-semibold text-head mt-[26px] mb-2; }
   .prose-doc p  { @apply my-0 mb-[16px]; }
   .prose-doc ul, .prose-doc ol { @apply my-0 mb-[16px] pl-5; }
+  .prose-doc ul { @apply list-disc; }
+  .prose-doc ol { @apply list-decimal; }
   .prose-doc li { @apply mb-1.5; }
   .prose-doc li::marker { color: var(--accent); }
   .prose-doc strong { @apply font-semibold text-head; }
