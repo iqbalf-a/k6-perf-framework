@@ -1,6 +1,6 @@
 /* Scenario form logic (without React), used by the Scenario module. */
 import { allocateVus, MAX_GROUPS, schedulePoints, vuGroups } from '../../../framework/core/loadModel.js'; // same formulas as the engine
-import { normalizeScenario } from '../../shared/scenario.js';
+import { modeOf, normalizeScenario } from '../../shared/scenario.js';
 import { uid } from './ui.js';
 
 // BP folder = "<channel>/<bp>", taken from importPath ../scripts/<channel>/<bp>/<file>.
@@ -27,18 +27,19 @@ export const RATE_UNITS = [['s', 'per second'], ['m', 'per minute'], ['h', 'per 
 const rateForm = (text) => { const [rate, rateUnit] = text ? text.split('/') : ['', 'm']; return { rate, rateUnit }; };
 const fromRate = ({ rate, rateUnit }) => (num(rate) > 0 ? `${num(rate)}/${rateUnit}` : '');
 
-// own: every BP has its own schedule (bp.schedule) · byRate: a target rate instead of pacing · sla: limits as typed, per transaction
-export const emptyForm = () => ({ mode: 'users', own: false, byRate: false, bps: [], loadConfig: { ...timingForm({}), totalVus: '' }, sla: {} });
+// mode: 'users' | 'percent' | 'group' (value = VUs | share | turns per round; a group is one set of VUs for all BPs)
+// own: every BP has its own schedule (bp.schedule); false only for a group, and for files with one schedule for all BPs · byRate: a target rate instead of pacing · sla: limits as typed, per transaction
+export const emptyForm = () => ({ mode: 'users', own: true, byRate: false, bps: [], loadConfig: { ...timingForm({}), totalVus: '' }, sla: {} });
 
 /* Result of parseScenarioSource (server) → form content. */
 export function formFromDetail({ bps = [], loadConfig, sla = {} }) {
-  const mode = bps.some((b) => b.percent != null) ? 'percent' : 'users', own = bps.some((b) => b.schedule), byRate = bps.some((b) => b.rate);
+  const mode = modeOf(bps), own = bps.length === 0 || bps.some((b) => b.schedule), byRate = bps.some((b) => b.rate);
   const lc = loadConfig || {};
   return {
     mode, own, byRate, sla,
     bps: bps.map((b) => ({
       key: uid(), name: b.name, fn: b.fn, importPath: b.importPath,
-      value: (mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0, pacing: b.pacing || '', ...rateForm(b.rate),
+      value: (mode === 'group' ? b.weight : mode === 'percent' ? b.percent : b.users) ?? 0, thinkTime: b.thinkTime ?? 0, pacing: b.pacing || '', ...rateForm(b.rate),
       schedule: own ? timingForm({ ...lc, ...b.schedule }) : null,
     })),
     loadConfig: { ...timingForm(lc), totalVus: lc.totalVus ?? '' },
@@ -77,6 +78,18 @@ export function switchMode(form, mode) {
   };
 }
 
+/* One group of VUs for all BPs <-> VUs per BP. A group starts with one turn for each BP. vus = VUs per
+   BP now, all together the size of the group. */
+export function setGroup(form, group, vus) {
+  const total = sum(vus) || num(form.loadConfig.totalVus) || Math.max(1, form.bps.length);
+  if (group) {
+    const plain = setOwn(form.byRate ? setByRate(form, false, vus) : form, false);
+    return { ...plain, mode: 'group', bps: plain.bps.map((b) => ({ ...b, value: 1 })), loadConfig: { ...plain.loadConfig, totalVus: total } };
+  }
+  const users = allocateVus(form.bps.map((b) => b.value), num(form.loadConfig.totalVus));
+  return setOwn({ ...form, mode: 'users', bps: form.bps.map((b, i) => ({ ...b, value: users[i] })) }, true);
+}
+
 /* c = one row of /api/bp-catalog */
 export function addBp(form, c) {
   const names = form.bps.map((b) => b.name);
@@ -103,7 +116,7 @@ export function validateScenario({ mode, bps, loadConfig }) {
   if (bps.length === 0) return 'Add at least 1 BP.';
   if (bps.some((b) => !b.fn || !b.importPath)) return 'Some BPs have no script selected.';
   if (!bps.some((b) => b.value > 0)) return 'Every BP is allocated 0. Set at least one.';
-  if (mode === 'percent' && !(loadConfig.totalVus > 0)) return 'Total VUs is required for percentage allocation.';
+  if (mode !== 'users' && !(loadConfig.totalVus > 0)) return 'Total VUs is not set.';
   const groups = ownGroups({ mode, bps, loadConfig });
   if (groups > MAX_GROUPS) return `The schedules need ${groups} steps, more than ${MAX_GROUPS}. Start or stop more VUs per step.`;
   return null;

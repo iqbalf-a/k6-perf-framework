@@ -211,8 +211,8 @@ export function createRunnerRouter(root, { presence, port, analyze }) {
     if (stranger) return res.status(400).json({ error: `Unknown BP: ${stranger.fn}` });
     if (bps.some((b) => !b.name)) return res.status(400).json({ error: 'BP name is empty.' });
     if (!bps.some((b) => b.value > 0)) return res.status(400).json({ error: 'Every BP is allocated 0. Set at least one.' });
-    if (scenario.mode === 'percent' && scenario.loadConfig.totalVus < 1) {
-      return res.status(400).json({ error: 'Total VUs is required for percentage allocation.' });
+    if (scenario.mode !== 'users' && scenario.loadConfig.totalVus < 1) {
+      return res.status(400).json({ error: 'Total VUs is not set.' });
     }
 
     try {

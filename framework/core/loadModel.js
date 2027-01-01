@@ -71,6 +71,16 @@ export function seatOf(counts, vu) {
     return null;
 }
 
+// A scenario of type group: its BPs have a `weight` instead of their own VUs. All VUs are one group,
+// and after every iteration a VU takes the next BP, so each BP runs even with fewer VUs than BPs.
+export const isGroup = (bpList) => bpList.some((b) => b.weight != null);
+// BP of the nth iteration of the whole test (starting at 0). In every round each BP gets as many
+// turns as its weight, spread over the round; equal weights simply alternate.
+export function turnOf(weights, iteration) {
+    const counts = weights.map((w) => Math.max(0, Math.floor(Number(w) || 0))), round = counts.reduce((a, b) => a + b, 0);
+    return round > 0 ? seatOf(counts, (iteration % round) + 1).bp : null;
+}
+
 // Defaults per mode; loadConfig replaces them.
 export const LOAD_DEFAULTS = {
     loadtest: { rampStep: 10, rampInterval: 1, holdDuration: 60 },

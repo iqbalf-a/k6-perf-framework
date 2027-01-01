@@ -104,6 +104,43 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 | `stress` | ramping-vus | Same as `loadtest` (uses the same `loadConfig`); raise `users`/`totalVus` for a load above normal |
 | `spike` | constant-vus | N VUs at once, held for 1 minute; every VU runs every BP in order |
 
+## Scenario type
+
+Choose the **Scenario type** at the top of a scenario.
+
+| | Per BP | Group |
+|---|---|---|
+| VUs | Each BP has its own | One number for all BPs |
+| Ramp-up | Each BP has its own | One, spread over the BPs |
+| Chart | One line per BP | One shape |
+| A VU | Always runs the same BP | Takes the next BP after every iteration |
+| VUs needed | At least 1 per BP | Any number: 2 VUs can run 3 BPs |
+| Pace | Pacing or target rate | Pacing |
+
+With 2 VUs and 3 BPs, a group runs like this:
+
+| | Iteration 1 | Iteration 2 | Iteration 3 |
+|---|---|---|---|
+| VU 1 | BP001 | BP003 | BP002 |
+| VU 2 | BP002 | BP001 | BP003 |
+
+**Turns** sets how often a BP runs. With 1 for every BP, all BPs run equally often. With 3, 1, and 1, the first BP gets 3 of every 5 iterations. In the file, a group uses `weight` instead of `users`, and `totalVus` is the number of VUs (`-Vus` replaces it for one run):
+
+```js
+const bpList = [
+    { name: 'BP001', weight: 1, fn: BP001, thinkTime: 1 },
+    { name: 'BP002', weight: 1, fn: BP002, thinkTime: 1 },
+    { name: 'BP003', weight: 1, fn: BP003, thinkTime: 1 },
+];
+
+const loadConfig = { rampStep: 1, rampInterval: 1, holdDuration: 10, totalVus: 2 };
+```
+
+- The turns are equal in number of iterations, not in time: a slow BP keeps more VUs busy.
+- Every VU can run every BP, so each CSV needs at least as many rows as there are VUs in the group, unless its [row rule](./framework/variable-sources#csv-row-rules) says otherwise.
+- A login in `init` runs once per VU for each BP.
+- `users`, `percent`, `rate`, and `schedule` cannot be combined with `weight`.
+
 ## Schedule
 
 `loadConfig` sets the load over time for `loadtest` and `stress`. In the Scenarios module, it is the **Load over time** tab: **Ramp up**, **Hold**, and **Ramp down**, in the same order as the chart.
@@ -116,7 +153,7 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 
 A VU always finishes its iteration before it stops, for up to 30 seconds.
 
-During the ramp-up, VUs are spread over the BPs according to their share. With 60% and 40%, the first 10 VUs are about 6 and 4.
+Files with one schedule for all BPs and VUs per BP still work, and the form shows one ramp-up for them. **Set per BP** gives each BP its own. During that one ramp-up, VUs are spread over the BPs according to their share. With 60% and 40%, the first 10 VUs are about 6 and 4.
 
 ::: warning
 In earlier versions, the BPs at the top of the list received their VUs first, so the mix was only right at the peak. Older results can differ from new ones during the ramp-up. To compare them, use **Full duration** in the Analysis module to measure only the time at the peak.
@@ -124,7 +161,7 @@ In earlier versions, the BPs at the top of the list received their VUs first, so
 
 ### A schedule per BP
 
-Choose **Per BP** to let each BP start, ramp up, and stop on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
+In a scenario of type **Per BP**, each BP starts, ramps up, and stops on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
 
 ```js
 const bpList = [

@@ -24,39 +24,44 @@ export const LoadSummary = ({ plan }) => (
   </span>
 );
 
-/* Load shape: number of VUs over time, filling the available space. Several BPs are stacked, so the
-   mix is visible at every moment; beyond the number of colors only the total is drawn.
+// VUs of one BP over time, without the time before it starts and after it ends.
+const linePoints = (plan, vus) => planPoints({ minutes: plan.minutes, steps: plan.steps.map((s, k) => ({ t: s.t, vus: vus[k] })) })
+  .filter(([, v], i, all) => v > 0 || all[i - 1]?.[1] > 0 || all[i + 1]?.[1] > 0);
+
+/* Load shape: number of VUs over time, filling the available space. Every BP has its own line; beyond
+   the number of colors only the total is drawn. A group of VUs is one shape: its VUs do not belong to
+   a BP. picked: index of the BP to emphasize.
    legend: false when the colors are explained elsewhere. */
-export function LoadChart({ plan, legend = true }) {
+export function LoadChart({ plan, picked, legend = true }) {
   const { minutes, vus, steps, rampMinutes, holdMinutes, own } = plan;
   const key = JSON.stringify([steps, plan.bps]);
-  const mix = React.useMemo(() => (plan.bps.length > 1 && plan.bps.length <= MAX_COLORS ? planMix(plan) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mix = React.useMemo(() => (plan.bps.length > 1 && !plan.group && plan.bps.length <= MAX_COLORS ? planMix(plan) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = plan.bps.length > 1 ? plan.bps.map((b) => b.name) : [];
   const [hover, setHover] = React.useState(null);
-  const x = (m) => (m / minutes) * 100, y = (v) => 100 - (v / vus) * 100;
+  const top = mix.length ? Math.max(1, ...mix.flatMap((b) => b.vus)) : vus;
+  const x = (m) => (m / minutes) * 100, y = (v) => 100 - (v / top) * 100;
   const path = (pts) => pts.map(([m, v]) => `${x(m).toFixed(2)},${y(v).toFixed(2)}`);
   const line = path(planPoints(plan)).join(' ');
-  // Area of BP i = between the sum up to i - 1 and the sum up to i.
-  const upTo = (n) => path(planPoints({ minutes, steps: steps.map((s, k) => ({ t: s.t, vus: mix.slice(0, n).reduce((sum, b) => sum + b.vus[k], 0) })) }));
-  const areas = mix.map((b, i) => [...upTo(i + 1), ...upTo(i).reverse()].join(' '));
+  const lines = mix.map((b) => path(linePoints(plan, b.vus)).join(' '));
+  // A line that runs exactly under a later one is drawn wider, so both stay visible.
+  const widthOf = (i) => 2 + 3 * lines.slice(i + 1).filter((other) => other === lines[i]).length;
   const now = hover === null ? -1 : steps.findLastIndex((s) => s.t <= hover);
   const step = NICE.find((s) => minutes / s <= 6) || Math.ceil(minutes / 6);
   const ticks = [];
   for (let m = 0; m < minutes - step * 0.4; m += step) ticks.push(m);
   ticks.push(minutes);
-  const rows = vus > 1 ? [vus, Math.round(vus / 2), 0] : [vus, 0];
+  const rows = top > 1 ? [top, Math.round(top / 2), 0] : [top, 0];
   const onMove = (e) => { const r = e.currentTarget.getBoundingClientRect(); setHover(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * minutes); };
   return (
-    <div className={cx('grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 h-full pb-2 px-4 text-[12.5px] text-muted tabular-nums', areas.length && legend ? 'grid-rows-[auto_minmax(0,1fr)_18px] pt-2.5' : 'grid-rows-[minmax(0,1fr)_18px] pt-5')}>
-      {areas.length > 0 && legend && <ul aria-label="BPs" className="col-span-2 m-0 mb-2 p-0 list-none flex flex-wrap gap-x-3.5 gap-y-0.5">{names.map((n, i) => <li key={n} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[2px]" style={{ background: seriesColor(i) }} />{n}</li>)}</ul>}
-      <div className="relative min-w-[26px]">{rows.map((v) => <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>{v}</span>)}<span className="invisible">{vus}</span></div>
+    <div className={cx('grid grid-cols-[auto_minmax(0,1fr)] gap-x-2.5 gap-y-1.5 h-full pb-2 px-4 text-[12.5px] text-muted tabular-nums', lines.length && legend ? 'grid-rows-[auto_minmax(0,1fr)_18px] pt-2.5' : 'grid-rows-[minmax(0,1fr)_18px] pt-5')}>
+      {lines.length > 0 && legend && <ul aria-label="BPs" className="col-span-2 m-0 mb-2 p-0 list-none flex flex-wrap gap-x-3.5 gap-y-0.5">{names.map((n, i) => <li key={n} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-[2px]" style={{ background: seriesColor(i) }} />{n}</li>)}</ul>}
+      <div className="relative min-w-[26px]">{rows.map((v) => <span key={v} className="absolute right-0 -translate-y-1/2" style={{ top: `${y(v)}%` }}>{v}</span>)}<span className="invisible">{top}</span></div>
       <div className="relative" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full overflow-visible" role="img" aria-label={`Load shape: ramps up to ${plural(vus, 'VU')}, ${fmtMinutes(minutes)} in total`}>
           {rows.map((v) => <line key={v} x1="0" x2="100" y1={y(v)} y2={y(v)} stroke="var(--chart-grid)" vectorEffect="non-scaling-stroke" />)}
-          {areas.length > 0
-            ? areas.map((points, i) => <polygon key={names[i]} points={points} fill={seriesColor(i)} fillOpacity="0.55" stroke="rgb(var(--surface))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />)
-            : <polygon points={`${line} 100,100 0,100`} fill="var(--fill)" />}
-          <polyline points={line} fill="none" stroke={areas.length ? 'var(--muted)' : 'var(--accent)'} strokeWidth={areas.length ? 1.5 : 2.5} vectorEffect="non-scaling-stroke" />
+          {lines.length === 0 && <><polygon points={`${line} 100,100 0,100`} fill="var(--fill)" /><polyline points={line} fill="none" stroke="var(--accent)" strokeWidth="2.5" vectorEffect="non-scaling-stroke" /></>}
+          {lines[picked] && <polygon points={`${lines[picked]} ${lines[picked].split(' ').at(-1).split(',')[0]},100 ${lines[picked].split(',')[0]},100`} fill={seriesColor(picked)} fillOpacity="0.16" />}
+          {lines.map((points, i) => <polyline key={names[i]} points={points} fill="none" stroke={seriesColor(i)} strokeWidth={widthOf(i)} vectorEffect="non-scaling-stroke" />)}
           {!own && [rampMinutes, rampMinutes + holdMinutes].filter((m) => m > 0 && m < minutes).map((m) => <line key={m} x1={x(m)} x2={x(m)} y1="0" y2="100" stroke="var(--muted)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />)}
         </svg>
         {hover !== null && (

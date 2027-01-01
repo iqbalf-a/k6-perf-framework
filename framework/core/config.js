@@ -1,7 +1,7 @@
 import exec from 'k6/execution';
 import { sleep } from 'k6';
 import { Counter } from 'k6/metrics';
-import { allocateVus, firstTurn, LOAD_DEFAULTS, MAX_GROUPS, mergeThresholds, pacingOf, schedulePoints, toRate, trxThresholds, vuGroups } from './loadModel.js';
+import { allocateVus, firstTurn, isGroup, LOAD_DEFAULTS, MAX_GROUPS, mergeThresholds, pacingOf, schedulePoints, toRate, trxThresholds, vuGroups } from './loadModel.js';
 import { seatNumber, setGroups, settle, takeSeat, whenReseated } from './vuContext.js';
 export { setBpList } from './vuContext.js';
 
@@ -39,7 +39,8 @@ export function createOptions(bpList, mode, loadConfig = {}, thresholds = {}) {
 }
 
 // testhit/spike  : every VU runs all BPs in order
-// loadtest/stress: every VU runs only 1 BP, according to its seat (see vuContext.js)
+// loadtest/stress: every VU runs only 1 BP, according to its seat (see vuContext.js). With `weight`
+//                  instead of `users`, the VUs are one group and take the next BP every iteration.
 //   thinkTime (seconds) = pause after a BP finishes, applies in ALL modes.
 //   pacing    (seconds) = from the start of one iteration to the start of the next, loadtest/stress
 //                         only. Equivalent to Pacing in LoadRunner: a faster response no longer
@@ -161,6 +162,8 @@ export function distributeVus(bpList, totalVus) {
 const ms = (minutes) => `${Math.round(minutes * 60000)}ms`;
 
 function buildScenarios(bpList, load) {
+    if (isGroup(bpList)) return groupSchedule(bpList, load);
+
     // A percent-based scenario that has not called distributeVus() itself.
     if (bpList.some(bp => bp.percent != null && bp.users == null)) {
         distributeVus(bpList, parseInt(__ENV.VUS) || load.totalVus);
@@ -173,6 +176,16 @@ function buildScenarios(bpList, load) {
         throw new Error('Total VUs = 0: set `users` for each BP, or `percent` + `loadConfig.totalVus`, in the scenario file.');
     }
     return bpList.some(bp => bp.schedule) ? ownSchedules(bpList, load) : sharedSchedule(load, totalUsers);
+}
+
+// One group of VUs for all BPs: { name, weight, fn }. totalVus is the size of the group.
+function groupSchedule(bpList, load) {
+    const mixed = bpList.find(bp => ['users', 'percent', 'rate', 'schedule'].some(key => bp[key] != null));
+    if (mixed) throw new Error(`[${mixed.name}] a BP with \`weight\` shares its VUs with the other BPs, so it cannot have users, percent, rate, or schedule.`);
+    if (!bpList.some(bp => bp.weight > 0)) throw new Error('Every BP has weight 0: set at least one to 1 or more.');
+    const total = parseInt(__ENV.VUS) || Math.floor(Number(load.totalVus) || 0);
+    if (total <= 0) throw new Error('Total VUs = 0: set `loadConfig.totalVus` in the scenario file.');
+    return sharedSchedule(load, total);
 }
 
 // All BPs follow one schedule: start rampStep VUs at once → hold for rampInterval minutes →
