@@ -21,15 +21,16 @@ const KINDS = ['bp', 'data', 'channel'];
 const TRX = '~transaksi';                                 // bukan nama channel yang sah
 const labelOf = (t) => {
   if (t.path === TRX) return 'Semua transaksi';
-  const { channel, bp, file } = partsOf(t); return file || (bp ? `${bp}.js` : channel);
+  const { channel, bp, file } = partsOf(t); return file || bp || channel;
 };
 const byName = (a, b) => (a.channel === '_template') - (b.channel === '_template') || a.channel.localeCompare(b.channel); // contoh bawaan paling bawah
 
-/* Semua file di workspace/scripts: script BP, data CSV, dan parameter channel.
+/* Semua isi workspace/scripts: channel → script → data CSV-nya. Satu script satu baris;
+   file datanya dilipat di bawahnya, mengikuti susunan folder di disk.
    path = potongan alamat sesudah /script. Tab yang terbuka tetap hidup. */
 export function ScriptModule({ active, path, go }) {
   const { list: channels, error, reload } = useList('/api/scripts', (d) => d.channels.sort(byName), active);
-  const [folds, setFolds] = React.useState({});            // channel → terbuka? (pilihan user)
+  const [folds, setFolds] = React.useState({});            // channel atau channel/bp → terbuka? (pilihan user)
   const [filter, setFilter] = React.useState('');
   const [creating, setCreating] = React.useState(null);    // { channel, importing, copy }
   const testing = useStore(inspect, (s) => (isBusy(s) ? s.target?.folder : null));
@@ -62,6 +63,23 @@ export function ScriptModule({ active, path, go }) {
   const unsaved = tabs.filter((t) => t.fresh).map((t) => ({ ...t, ...partsOf(t) })).filter((t) => !channels?.some((c) => c.channel === t.channel && c.bps.some((b) => b.bp === t.bp && b.script)));
   for (const c of new Set(unsaved.map((t) => t.channel))) if (!shown.some((x) => x.channel === c)) shown.unshift({ channel: c, bps: [], config: false });
   const item = (to, props) => <SideItem key={to} to={`script/${to}`} go={go} on={to === path.join('/')} dirty={tabs.some((t) => t.dirty && t.path === to)} {...props} />;
+  const toggle = (key, open) => ({ open, onToggle: () => setFolds((f) => ({ ...f, [key]: !open })) });
+  const scriptItem = (c, b) => {
+    const to = `${c}/${b.bp}`, inside = (p) => p.startsWith(`${to}/`);
+    const files = b.data.map((f) => item(`${to}/${f}`, { icon: 'file', label: f, depth: 2, onRemove: removable({ kind: 'data', channel: c, bp: b.bp, file: f }) }));
+    const open = folds[to] ?? inside(path.join('/'));      // file datanya sedang dibuka dari tempat lain
+    return (
+      <React.Fragment key={to}>
+        {item(b.script ? to : `${to}/${b.data[0]}`, {
+          icon: b.script ? 'code' : 'folder', label: b.bp, depth: 1, color: b.script && 'text-accent', on: b.script && to === path.join('/'),
+          dirty: tabs.some((t) => t.dirty && (t.path === to || (!open && inside(t.path)))),
+          title: b.script ? `${b.bp}.js${files.length ? ` dan ${files.length} file data` : ''}` : `${b.bp}, belum ada script`,
+          onRemove: removable({ kind: 'bp', channel: c, bp: b.bp }), ...(files.length > 0 && toggle(to, open)),
+        })}
+        {open && files}
+      </React.Fragment>
+    );
+  };
   const count = (channels || []).reduce((n, c) => n + c.bps.length, 0);
 
   return (
@@ -72,19 +90,14 @@ export function ScriptModule({ active, path, go }) {
         <div className="flex-1 min-h-0 overflow-auto scroll-thin pb-3">
           {error && <Notice className="mx-2">{error}</Notice>}
           {shown.map((c) => {
-            const open = q ? true : folds[c.channel] ?? (shown.length <= 4 || c.channel === channel);
+            const open = q ? true : folds[c.channel] ?? (c.channel === channel || (c.channel !== '_template' && shown.length <= 4));
             return (
               <React.Fragment key={c.channel}>
-                {item(c.channel, { icon: 'folder', label: c.channel, open, onToggle: () => setFolds((f) => ({ ...f, [c.channel]: !open })), onRemove: channels?.some((x) => x.channel === c.channel) ? removable({ kind: 'channel', channel: c.channel }) : undefined })}
+                {item(c.channel, { icon: 'folder', label: c.channel, ...toggle(c.channel, open), onRemove: channels?.some((x) => x.channel === c.channel) ? removable({ kind: 'channel', channel: c.channel }) : undefined })}
                 {open && (
                   <>
-                    {unsaved.filter((t) => t.channel === c.channel).map((t) => item(t.path, { icon: 'code', label: `${t.bp}.js`, depth: 1, color: 'text-accent' }))}
-                    {c.bps.map((b) => (
-                      <React.Fragment key={b.bp}>
-                        {b.script && item(`${c.channel}/${b.bp}`, { icon: 'code', label: `${b.bp}.js`, depth: 1, color: 'text-accent', onRemove: removable({ kind: 'bp', channel: c.channel, bp: b.bp }) })}
-                        {b.data.map((f) => item(`${c.channel}/${b.bp}/${f}`, { icon: 'file', label: f, depth: 1, onRemove: removable({ kind: 'data', channel: c.channel, bp: b.bp, file: f }) }))}
-                      </React.Fragment>
-                    ))}
+                    {unsaved.filter((t) => t.channel === c.channel).map((t) => item(t.path, { icon: 'code', label: t.bp, depth: 1, color: 'text-accent' }))}
+                    {c.bps.filter((b) => b.script || b.data.length).map((b) => scriptItem(c.channel, b))}
                   </>
                 )}
               </React.Fragment>

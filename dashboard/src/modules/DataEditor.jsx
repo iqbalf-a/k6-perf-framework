@@ -210,7 +210,7 @@ export function DataEditor({ tabs, active, channel, bp, file, go, onDirty, onSav
               <p className="m-0 p-3.5 text-muted">
                 {!script.used && script.code && 'Script BP ini belum memakai file ini. '}
                 {used.length === 0 && 'Belum ada kolom yang dibaca script. '}
-                Atur pemakaian data di <Link to={`script/${folder}`} go={go} className="text-accent no-underline hover:underline">{bp}.js</Link>.
+                Atur pemakaian data di <Link to={`script/${folder}`} go={go} className="text-accent no-underline hover:underline">{bp}</Link>.
               </p>
             </Panel>
           </div>

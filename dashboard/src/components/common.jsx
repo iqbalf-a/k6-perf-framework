@@ -110,12 +110,12 @@ export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0
   return (
     <div className={cx('group relative flex items-stretch', on ? 'bg-accent-soft text-head' : 'text-text hover:bg-surface-2')}>
       {onToggle && (
-        <button type="button" aria-label={`${open ? 'Lipat' : 'Buka'} ${label}`} aria-expanded={open} onClick={onToggle} className="grid place-items-center w-[22px] pl-1 border-0 bg-transparent text-muted hover:text-head -outline-offset-2">
+        <button type="button" aria-label={`${open ? 'Lipat' : 'Buka'} ${label}`} aria-expanded={open} onClick={onToggle} className="grid place-items-center w-[22px] pl-1 border-0 bg-transparent text-muted hover:text-head -outline-offset-2" style={{ marginLeft: depth * 14 }}>
           <span className={cx('flex', !open && '-rotate-90')}><Icon name="down" size={13} /></span>
         </button>
       )}
       <Link to={to} go={go} aria-current={on ? 'page' : undefined} title={title || label}
-        className={cx('flex items-center gap-2 flex-1 min-w-0 no-underline text-inherit -outline-offset-2', sub ? 'min-h-[46px]' : 'min-h-[30px]', on && 'font-medium', onRemove && on ? 'pr-9' : 'pr-3')} style={{ paddingLeft: onToggle ? 2 : 12 + depth * 14 }}>
+        className={cx('flex items-center gap-2 flex-1 min-w-0 no-underline text-inherit -outline-offset-2', sub ? 'min-h-[46px]' : 'min-h-[30px]', on && 'font-medium', onRemove && on ? 'pr-9' : 'pr-3')} style={{ paddingLeft: onToggle ? 2 : depth ? 24 + depth * 14 : 12 }}>
         <span className={cx('flex', color || 'text-muted')}><Icon name={icon} /></span>
         <span className="min-w-0 flex-1">
           <span className="block truncate">{label}</span>

@@ -1,6 +1,6 @@
 # Modul Script
 
-Semua file di `workspace/scripts` tampil di kiri: channel, script BP, dan data CSV-nya. Klik **+** untuk script baru. Tiap file terbuka di tab sendiri, dan tanda titik berarti ada perubahan yang belum disimpan.
+Daftar kiri berisi channel dan script di dalamnya, satu baris per script. Klik panah di depan nama script untuk melihat file CSV-nya. Di disk, tiap script punya satu folder sendiri di `workspace/scripts/<channel>/`. Klik **+** untuk script baru. Tiap file terbuka di tab sendiri, dan tanda titik berarti ada perubahan yang belum disimpan.
 
 Script yang sama bisa dikerjakan lewat dua tampilan:
 
@@ -121,7 +121,7 @@ Klik **Fungsi** di atas kode untuk melihat semua fungsi framework beserta contoh
 
 ## Data CSV
 
-Klik file CSV atau `.dat` di kiri, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik, ditempel dari Excel, atau diambil dari file lain. Kolom yang dipakai script tetapi tidak ada di CSV ditandai, begitu juga jumlah baris yang kurang dari VU di scenario.
+Klik panah di depan nama script lalu pilih file CSV atau `.dat`-nya, atau **Buka data CSV** di pengaturan BP. Isi bisa diketik, ditempel dari Excel, atau diambil dari file lain. Kolom yang dipakai script tetapi tidak ada di CSV ditandai, begitu juga jumlah baris yang kurang dari VU di scenario.
 
 Cara tiap VU memilih barisnya diatur di pengaturan BP, di bawah **Pakai data CSV**: **Ambil baris**, **Ganti baris**, dan **Bila baris habis**. Artinya ada di [Aturan baris CSV](./variable-sources#aturan-baris-csv).
 
