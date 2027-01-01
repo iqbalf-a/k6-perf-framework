@@ -10,6 +10,7 @@ import { allParams } from '../lib/params.js';
 import { hasBody, quote } from '../lib/scriptTemplate.js';
 import { nameFor, tryExtract } from '../lib/testResults.js';
 import { BTN_ICON, BTN_OUTLINE, CHECKBOX, cx, LABEL, LINK, METHOD_COLOR, SELECT } from '../lib/ui.js';
+import { BodyFields } from './BodyFields.jsx';
 import { Field } from './Field.jsx';
 import { Icon } from './Icon.jsx';
 import { BlockPanel, ChoicePanel, RandomPanel } from './LogicFields.jsx';
@@ -101,9 +102,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call, sent, onSelect }) {
       <div hidden={tab !== 'extract'}><Extracts {...{ node, src, apply, call }} /></div>
       <div hidden={tab !== 'body'}>
         {hasBody(method) || body ? (
-          <Field values="code" multiline rows={7} label="Body" value={body ? readExpression(src, body.value) : ''} placeholder={'{ id: session.orderId, qty: 2 }'}
-            hint="An object or JSON is sent as JSON. Place the cursor on the value to replace, then click { } for a dynamic value."
-            commit={(v) => apply(setProp(src, object, 'body', v.trim() ? writeExpression(src, (body?.value ?? object.items[0] ?? node).start, v) : null))} />
+          <BodyFields {...{ node, src, apply }} />
         ) : <Hint>{method} does not send a body.</Hint>}
       </div>
       <div hidden={tab !== 'headers'}><Headers {...{ node, src, apply, inherited, onSelect }} /></div>

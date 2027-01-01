@@ -71,15 +71,31 @@ function keptHeaders(r) {
     const n = name.toLowerCase();
     if (BROWSER_HEADERS.has(n) || n.startsWith('sec-')) return false;
     if (n === 'accept') return !/\*\/\*|json/i.test(value);
+    if (n === 'content-type' && uploadOf(r)) return false;   // k6 sets it, with its own boundary
     if (n === 'content-type') return Boolean(r.body) && hasBody(r.method) && !/^application\/json\b/i.test(value);
     return true;
   });
 }
 
-// → { kind: 'json'|'form'|'raw'|'none', value }
+/* A recorded form with files → { fields: { name: text }, files: [[field, file name]] }, otherwise null. */
+function uploadOf(r) {
+  const boundary = /^multipart\/form-data\b.*?boundary="?([^";]+)/i.exec(headerOf(r, 'content-type'))?.[1];
+  if (!boundary || !r.body || !/filename="/.test(r.body)) return null;
+  const fields = {}, files = [];
+  for (const part of r.body.split(`--${boundary}`).slice(1, -1)) {
+    const [, head, text] = /^\r?\n([\s\S]*?)\r?\n\r?\n([\s\S]*?)\r?\n?$/.exec(part) || [], name = /\bname="([^"]*)"/.exec(head || '')?.[1];
+    if (!name) continue;
+    const file = /filename="([^"]*)"/.exec(head)?.[1];
+    if (file === undefined) fields[name] = text; else files.push([name, file]);
+  }
+  return files.length ? { fields, files } : null;
+}
+
+// → { kind: 'json'|'form'|'files'|'raw'|'none', value }
 function parseBody(r) {
   if (!r.body || !hasBody(r.method)) return { kind: 'none' };
-  const type = headerOf(r, 'content-type');
+  const type = headerOf(r, 'content-type'), upload = uploadOf(r);
+  if (upload) return { kind: 'files', value: upload.fields, files: upload.files };
   if (/json/i.test(type)) {
     try {
       const value = JSON.parse(r.body);
@@ -114,7 +130,7 @@ function* sentValues(r, body) {
   for (const s of u.pathname.split('/')) if (s) yield { key: null, value: decode(s) };
   if (u.search) for (const [k, v] of splitQuery(u.search)) if (v) yield { key: decode(k), value: decode(v) };
   for (const h of keptHeaders(r)) { yield { key: h.name, value: h.value }; if (afterScheme(h.value)) yield { key: h.name, value: afterScheme(h.value) }; }
-  if (body.kind === 'json' || body.kind === 'form') yield* leaves(body.value);
+  if (['json', 'form', 'files'].includes(body.kind)) yield* leaves(body.value);
 }
 
 /* Distinctive enough to have come from a response, rather than being equal by chance?
@@ -256,9 +272,9 @@ export function buildSteps(requests, links, { bpName, base, offset = 0 }) {
       return '';
     }
     if (body.kind === 'raw') {
-      if (/filename="/.test(r.body)) notes.add(`${new URL(r.url).pathname} uploads a file. The file content is not recorded; replace its body with http.file().`);
       return quote(body.value);
     }
+    if (body.kind === 'files') notes.add(`${new URL(r.url).pathname} uploads ${body.files.map(([field, file]) => `${file || 'a file'} in field ${field}`).join(', ')}. File content is not recorded: add it in the Body tab of that request, under Form with files.`);
     return toSource(body.value, (key, value) => {
       if (value === null || typeof value === 'boolean') return undefined;
       const l = find(at, key, String(value));

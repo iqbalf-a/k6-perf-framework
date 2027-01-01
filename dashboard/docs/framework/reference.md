@@ -58,7 +58,7 @@ Without `init`, the session is kept between iterations.
 | `url` | | Starts with `/` → `parameter.BASE_URL` is added automatically. Full URLs work too |
 | `name` | path of `url` | Name in reports. Ids in the path (UUIDs or at least 5 digits) are written as `{id}` automatically |
 | `method` | `GET` | |
-| `body` | | Object → sent as JSON. With the header `Content-Type: application/x-www-form-urlencoded`, an object is sent as a form. Strings are sent as is |
+| `body` | | Object → sent as JSON. With the header `Content-Type: application/x-www-form-urlencoded`, an object is sent as a form. With a file in it, a form with files: see [Sending files](#sending-files). Strings are sent as is |
 | `headers` | | Additions for this request only |
 | `excludeHeaders` | | Array of auto header names not sent with this request |
 | `expectedStatus` | `200` | Number or array |
@@ -80,6 +80,23 @@ api({ url: '/api/transfer', expectBody: (json) => json.data.balance > 0 });  // 
 
 Failures appear in the **Transactions** and **Checks** tables ("response content matches"). The **APIs** table and the `http_req_failed` metric only judge the HTTP status.
 
+### Sending Files
+
+Load the file with `loadFile()` at the top of the script, outside the exported function. k6 cannot open files while the test runs.
+
+```js
+const photo = loadFile(import.meta.resolve('./photo.jpg'));          // next to the BP script
+
+api({ url: '/documents', method: 'POST', body: { type: 'ID', photo } });   // form with files (multipart/form-data)
+api({ url: '/storage/abc', method: 'PUT', body: photo });                  // only the content of the file
+```
+
+- The `Content-Type` is set for you: with its boundary for a form, or from the file extension for a single file. For a single file you can replace it with `headers`.
+- Objects and arrays inside a form with files are sent as JSON text. One field holds one file.
+- `loadFile(path, { name: 'id-card.jpg', type: 'image/jpeg' })` changes the file name and type that are sent.
+- Every VU keeps its own copy of the file in memory: 100 VUs with a 5 MB file need about 500 MB. Use small files for tests with many VUs.
+- In logs and in the **Response** panel, a file is shown as its name, type, and size, never its content.
+
 ## Other Functions
 
 | Function | Description |
@@ -90,6 +107,7 @@ Failures appear in the **Transactions** and **Checks** tables ("response content
 | `oneOf([{ percent: 70, run: () => { … } }, …])` | Run one of the options at random. `name` is optional. Below 100% in total, nothing runs in the rest |
 | `addAutoHeader(k, v)` | Header on all following requests. Stopped with `deleteAutoHeader(k)` or `clearAutoHeaders()` |
 | `addHeader(k, v)` | Header on the next request only. See [the difference](./auth#addautoheader-and-addheader) |
+| `loadFile(path)` | A file to send in a request, see [Sending files](#sending-files) |
 | `basicAuth(user, pass)` | Base64 value for Basic Auth |
 | `uuid()` | UUID v4, e.g. for `X-Request-Id` |
 | `uniqueNumber('REF')` | 16-digit number that never repeats across VUs and runs. The prefix is optional |

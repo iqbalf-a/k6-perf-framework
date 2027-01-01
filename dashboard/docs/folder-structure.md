@@ -24,6 +24,7 @@ k6-perf-framework/
 │   ├── http/
 │   │   ├── api.js                # A single request
 │   │   ├── request.js            # Request/response processing, used by api() & batch()
+│   │   ├── body.js               # JSON, form, and form with files
 │   │   ├── batch.js              # Parallel requests: batch(() => { api(); api(); })
 │   │   ├── _batchState.js        # Per-VU queue for batch (internal)
 │   │   ├── _trxState.js          # The running transaction (internal)
@@ -35,6 +36,7 @@ k6-perf-framework/
 │   ├── auth/basicAuth.js         # basicAuth(username, password) → base64
 │   ├── data/
 │   │   ├── csvLoader.js          # Load CSV → SharedArray (cached)
+│   │   ├── fileLoader.js         # loadFile(): files sent in requests
 │   │   ├── dataRule.js           # Row rules: unique, sequential, random
 │   │   └── userProvider.js       # Row for the current VU & iteration
 │   ├── utils/
@@ -69,7 +71,8 @@ k6-perf-framework/
 │       │   │   └── Logout.js
 │       │   └── BPxxx_Name/
 │       │       ├── BPxxx_Name.js
-│       │       └── BPxxx_data.csv    # optional
+│       │       ├── BPxxx_data.csv    # optional
+│       │       └── photo.jpg         # optional, a file sent in a request
 │       └── _exampleChannel/
 │           ├── parameter.config.js
 │           └── PizzaOrder/

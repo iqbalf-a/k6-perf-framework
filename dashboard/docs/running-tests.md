@@ -243,6 +243,15 @@ To see the effect of a change, e.g. before and after tuning, open the new result
 - Compare tests with the same number of VUs. The dashboard warns you when they differ.
 - Transactions with fewer than 30 samples are not rated, because their percentiles are too coarse.
 
+## Trends
+
+**Trends** at the bottom of the list in the **Analysis** module shows the results of one scenario and mode, run after run, so a slow decline becomes visible. **Trend** in an open result goes to the trend of its scenario.
+
+- The charts show the response time, the percentage that failed, and the transactions per second of each run. Choose one transaction under **Show**, or click its row; its SLA limit is then drawn as a dashed line. Click a point to open that result.
+- In the **Transactions** table, the latest run is compared with the *usual* value: the middle value of the earlier runs shown. One odd run therefore does not change the rating. Changes below 10% or 10 ms count as similar.
+- **Same load only** leaves out runs that were stopped, and runs whose VUs differ by more than 10% or whose duration differs by more than 20% from the latest run. Their response times cannot be compared.
+- Runs started from the terminal appear after their CSV has been read once. Click **Read them now** above the charts.
+
 ## Prometheus Remote Write (Grafana)
 
 Just add the `-Prometheus` flag (alias `-Prom`) to a run; there is no need to edit `k6perf.cmd`:

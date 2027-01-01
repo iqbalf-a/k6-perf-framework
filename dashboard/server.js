@@ -105,7 +105,7 @@ app.use('/api', (err, req, res, next) => { // eslint-disable-line no-unused-vars
   const status = err.status || (err instanceof multer.MulterError ? 400 : 500);
   if (status >= 500) console.error(err);
   if (res.headersSent) return res.end();
-  res.status(status).json({ error: err.message });
+  res.status(status).json({ error: status === 413 ? 'The file is too large. The limit is 50 MB.' : err.message });
 });
 
 // ── Serve the React app at root (production build) ──────────────────────────

@@ -15,6 +15,7 @@ import { buildScript, moduleError, quote, toIdent } from '../lib/scriptTemplate.
 import { extractNames, matchIteration, nameFor, variablesAt } from '../lib/testResults.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, cx } from '../lib/ui.js';
 import { useFileDoc, useSaveKey } from '../lib/useFileDoc.js';
+import { FilesContext, useUploads } from '../components/BodyFields.jsx';
 import { CodeArea } from '../components/CodeEditor.jsx';
 import { INVALID_TEXT, InvalidContext, useInvalid } from '../components/Field.jsx';
 import { FunctionList } from '../components/FunctionList.jsx';
@@ -42,10 +43,13 @@ const NO_TEST = { calls: [], iters: [], trx: [], error: '' };
 
 /* One BP script: step list + fields, or its code. Both change the same file.
    fresh = { code, importing } for a script that was never saved. */
-export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = NO_FILES, go, onDirty, onSaved, onRename, onCopy }) {
+export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = NO_FILES, uploads: uploadedFiles = NO_FILES, go, onDirty, onSaved, onRename, onCopy }) {
   const folder = `${channel}/${bp}`, template = channel === '_template';
+  const sendable = React.useMemo(() => [...uploadedFiles, ...dataFiles], [uploadedFiles, dataFiles]);
+  const uploads = useUploads({ channel, bp, files: sendable, enabled: !template, onDone: onSaved });
   const [view, setView] = React.useState('tree');
   const [selected, setSelected] = React.useState(fresh ? '0.fn.0.0' : '0');
+  const [filesFrom, setFilesFrom] = React.useState(fresh?.from ? [fresh.from] : NO_FILES);   // folders a copied / renamed script brings its files from
   const [param, setParam] = React.useState(null);           // selected parameter, e.g. data.date
   const [adding, setAdding] = React.useState(false);
   const [importing, setImporting] = React.useState(Boolean(fresh?.importing));
@@ -67,7 +71,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
     path: `workspace/scripts/${folder}/${bp}.js`, active, fresh: fresh?.code ?? null, backup: `${bp}.js.bak`, onDirty,
     load: () => getJson(`/api/scripts/source?${new URLSearchParams({ channel, bp })}`).then((r) => r.code),
     check: (code) => (invalid.current.size ? INVALID_TEXT : parseScript(code).error || moduleError(code)),
-    store: (code, how) => postJson('/api/scripts', { channel, bp, code, ...how, baseUrl: imported?.base, ...(code.includes(`./${bp}_data.csv`) && { csvColumns: csvUses(code).find((u) => u.file === `${bp}_data.csv`)?.columns || [] }) })
+    store: (code, how) => postJson('/api/scripts', { channel, bp, code, ...how, ...(doc.isNew && filesFrom.length && { filesFrom }), baseUrl: imported?.base, ...(code.includes(`./${bp}_data.csv`) && { csvColumns: csvUses(code).find((u) => u.file === `${bp}_data.csv`)?.columns || [] }) })
       .then((r) => { setReply({ ...r, code }); return r; }),
     onSaved,
   });
@@ -151,7 +155,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
   const rename = (name) => {
     const to = toIdent(name, '');
     if (to !== name.trim()) throw new Error('Only letters, digits, and _, and cannot start with a digit.');
-    doc.change(renameBp(code, bp, to), { step: false }); onRename(to);
+    doc.change(renameBp(code, bp, to), { step: false }); setFilesFrom((l) => [{ channel, bp }, ...l]); onRename(to);
   };
 
   const onImport = ({ steps, ...info }) => {
@@ -369,12 +373,12 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
               <button type="button" className={BTN_ICON} aria-label="Delete step" title="Delete (Delete)" onClick={remove}><Icon name="trash" /></button>
             </span>
           )}>
-            <InvalidContext.Provider value={report}><NamesContext.Provider value={template ? null : picker}>
+            <InvalidContext.Provider value={report}><FilesContext.Provider value={uploads}><NamesContext.Provider value={template ? null : picker}>
               <fieldset disabled={template} className="grid content-start gap-3 p-3.5 m-0 border-0 min-w-0">
                 <NodePanel key={`${node.path}${node.kind}`} sent={sent.byApi.get(node.path)} onSelect={select} node={node} src={code} apply={apply} onToggle={toggle} tab={apiTab} setTab={setApiTab} call={calls[matches.get(node.path)?.[0]]}
                   bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${uses[0]?.file || `${bp}_data.csv`}`), openParams: () => show('params') }} />
               </fieldset>
-            </NamesContext.Provider></InvalidContext.Provider>
+            </NamesContext.Provider></FilesContext.Provider></InvalidContext.Provider>
           </Panel></Resizable>
         )}
       </div>

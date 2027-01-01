@@ -18,6 +18,7 @@ export const GROUPS = [
     clearAutoHeaders: ['clearAutoHeaders();', 'Stop all auto headers', 'clearAutoHeaders();'],
     IterationAbortError: ["IterationAbortError('$0')", 'Stop the iteration: throw new IterationAbortError(reason)', "if (!session.orderId) throw new IterationAbortError('empty order');"],
     runScript:     ["runScript({ name: '$0', parameter, fn: (data, session) => {\n    \n} });", 'Run one BP', "runScript({\n    name: 'BP001', parameter, dataset,\n    fn: (data, session) => { … },\n});"],
+    loadFile:      ["loadFile(import.meta.resolve('./$0'))", 'A file to send in a request', "const photo = loadFile(import.meta.resolve('./photo.jpg'));   // at the top of the script\napi({ url: '/upload', method: 'POST', body: { note: 'x', photo } });"],
     loadCSV:       ["loadCSV(import.meta.resolve('./$0'))", 'Load CSV data', "const dataset = loadCSV(import.meta.resolve('./BP001_data.csv'));"],
   }],
   ['Dates', {

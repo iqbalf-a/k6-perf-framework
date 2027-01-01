@@ -13,6 +13,7 @@ import { Empty, FormDialog, Link, Notice, SideFilter, SideGroup, SideItem, TextI
 import { BpEditor, newScript } from './BpEditor.jsx';
 import { ChannelEditor } from './ChannelEditor.jsx';
 import { DataEditor } from './DataEditor.jsx';
+import { FileView } from './FileView.jsx';
 import { TransactionList } from './TransactionList.jsx';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
@@ -54,7 +55,7 @@ export function ScriptModule({ active, path, go }) {
     const code = copy
       ? renameBp(copy.code, copy.bp, name).replace(/^(\/\/ File: workspace\/scripts\/)[^/\n]*/, (_, head) => head + at)
       : newScript(at, name);
-    setCreating(null); open({ path: `${at}/${name}`, fresh: { code, importing } });
+    setCreating(null); open({ path: `${at}/${name}`, fresh: { code, importing, from: copy && { channel: copy.channel, bp: copy.bp } } });
   };
 
   const q = filter.trim().toLowerCase();
@@ -62,18 +63,19 @@ export function ScriptModule({ active, path, go }) {
   // Unsaved scripts are listed too.
   const unsaved = tabs.filter((t) => t.fresh).map((t) => ({ ...t, ...partsOf(t) })).filter((t) => !channels?.some((c) => c.channel === t.channel && c.bps.some((b) => b.bp === t.bp && b.script)));
   for (const c of new Set(unsaved.map((t) => t.channel))) if (!shown.some((x) => x.channel === c)) shown.unshift({ channel: c, bps: [], config: false });
+  const folderOf = (f) => channels?.find((c) => c.channel === f.channel)?.bps.find((b) => b.bp === f.bp);
   const item = (to, props) => <SideItem key={to} to={`script/${to}`} go={go} on={to === path.join('/')} dirty={tabs.some((t) => t.dirty && t.path === to)} {...props} />;
   const toggle = (key, open) => ({ open, onToggle: () => setFolds((f) => ({ ...f, [key]: !open })) });
   const scriptItem = (c, b) => {
-    const to = `${c}/${b.bp}`, inside = (p) => p.startsWith(`${to}/`);
-    const files = b.data.map((f) => item(`${to}/${f}`, { icon: 'file', label: f, depth: 2, onRemove: removable({ kind: 'data', channel: c, bp: b.bp, file: f }) }));
+    const to = `${c}/${b.bp}`, inside = (p) => p.startsWith(`${to}/`), names = [...b.data, ...b.files];
+    const files = names.map((f) => item(`${to}/${f}`, { icon: /\.(csv|dat)$/i.test(f) ? 'file' : 'clip', label: f, depth: 2, onRemove: removable({ kind: 'data', channel: c, bp: b.bp, file: f }) }));
     const open = folds[to] ?? inside(path.join('/'));      // its data file was opened from elsewhere
     return (
       <React.Fragment key={to}>
-        {item(b.script ? to : `${to}/${b.data[0]}`, {
+        {item(b.script ? to : `${to}/${names[0]}`, {
           icon: b.script ? 'code' : 'folder', label: b.bp, depth: 1, color: b.script && 'text-accent', on: b.script && to === path.join('/'),
           dirty: tabs.some((t) => t.dirty && (t.path === to || (!open && inside(t.path)))),
-          title: b.script ? `${b.bp}.js${files.length ? ` and ${files.length} data files` : ''}` : `${b.bp}, no script yet`,
+          title: b.script ? `${b.bp}.js${files.length ? ` and ${files.length} ${files.length > 1 ? 'files' : 'file'}` : ''}` : `${b.bp}, no script yet`,
           onRemove: removable({ kind: 'bp', channel: c, bp: b.bp }), ...(files.length > 0 && toggle(to, open)),
         })}
         {open && files}
@@ -97,7 +99,7 @@ export function ScriptModule({ active, path, go }) {
                 {open && (
                   <>
                     {unsaved.filter((t) => t.channel === c.channel).map((t) => item(t.path, { icon: 'code', label: t.bp, depth: 1, color: 'text-accent' }))}
-                    {c.bps.filter((b) => b.script || b.data.length).map((b) => scriptItem(c.channel, b))}
+                    {c.bps.filter((b) => b.script || ((b.data.length || b.files.length) && !unsaved.some((t) => t.channel === c.channel && t.bp === b.bp))).map((b) => scriptItem(c.channel, b))}
                   </>
                 )}
               </React.Fragment>
@@ -116,8 +118,8 @@ export function ScriptModule({ active, path, go }) {
         return (
           <div key={t.id} hidden={t !== current} className="h-full">
             {t.path === TRX ? <TransactionList {...props} />
-              : f.file ? <DataEditor {...props} bp={f.bp} file={f.file} />
-              : f.bp ? <BpEditor {...props} bp={f.bp} fresh={t.fresh} files={channels?.find((c) => c.channel === f.channel)?.bps.find((b) => b.bp === f.bp)?.data} onCopy={(code) => setCreating({ channel: from, copy: { code, bp: f.bp } })} onRename={(name) => rename(t, `${f.channel}/${name}`)} />
+              : f.file ? (/\.(csv|dat)$/i.test(f.file) ? <DataEditor {...props} bp={f.bp} file={f.file} /> : <FileView {...props} bp={f.bp} file={f.file} />)
+              : f.bp ? <BpEditor {...props} bp={f.bp} fresh={t.fresh} files={folderOf(f)?.data} uploads={folderOf(f)?.files} onCopy={(code) => setCreating({ channel: from, copy: { code, channel: f.channel, bp: f.bp } })} onRename={(name) => rename(t, `${f.channel}/${name}`)} />
                 : <ChannelEditor {...props} onNew={(importing) => setCreating({ channel: f.channel, importing })} />}
           </div>
         );

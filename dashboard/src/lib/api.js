@@ -17,6 +17,10 @@ export const postJson = (url, body = {}) => request(url, {
   method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
 });
 export const sendDelete = (url) => request(url, { method: 'DELETE' });
+/* A file for the folder of a BP script. → { file, path, size, type } */
+export const uploadFile = ({ channel, bp, overwrite }, file) => request(`/api/scripts/files?${new URLSearchParams({ channel, bp, file: file.name, ...(overwrite && { overwrite: 1 }) })}`, {
+  method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: file,
+});
 export const uploadCsv = (file) => {
   const fd = new FormData();
   fd.append('csvFile', file);

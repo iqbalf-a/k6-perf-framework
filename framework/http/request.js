@@ -7,6 +7,7 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
 import { check } from 'k6';
+import { bodyText, encodeBody } from './body.js';
 import { buildHeaders, removeHeader } from './headers.js';
 import { api_duration } from '../core/metrics.js';
 import { getSession } from '../core/session.js';
@@ -41,18 +42,6 @@ function fullUrl(url) {
     return runState.baseUrl.replace(/\/$/, '') + url;
 }
 
-const isPlainObject = (v) => v !== null && typeof v === 'object' && !(v instanceof ArrayBuffer) && !ArrayBuffer.isView(v);
-// Body contains http.file() → k6 sends it as multipart and sets Content-Type itself.
-const hasFile = (body) => isPlainObject(body) && Object.values(body).some(v => isPlainObject(v) && 'filename' in v && 'content_type' in v);
-
-// Object + JSON Content-Type → JSON. Without this k6 sends it as a form (a=1&b=2) while
-// the header claims JSON. For forms, k6 does the encoding.
-function encodeBody(body, headers) {
-    if (!isPlainObject(body) || hasFile(body)) return body;
-    const type = Object.keys(headers).find(h => h.toLowerCase() === 'content-type');
-    return type && /json/i.test(headers[type]) ? JSON.stringify(body) : body;
-}
-
 export function prepareRequest(request, defaultTransaction) {
     const {
         body = null,
@@ -72,7 +61,12 @@ export function prepareRequest(request, defaultTransaction) {
         : (method === 'OPTIONS' ? [200, 204] : [200]);
 
     const finalHeaders = buildHeaders(method, headers);
-    if (hasFile(body)) removeHeader(finalHeaders, 'Content-Type');
+    const sent = encodeBody(body, finalHeaders);
+    if (sent.contentType !== undefined) {
+        const own = Object.keys(headers).some(h => h.toLowerCase() === 'content-type');
+        if (sent.contentType === null || !own) removeHeader(finalHeaders, 'Content-Type');
+        if (sent.contentType && !own) finalHeaders['Content-Type'] = sent.contentType;
+    }
     excludeHeaders.forEach(h => removeHeader(finalHeaders, h));
     if (method === 'OPTIONS') {
         removeHeader(finalHeaders, 'Authorization');
@@ -91,7 +85,7 @@ export function prepareRequest(request, defaultTransaction) {
     return {
         name, url, cleanUrl, path, method, transaction, expected, expectBody, extract,
         debug  : debug || DEBUG_ALL,
-        body   : method === 'OPTIONS' ? null : encodeBody(body, finalHeaders),
+        body   : method === 'OPTIONS' ? null : sent.body,
         headers: finalHeaders,
         params : { headers: finalHeaders, tags, responseCallback: responseCallbackFor(expected), ...timeoutParam(timeout, runState.timeout) },
     };
@@ -103,7 +97,7 @@ export function debugRequest(p) {
         `URL     : ${p.url}`,
         `Method  : ${p.method}`,
         `Headers : ${JSON.stringify(p.headers, null, 2)}`,
-        `Body    : ${p.body || '(none)'}`,
+        `Body    : ${bodyText(p.body) || '(none)'}`,
     ]));
 }
 
@@ -147,7 +141,7 @@ export function handleResponse(p, res, { batch = false } = {}) {
     if (inspectActive) {
         emitInspect({
             tx: p.transaction, api: p.name, method: p.method, url: p.url, ...(batch && { batch }),
-            reqHeaders: p.headers, reqBody: clipBody(p.body),
+            reqHeaders: p.headers, reqBody: clipBody(bodyText(p.body)),
             status: res.status, ok: isSuccess, bodyOk, duration: Math.round(duration),
             resHeaders: res.headers, resBody: clipBody(res.body), ...(res.error && { error: res.error }),
             init: Boolean(runState.visited), saved: p.extract.map(e => e.name),
@@ -166,7 +160,7 @@ export function handleResponse(p, res, { batch = false } = {}) {
             api: p.name, url: p.url, method: p.method,
             status: res.status, duration, transaction: p.transaction,
             vu: __VU, iter: __ITER,
-            request : { headers: redactKeys(p.headers), body: redactBody(p.body, MAX_LOKI_BODY) },
+            request : { headers: redactKeys(p.headers), body: redactBody(bodyText(p.body), MAX_LOKI_BODY) },
             response: { headers: redactKeys(res.headers), body: redactBody(res.body, MAX_LOKI_BODY), error: res.error },
         }));
     }

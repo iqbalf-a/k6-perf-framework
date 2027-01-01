@@ -55,6 +55,12 @@ export function listResults(dir) {
   }).sort((a, b) => b.mtime - a.mtime);
 }
 
+/* The last `max` results of one scenario & mode, oldest first. summary null = its CSV has not been read yet. */
+export function trendOf(dir, { scenario, mode }, max = 100) {
+  return listResults(dir).filter((r) => r.scenario === scenario && r.mode === mode).slice(0, max).reverse()
+    .map((r) => { const summary = readSummary(dir, r.name); return { name: r.name, path: r.path, at: r.mtime, summary: summary && 'reqs' in summary ? summary : null }; });
+}
+
 /* Figures per transaction from the last run with the same scenario & mode, or null. */
 export function previousRun(dir, scenario, mode) {
   for (const r of listResults(dir)) {

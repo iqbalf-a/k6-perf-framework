@@ -14,14 +14,15 @@ import { createScheduledRuns, wallClock } from '../lib/scheduledRuns.js';
 import { createTrash } from '../lib/trash.js';
 import { machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
-import { describeCsv, fromAnalysis, fromRun, listResults, previousRun, readSummary, slaMode, writeSummary } from '../lib/runSummary.js';
-import { isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, searchScripts, swapSleep } from '../lib/scriptFiles.js';
+import { describeCsv, fromAnalysis, fromRun, listResults, previousRun, readSummary, slaMode, trendOf, writeSummary } from '../lib/runSummary.js';
+import { describeUpload, isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, saveUpload, searchScripts, swapSleep } from '../lib/scriptFiles.js';
 import { transactionsPerIteration } from '../src/lib/scriptTree.js';
 import {
   cleanBpName, cleanScenarioName, generateScenarioSource, loadPlan, normalizeScenario, parseScenarioSource, toInt,
 } from '../shared/scenario.js';
 
 const MODES = ['testhit', 'loadtest', 'stress', 'spike'];
+const SENT = Symbol('the response was already sent');
 const INSPECT_PREFIX = '_inspect'; // temporary scenario for script tests, never listed
 
 const cleanTag = (s) => String(s || '').trim().replace(/[^a-zA-Z0-9._:-]/g, '');
@@ -111,7 +112,7 @@ export function createRunnerRouter(root, { presence }) {
     if (req.user.open && !isLocalRequest(req)) {
       return res.status(403).json({ error: 'Scripts, CSV data, and parameters can only be opened from the computer running the dashboard, at http://localhost. To open them from other computers, enable sign-in first.' });
     }
-    try { return res.json(await action(req)); }
+    try { const out = await action(req); return out === SENT ? res : res.json(out); }
     catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Could not access the file: ${err.message}` }); }
   };
 
@@ -223,6 +224,16 @@ export function createRunnerRouter(root, { presence }) {
   router.post('/api/scripts/config', scriptAccess((req) => saveConfig(SCRIPTS_DIR, req.body || {})));
   router.get('/api/scripts/data', scriptAccess((req) => readData(SCRIPTS_DIR, req.query)));
   router.post('/api/scripts/data', express.json({ limit: '50mb' }), scriptAccess((req) => saveData(SCRIPTS_DIR, req.body || {})));
+  // Files that requests send. The content is the raw request body, so it needs no form parsing.
+  router.post('/api/scripts/files', express.raw({ type: 'application/octet-stream', limit: '50mb' }), scriptAccess((req) => saveUpload(SCRIPTS_DIR, { ...req.query, overwrite: req.query.overwrite === '1' }, req.body)));
+  router.get('/api/scripts/files', scriptAccess((req) => { const { at, ...info } = describeUpload(SCRIPTS_DIR, req.query); return info; }));
+  // Never shown as a page: an HTML or SVG file would run its scripts with the session of the viewer.
+  router.get('/api/scripts/files/content', (req, res) => scriptAccess((q) => {
+    const { at, type } = describeUpload(SCRIPTS_DIR, q.query);
+    res.set({ 'Content-Type': type, 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; sandbox", 'Cache-Control': 'no-store' });
+    res.attachment(q.query.file).type(type);
+    return new Promise((done, failed) => res.sendFile(at, { dotfiles: 'allow', cacheControl: false }, (e) => (e && !res.headersSent ? failed(e) : done(SENT))));
+  })(req, res));
   router.get('/api/scripts/search', scriptAccess((req) => searchScripts(SCRIPTS_DIR, req.query)));
   router.get('/api/scripts/transactions', scriptAccess(() => listTransactions(SCRIPTS_DIR)));
   router.post('/api/scripts/ping', scriptAccess(async (req) => {
@@ -257,6 +268,10 @@ export function createRunnerRouter(root, { presence }) {
 
   // ── Test results (CSVs in results/) with their summaries ────────────────────
   router.get('/api/results', (req, res) => res.json({ results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })) }));
+
+  router.get('/api/results/trend', (req, res) => res.json({
+    runs: trendOf(RESULTS_DIR, { scenario: req.query.scenario, mode: req.query.mode }).filter((r) => r.name !== writing),
+  }));
 
   // ── Run a scenario. Its log & statistics are followed through /api/run/live ───
   function toJob(q, user) {

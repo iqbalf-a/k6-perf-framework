@@ -13,9 +13,9 @@ Both change the same file, so you can switch at any time. A change in the Tree o
 
 ## Deleting a Script
 
-Point at a script, CSV file, or channel in the list on the left, then click the trash icon at the end of its row. On the selected row the icon is always visible. Scenarios are deleted the same way in the **Scenarios** module.
+Point at a script, CSV data, another file, or a channel in the list on the left, then click the trash icon at the end of its row. On the selected row the icon is always visible. Scenarios are deleted the same way in the **Scenarios** module.
 
-- Deleting a script moves its entire BP folder, including its CSV data. Deleting a channel moves every script in it.
+- Deleting a script moves its entire BP folder, including its CSV data and other files. Deleting a channel moves every script in it.
 - Before deleting, the dashboard lists the scenarios and other scripts that still use it.
 - You can bring back what you just deleted with **Restore**, or at any time through **Recently deleted** below the list.
 
@@ -62,6 +62,17 @@ After a test, **Not run** marks an If, Loop, or option whose requests were not s
 - **Body** holds an object or JSON, without `${ }`: `{ id: session.orderId, qty: 2 }`.
 - Click **{ }** in a URL, header value, or Body field to choose a value without writing code: dates, unique numbers, random numbers or text, UUIDs, extracted values, CSV columns, and parameters. A sample is shown right away, and the import is added for you. In Body, place the cursor in the value you want to replace first.
 - The BP name, CSV data, and the **Once per VU** section (`init`) are set in the top row.
+
+## Uploading Files
+
+To send a file such as a photo or a PDF, select the request, open **Body**, and choose how it is sent:
+
+- **Form with files** works like an upload form in the browser. Add the text fields and the files, and give each one the field name the API expects.
+- **File only** sends nothing but the content of one file, for example to an upload address from a storage service.
+
+Under **Add file** or **Choose a file**, pick a file that is already in the folder of the script, or **From this computer…** to add one (50 MB at most). The file is stored next to the script and listed under it on the left, where you can view, download, replace, and delete it. **Copy to new script** takes the files along.
+
+Every VU keeps its own copy of the file in memory, so use small files for tests with many VUs. For the code, see [Sending files](./reference#sending-files).
 
 ## Parameters
 

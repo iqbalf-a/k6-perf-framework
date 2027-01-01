@@ -7,9 +7,12 @@ import { BTN, BTN_OUTLINE, cx, INPUT } from '../lib/ui.js';
 import { useResults, useTabs } from '../lib/useTabs.js';
 import { Icon } from '../components/Icon.jsx';
 import { ResultItems, resultId } from '../components/Lists.jsx';
-import { Empty, Main, Modal, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
+import { Empty, Main, Modal, Notice, SideFilter, SideGroup, SideItem, Workspace } from '../components/common.jsx';
+import { trendGroups } from '../lib/trend.js';
 import { ResultView } from './ResultView.jsx';
+import { TrendView } from './TrendView.jsx';
 
+const isTrend = (t) => !t.data && /^trend(\/|$)/.test(t.path);
 const cleanId = (name) => name.split(/[\\/]/).pop().replace(/\.csv$/i, '');
 
 /* All test result CSVs: open one, and compare it with another. */
@@ -20,9 +23,11 @@ export function AnalysisModule({ active, path, go }) {
   const [opening, setOpening] = React.useState(false);
   const [marks, setMarks] = React.useState({});     // tab id → name of its baseline result
   const find = (id) => list?.find((r) => resultId(r) === id);
-  const { tabs, current, open, bar } = useTabs({ module: 'analysis', path: path.join('/'), active, go, fallback: list?.[0] && resultId(list[0]),
-    labelOf: (t) => { const r = !t.data && find(t.path); return r ? fmtDay(r.mtime) : t.path; } });
-  const items = bar((t) => ({ icon: 'chart', title: t.path, live: find(t.path)?.running }));
+  const groups = React.useMemo(() => trendGroups(list || []), [list]);
+  const groupOf = (t) => (t.path === 'trend' ? groups.find((g) => g.count > 1) || groups[0] : groups.find((g) => `trend/${g.id}` === t.path));
+  const { tabs, current, open, rename, bar } = useTabs({ module: 'analysis', path: path.join('/'), active, go, fallback: list?.[0] && resultId(list[0]),
+    labelOf: (t) => { if (isTrend(t)) return `Trend ${groupOf(t)?.scenario || ''}`; const r = !t.data && find(t.path); return r ? fmtDay(r.mtime) : t.path; } });
+  const items = bar((t) => ({ icon: isTrend(t) ? 'trend' : 'chart', title: t.path, live: find(t.path)?.running }));
 
   const q = filter.trim().toLowerCase();
   const shown = (list || []).filter((r) => `${r.name} ${fmtDay(r.mtime)}`.toLowerCase().includes(q));
@@ -38,14 +43,24 @@ export function AnalysisModule({ active, path, go }) {
           {q && list?.length > 0 && shown.length === 0 && <p className="m-0 px-3 text-muted">Not found.</p>}
           <ResultItems list={shown} current={current?.path} go={go} sub={(r) => (mark && r.name === mark ? `Baseline, ${r.scenario || r.name}` : null)} />
         </div>
+        {groups.length > 0 && <div className="shrink-0 border-t border-border py-1"><SideItem to="analysis/trend" go={go} icon="trend" label="Trends" title="Results of the same scenario, run after run" on={Boolean(current && isTrend(current))} /></div>}
       </>
     )}>
       {tabs.map((t) => {
+        if (isTrend(t)) {
+          const group = groupOf(t);
+          return (
+            <div key={t.id} hidden={t !== current} className="h-full">
+              {group ? <TrendView tabs={items} active={active && t === current} group={group} groups={groups} go={go}
+                onGroup={(id) => { const to = `trend/${id}`; if (tabs.some((x) => x.path === to)) go(`analysis/${to}`); else rename(t, to); }} /> : <Main tabs={items}>{list && <Empty title="No results for this trend">The results may have been deleted.</Empty>}</Main>}
+            </div>
+          );
+        }
         const item = t.data ? null : find(t.path);
         return (
           <div key={t.id} hidden={t !== current} className="h-full">
             {t.data || item
-              ? <ResultView tabs={items} active={active && t === current} item={item} data={t.data} name={t.path} list={list || []} onReference={(name) => setMarks((m) => ({ ...m, [t.id]: name }))} onLoaded={reload} />
+              ? <ResultView tabs={items} active={active && t === current} item={item} data={t.data} name={t.path} list={list || []} onTrend={item?.scenario && (() => go(`analysis/trend/${item.scenario}/${item.mode}`))} onReference={(name) => setMarks((m) => ({ ...m, [t.id]: name }))} onLoaded={reload} />
               : <Main tabs={items}>{list && <Empty title="This result is not in the results folder" actions={<button type="button" className={BTN_OUTLINE} onClick={() => setOpening(true)}>Open another CSV</button>}>{t.path}.csv may have been moved or deleted.</Empty>}</Main>}
           </div>
         );

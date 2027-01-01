@@ -1,14 +1,13 @@
-/* Deletes scripts, CSV data, channels, and scenarios from the dashboard. Files are not erased,
+/* Deletes scripts, CSV data & other files, channels, and scenarios from the dashboard. Files are not erased,
    only moved to .studio/trash/<id>/ so they can be restored. */
 import fs from 'fs';
 import path from 'path';
 import { randomUUID } from 'crypto';
-import { csvFiles } from '../src/lib/scriptTree.js';
-import { checkName, fail, listScripts, read } from './scriptFiles.js';
+import { usedFiles } from '../src/lib/scriptTree.js';
+import { checkName, DATA_FILE, fail, isUploadName, listScripts, read } from './scriptFiles.js';
 
 const ID = /^\d+-[0-9a-f]{8}$/;
 const SCENARIO = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/;
-const DATA = /^[^\\/:*?"<>|]+\.(csv|dat)$/i;
 
 /* root = repo folder. */
 export function createTrash(root) {
@@ -26,7 +25,7 @@ export function createTrash(root) {
     if (kind === 'channel') return { target: { kind, channel }, at: path.join(SCRIPTS, channel) };
     checkName('BP name', bp);
     if (kind === 'bp') return { target: { kind, channel, bp }, at: path.join(SCRIPTS, channel, bp) };
-    if (kind !== 'data' || typeof file !== 'string' || !DATA.test(file)) throw fail(400, 'Invalid file to delete.');
+    if (kind !== 'data' || typeof file !== 'string' || !(DATA_FILE.test(file) || isUploadName(file))) throw fail(400, 'Invalid file to delete.');
     return { target: { kind, channel, bp, file }, at: path.join(SCRIPTS, channel, bp, file) };
   }
   const show = (at) => path.relative(root, at).split(path.sep).join('/');
@@ -57,7 +56,7 @@ export function createTrash(root) {
         if (!script || (same && (t.kind === 'channel' || (t.kind === 'bp' && bp === t.bp)))) continue;
         const code = read(path.join(SCRIPTS, channel, bp, `${bp}.js`)) || '';
         const paths = [`/${t.channel}/${t.bp ? `${t.bp}/` : ''}`, ...(same && t.bp ? [`../${t.bp}/`] : [])].map((p) => p + (t.file || ''));
-        const used = (t.kind === 'data' && same && bp === t.bp) ? csvFiles(code).includes(t.file) : (code.match(/(['"`])[^'"`\n]*\1/g) || []).some((s) => paths.some((p) => s.includes(p)));
+        const used = (t.kind === 'data' && same && bp === t.bp) ? usedFiles(code).includes(t.file) : (code.match(/(['"`])[^'"`\n]*\1/g) || []).some((s) => paths.some((p) => s.includes(p)));
         if (used) out.scripts.push(`${channel}/${bp}`);
       }
     }

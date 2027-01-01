@@ -4,7 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { parseTable } from '../shared/csv.js';
 import { moduleError } from '../src/lib/scriptTemplate.js';
-import { transactionNames, usesBaseUrl } from '../src/lib/scriptTree.js';
+import { fileSources, transactionNames, usesBaseUrl } from '../src/lib/scriptTree.js';
 import { csvUses } from '../src/lib/params.js';
 import { baseUrlOf, read } from './scriptFiles.js';
 
@@ -23,6 +23,9 @@ export function checkBps(scriptsDir, bps) {
     const syntax = moduleError(code);
     if (syntax) out.problem = `${m[3]} is invalid: ${syntax}`;
     else if (!new RegExp(`export\\s+function\\s+${bp.fn}\\b`).test(code)) out.problem = `function ${bp.fn} does not exist in ${m[3]}`;
+
+    const lost = fileSources(code).find(({ file }) => !fs.existsSync(path.join(dir, file)));
+    if (!out.problem && lost) out.problem = `file ${lost.file} not found`;
 
     out.transactions = transactionNames(code);
     out.csvs = csvUses(code).map(({ columns, ...use }) => {

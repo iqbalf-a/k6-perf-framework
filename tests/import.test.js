@@ -158,3 +158,13 @@ test('stable path: ids become {id}, the same in the framework and the generator'
     };
     for (const [path, want] of Object.entries(cases)) { assert.equal(stablePath(path), want); assert.equal(uiStablePath(path), want); }
 });
+
+test('import: a recorded upload keeps its text fields and names the files to add', () => {
+    const { requests } = parseImport("curl 'https://x.test/documents' -F 'type=ID' -F 'photo=@/home/me/card.jpg' -F 'customer=1042'");
+    const { steps, notes } = buildSteps(requests, findLinks(requests), { bpName: 'BP1' });
+    const [a] = steps[0].apis;
+    assert.match(a.body, /type: 'ID'/);
+    assert.match(a.body, /customer: '1042'/);
+    assert.doesNotMatch(a.body + a.headers, /boundary|photo/i);
+    assert.ok(notes.some((n) => /\/documents uploads card\.jpg in field photo\. .*Form with files/.test(n)), notes.join());
+});

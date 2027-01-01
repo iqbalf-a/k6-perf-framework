@@ -27,8 +27,10 @@ export const Legend = ({ items }) => items.map((s) => (
    times  : epoch ms, shared time axis · origin : test start (label = offset, same as the Time Filter)
    clock  : show the time of day in the tooltip; false when times are already offsets
    series : [{ label, data, color, stepped?, dash? }], data aligned with times
+   labels, hints : instead of the time axis, one label per point (and its tooltip title); every point is drawn
+   onPick : called with the index of the clicked point
    note   : small caption to the right of the title (e.g. the unit) */
-export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, clock = true, note, className }) {
+export const ChartPanel = React.memo(function ChartPanel({ title, times, origin, series, unit = '', digits = 2, clock = true, labels, hints, onPick, note, className }) {
   const canvasRef = React.useRef(null);
   const chartRef = React.useRef(null);
   const [showAll, setShowAll] = React.useState(false);
@@ -40,7 +42,9 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
   // or theme change; important for live charts that grow every 2 seconds.
   const shape = visible.map((s) => `${s.label}|${s.color}`).join('\n');
   const latest = React.useRef(null);
-  latest.current = { visible, times };
+  latest.current = { visible, times, hints, onPick };
+  const axis = () => labels || times.map((t) => fmtOffset(t - origin));
+  const discrete = Boolean(labels);
 
   React.useEffect(() => {
     const { visible, times } = latest.current;
@@ -51,13 +55,13 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     const chart = new ChartJs(canvasRef.current, {
       type: 'line',
       data: {
-        labels: times.map((t) => fmtOffset(t - origin)),
+        labels: axis(),
         datasets: visible.map((s) => {
           const color = resolveColor(s.color, css);
           return {
             label: s.label, data: s.data, borderColor: color,
             backgroundColor: color.startsWith('#') ? `${color}26` : color.replace(')', ' / .15)'), // 15% for the area
-            borderWidth: 2, ...(s.dash && { borderDash: [5, 4] }), pointRadius: alone, pointHoverRadius: 4,
+            borderWidth: 2, ...(s.dash && { borderDash: [5, 4] }), pointRadius: discrete && !s.dash ? 3.5 : alone, ...(discrete && { pointBackgroundColor: color, pointBorderColor: v('--surface'), pointBorderWidth: 1.5 }), pointHoverRadius: 4,
             pointHoverBackgroundColor: color, pointHoverBorderColor: v('--surface'), pointHoverBorderWidth: 2,
             stepped: !!s.stepped, fill: single, spanGaps: true,
           };
@@ -66,6 +70,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
       options: {
         responsive: true, maintainAspectRatio: false, animation: false,
         interaction: { mode: 'index', intersect: false },
+        ...(discrete && { layout: { padding: { top: 6, right: 6 } }, onClick: (e, items) => items[0] && latest.current.onPick?.(items[0].index), onHover: (e, items) => { e.native.target.style.cursor = items.length && latest.current.onPick ? 'pointer' : ''; } }),
         plugins: {
           tooltip: {
             backgroundColor: v('--surface-2'), borderColor: v('--border'), borderWidth: 1, padding: 10,
@@ -73,7 +78,7 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
             usePointStyle: true, boxWidth: 8, boxHeight: 8, boxPadding: 4,
             itemSort: (a, b) => (b.parsed.y ?? -1) - (a.parsed.y ?? -1),
             callbacks: {
-              title: ([it]) => (it ? `+${it.label}${clock ? ` · ${fmtTime(latest.current.times[it.dataIndex])}` : ''}` : ''),
+              title: ([it]) => (!it ? '' : discrete ? latest.current.hints[it.dataIndex] : `+${it.label}${clock ? ` · ${fmtTime(latest.current.times[it.dataIndex])}` : ''}`),
               label: (c) => ` ${c.dataset.label}: ${c.parsed.y == null ? '-' : c.parsed.y.toFixed(digits)}${unit}`,
               labelColor: (c) => ({ borderColor: c.dataset.borderColor, backgroundColor: c.dataset.borderColor }),
               labelPointStyle: () => ({ pointStyle: 'circle', rotation: 0 }),
@@ -88,15 +93,15 @@ export const ChartPanel = React.memo(function ChartPanel({ title, times, origin,
     });
     chartRef.current = chart;
     return () => { chartRef.current = null; chart.destroy(); };
-  }, [shape, origin, unit, digits, clock, theme]);
+  }, [shape, origin, unit, digits, clock, discrete, theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     const { data } = chartRef.current;
     if (data.datasets.every((d, i) => d.data === visible[i].data)) return; // just created
-    data.labels = times.map((t) => fmtOffset(t - origin));
+    data.labels = axis();
     data.datasets.forEach((d, i) => { d.data = visible[i].data; });
     chartRef.current.update('none');
-  }, [visible, times, origin]);
+  }, [visible, times, origin]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Few series: legend in the title row. Many: below the chart.
   const inTitle = series.length > 1 && series.length <= 3;

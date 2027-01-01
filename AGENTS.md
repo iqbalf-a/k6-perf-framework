@@ -53,6 +53,8 @@ npm test                                          # Unit tests (node --test)
   - `src/lib/runs.js` — state of the running test & script test, used by every module
   - `src/lib/useFileDoc.js` — open, change, undo, and save one `workspace/` file
   - `src/lib/compare.js` — rating rules when comparing two results
+  - `src/lib/trend.js` — results of one scenario run after run; the screen is `src/modules/TrendView.jsx` (`/analysis/trend/<scenario>/<mode>`)
+  - `src/components/BodyFields.jsx` — Body tab of a request, including files (`loadFile`); the file page is `src/modules/FileView.jsx`. Bodies are encoded in `framework/http/body.js`
   - `src/lib/dataRule.js` — reads & writes `dataRule` in scripts, and checks whether there are enough rows; the rules are in `framework/data/dataRule.js` (used by engine & dashboard)
   - `src/lib/params.js` — BP parameters (`runScript({ params })`): the list in the Parameters tab, reading & writing their code, and the CSV files a script uses. Parameter types are in `framework/data/params.js` (used by engine & dashboard); for a new type, also add it to `TYPES` here and its fields in `src/components/ParamFields.jsx`
   - `src/lib/report.js` — single-file HTML report of the Analysis module (SVG charts, no external files)
@@ -84,11 +86,13 @@ Except `/api/me`, `/api/login`, and `/api/setup`, all require sign-in when it is
 - `GET /api/scripts` — List channels, BPs, and CSV files
 - `GET /api/scripts/source`, `POST /api/scripts` — Open & save a script file (without sign-in, every `/api/scripts/*` for file content only works from the computer running the dashboard)
 - `GET|POST /api/scripts/config`, `GET|POST /api/scripts/data` — `parameter.config.js` & CSV data
+- `GET|POST /api/scripts/files`, `GET /api/scripts/files/content` — Files that requests send (photos, PDFs): details, upload (raw body), and download
 - `GET /api/scripts/search?q=` — Lines containing that text in all scripts & `parameter.config.js`
 - `GET /api/scripts/transactions` — All transactions of every script (`listTransactions`)
 - `GET|POST /api/trash`, `GET /api/trash/check`, `POST /api/trash/:id/restore` — Recently deleted items, delete, usage check, and restore (same access as script content)
 - `POST /api/scripts/ping` — Test the connection to `BASE_URL`
 - `GET /api/bp-catalog` — BPs + functions available to scenarios
+- `GET /api/results/trend?scenario=&mode=` — Summaries of the results of one scenario and mode, oldest first
 - `GET /api/results` — List test result CSVs + their summaries
 - `POST /api/run` — Run a scenario. `queue: true` = join the queue when k6 is busy (`lib/queue.js`, in memory only)
 - `POST /api/schedules` — Run at a set time: same body as `/api/run`, plus `time` and `date` or `days`. `POST /api/schedules/:id` `{ paused }`, `DELETE /api/schedules/:id` (owner or admin)

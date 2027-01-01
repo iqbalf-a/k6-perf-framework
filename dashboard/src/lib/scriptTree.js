@@ -208,7 +208,7 @@ function parser(src, T) {
   function apiObject(open) {
     const obj = object(open);
     for (const it of obj.items) {
-      if (it.key === 'headers' && isObject(it.value)) it.object = object(it.value.a);
+      if ((it.key === 'headers' || it.key === 'body') && isObject(it.value)) it.object = object(it.value.a);
       if (it.key === 'extract' && isArray(it.value)) {
         it.array = list(it.value.a);
         it.array.items.forEach((e) => { if (isObject(e)) e.object = object(e.a); });
@@ -406,17 +406,21 @@ export const dataNames = (src) => [...new Set(references(src, 'data').map((r) =>
 
 const codeTokens = (src) => lex(src).tokens.filter((t) => t.t !== 'comment');
 
-/* CSV files loaded by the script: const stock = loadCSV(import.meta.resolve('./stock.csv')) → [{ id: 'stock', file: 'stock.csv' }] */
-export function csvSources(src) {
+/* Files loaded by the script: const stock = loadCSV(import.meta.resolve('./stock.csv')) → [{ id: 'stock', file: 'stock.csv' }] */
+function sourcesOf(src, loader) {
   let T;
   try { T = codeTokens(src); } catch { return []; }
   return T.flatMap((tok, i) => {
-    if (tok.v !== 'loadCSV' || T[i + 1]?.v !== '(') return [];
+    if (tok.v !== loader || T[i + 1]?.v !== '(') return [];
     const file = T.slice(i + 2, i + 10).find((t) => t.t === 'str');
     return file ? [{ id: T[i - 1]?.v === '=' && T[i - 2]?.t === 'id' ? T[i - 2].v : null, file: literal(file.v).replace(/^\.\//, '') }] : [];
   });
 }
+export const csvSources = (src) => sourcesOf(src, 'loadCSV');
 export const csvFiles = (src) => [...new Set(csvSources(src).map((s) => s.file))];
+/* Files sent in requests: const photo = loadFile(import.meta.resolve('./photo.jpg')) */
+export const fileSources = (src) => sourcesOf(src, 'loadFile');
+export const usedFiles = (src) => [...new Set([...csvSources(src), ...fileSources(src)].map((s) => s.file))];
 
 /* Is there an api({ url: '/…' }) that uses the channel BASE_URL? */
 export function usesBaseUrl(src) {
@@ -798,21 +802,50 @@ export function setCsv(src, root, on, file) {
   return addCsvSource(code, 'dataset', file);
 }
 /* A `const id = loadCSV(…)` line after the imports, when missing. */
-export function addCsvSource(src, id, file) {
+export const addCsvSource = (src, id, file) => addSource(src, id, file, 'loadCSV');
+function addSource(src, id, file, loader) {
   let code = src;
   if (!new RegExp(`^const ${id.replace(/\$/g, '\\$')}\\s*=`, 'm').test(code)) {
-    // Below the last loadCSV, or after the imports.
-    const other = [...code.matchAll(/^const [\w$]+\s*=\s*loadCSV\(.*$/gm)].at(-1);
+    // Below the last loadCSV / loadFile, or after the imports.
+    const other = [...code.matchAll(/^const [\w$]+\s*=\s*load(?:CSV|File)\(.*$/gm)].at(-1);
     const after = other || [...code.matchAll(/^import\b[\s\S]*?(['"])[^'"\n]*\1;?[ \t]*\r?$/gm)].at(-1);
     const at = after ? after.index + after[0].length : 0;
-    code = `${code.slice(0, at)}${other ? '\n' : '\n\n'}const ${id} = loadCSV(import.meta.resolve(${quote(`./${file}`)}));${code.slice(at)}`;
+    code = `${code.slice(0, at)}${other ? '\n' : '\n\n'}const ${id} = ${loader}(import.meta.resolve(${quote(`./${file}`)}));${code.slice(at)}`;
   }
-  return ensureImport(code, ['loadCSV']);
+  return ensureImport(code, [loader]);
 }
+
+/* Use a file as a value. write(id) → the code in which the value is that name.
+   The same file is loaded once; a file that is no longer used is not loaded anymore. */
+export function useFile(src, file, write) {
+  const before = fileSources(src), known = before.find((s) => s.file === file && s.id);
+  let id = known?.id;
+  if (!id) {
+    const taken = new Set(codeTokens(src).filter((t) => t.t === 'id').map((t) => t.v));
+    const words = file.replace(/\.[^.]+$/, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+    const base = words.map((w, i) => (i ? w[0].toUpperCase() : w[0].toLowerCase()) + w.slice(1)).join('').replace(/^(?=\d|$)/, 'file');
+    const reserved = (n) => { try { new Function(`"use strict"; const ${n} = 1;`); return false; } catch { return true; } };
+    id = reserved(base) ? `${base}File` : base;
+    for (let i = 2; taken.has(id); i++) id = `${base}${i}`;
+  }
+  const code = write(id);
+  return dropUnusedFiles(known ? code : addSource(code, id, file, 'loadFile'));
+}
+/* Is this variable read anywhere, also inside `${…}` or a disabled step? Its declaration and object
+   keys with the same name do not count. */
+function isRead(src, id) {
+  const word = new RegExp(`(?<![\\w$.])${id.replace(/\$/g, '\\$')}(?![\\w$])`), T = lex(src).tokens;
+  const code = T.filter((t) => t.t !== 'comment');
+  return T.some((t) => t.t === 'comment' && /^\/\/[~|]/.test(t.v) && word.test(t.v))
+    || code.some((t, i) => (t.t === 'tpl' ? word.test(t.v)
+      : t.t === 'id' && t.v === id && code[i - 1]?.v !== '.' && code[i - 1]?.v !== 'const' && !(code[i + 1]?.v === ':' && ['{', ','].includes(code[i - 1]?.v))));
+}
+export const dropUnusedFiles = (src) => fileSources(src).reduce((code, s) => (!s.id || isRead(code, s.id) ? code
+  : code.replace(new RegExp(`\\n?^const ${s.id.replace(/\$/g, '\\$')}\\s*=.*\\r?\\n`, 'm'), '')), src);
 /* Remove `const id = loadCSV(…)` that is no longer used. */
 export function dropCsvSource(src, id) {
   const name = id.replace(/\$/g, '\\$');
-  const rest = src.replace(new RegExp(`^const ${name}\\s*=.*$`, 'm'), '').replace(/\/\/.*$/gm, '');
+  const rest = src.replace(new RegExp(`^const ${name}\\s*=.*$`, 'm'), '').replace(/\/\/(?![~|]).*$/gm, '');
   if (new RegExp(`(?<![\\w$.])${name}(?![\\w$])`).test(rest)) return src;
   return src.replace(new RegExp(`\\n?^const ${name}\\s*=.*\\r?\\n`, 'm'), '');
 }

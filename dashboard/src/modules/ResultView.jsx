@@ -56,7 +56,7 @@ function rankBy(rows, key) {
 
 /* One test result. item = a row of /api/results (read from its path); data = an uploaded
    CSV. The baseline (another result) and time range apply to every section. */
-export function ResultView({ tabs, active, item, data, name, list, onReference, onLoaded }) {
+export function ResultView({ tabs, active, item, data, name, list, onTrend, onReference, onLoaded }) {
   const [base, setBase] = React.useState(data || null);
   const [ref, setRef] = React.useState(null);             // { name, label, base }
   const [range, setRange] = React.useState(NO_RANGE);
@@ -160,13 +160,14 @@ export function ResultView({ tabs, active, item, data, name, list, onReference, 
     <>
       {loading && <span role="status" className="text-muted whitespace-nowrap">{loading}</span>}
       <label className="flex items-center gap-2 text-muted whitespace-nowrap">Compare with
-        <select className={cx(SELECT, '!h-8 !w-[250px]')} value={ref?.name || ''} disabled={!base || Boolean(loading)} onChange={(e) => pickRef(e.target.value)}>
+        <select className={cx(SELECT, '!h-8 !w-[220px]')} value={ref?.name || ''} disabled={!base || Boolean(loading)} onChange={(e) => pickRef(e.target.value)}>
           <option value="">{others.length ? 'No comparison' : 'No other results yet'}</option>
           {others.map((r) => <option key={r.name} value={r.name}>{fmtDay(r.mtime)}, {describeResult(r)}</option>)}
         </select>
       </label>
       <button type="button" className={cx(BTN_OUTLINE, filtered && '!border-accent')} onClick={() => setPicking(true)} disabled={!base || Boolean(loading)}><Icon name="clock" />{filtered ? `${fmtOffset(range.start ?? 0)} to ${range.end == null ? 'finished' : fmtOffset(range.end)}` : 'Full duration'}<Icon name="down" size={14} /></button>
       <button type="button" className={BTN_OUTLINE} title="Download a single-file HTML report with the currently selected time range and baseline" onClick={saveReport} disabled={!b || Boolean(loading)}><Icon name="downArrow" />Report</button>
+      {onTrend && <button type="button" className={BTN_OUTLINE} title="All runs of this scenario and mode, one after another" onClick={onTrend}><Icon name="trend" />Trend</button>}
       {item && <button type="button" className={BTN_ICON} aria-label="Reload CSV" title="Reload CSV" onClick={load} disabled={Boolean(loading)}><Icon name="reload" /></button>}
     </>
   );

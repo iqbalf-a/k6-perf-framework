@@ -5,7 +5,8 @@ import net from 'net';
 import path from 'path';
 import { parseTable } from '../shared/csv.js';
 import { moduleError } from '../src/lib/scriptTemplate.js';
-import { csvFiles, parseScript, readText, walk } from '../src/lib/scriptTree.js';
+import { contentTypeOf } from '../../framework/data/fileTypes.js';
+import { parseScript, readText, usedFiles, walk } from '../src/lib/scriptTree.js';
 
 const NAME = /^[A-Za-z0-9_][A-Za-z0-9_-]*$/;
 const RESERVED = /^(_template|con|prn|aux|nul|com\d|lpt\d)$/i; // framework template & names forbidden on Windows
@@ -38,14 +39,19 @@ function checkNames(channel, bp) {
   checkName('BP name', bp);
 }
 
-/* Channel → folder content. script: <bp>/<bp>.js exists; data: .csv & .dat files in that folder. */
+export const DATA_FILE = /^[^\\/:*?"<>|]+\.(csv|dat)$/i;
+/* A file that requests can send (photo, PDF, …): not code, not a backup, not hidden. */
+export const isUploadName = (name) => typeof name === 'string' && /^[^\\/:*?"<>|%#\x00-\x1f.~][^\\/:*?"<>|%#\x00-\x1f]*$/.test(name) && !/\.(m?js|cjs|ts|bak|tmp)$/i.test(name) && !/[. ]$/.test(name) && !RESERVED.test(name.split('.')[0]);
+
+/* Channel → folder content. script: <bp>/<bp>.js exists; data: .csv & .dat files in that folder;
+   files: other files that requests can send. */
 export function listScripts(scriptsDir) {
   return dirs(scriptsDir).map((channel) => ({
     channel,
     config: fs.existsSync(path.join(scriptsDir, channel, 'parameter.config.js')),
     bps: dirs(path.join(scriptsDir, channel)).map((bp) => {
       const files = fs.readdirSync(path.join(scriptsDir, channel, bp));
-      return { bp, script: files.includes(`${bp}.js`), data: files.filter((f) => /\.(csv|dat)$/i.test(f)).sort() };
+      return { bp, script: files.includes(`${bp}.js`), data: files.filter((f) => /\.(csv|dat)$/i.test(f)).sort(), files: files.filter((f) => !DATA_FILE.test(f) && isUploadName(f) && fs.statSync(path.join(scriptsDir, channel, bp, f)).isFile()).sort() };
     }),
   }));
 }
@@ -131,7 +137,7 @@ export function readScript(scriptsDir, { channel, bp }) {
 }
 
 /* → { path, importPath, created: other files created along with it, backup, baseUrl in config } */
-export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite, baseUrl = '', csvColumns = null }) {
+export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite, baseUrl = '', csvColumns = null, filesFrom = [] }) {
   checkNames(channel, bp);
   if (typeof code !== 'string' || !/export\s+function\s/.test(code)) throw fail(400, 'Invalid script content.');
 
@@ -145,6 +151,16 @@ export function saveScript(scriptsDir, { channel, bp, code, previous, overwrite,
     fs.writeFileSync(target, content);
     created.push(show(scriptsDir, target));
   };
+  // A copied or renamed script brings the files it uses. The data file follows the BP name.
+  for (const from of [].concat(filesFrom)) {
+    checkNames(from?.channel, from?.bp);
+    for (const name of usedFiles(code)) {
+      const source = path.join(scriptsDir, from.channel, from.bp, name === `${bp}_data.csv` ? `${from.bp}_data.csv` : name), target = path.join(dir, name);
+      if (!(DATA_FILE.test(name) || isUploadName(name)) || fs.existsSync(target) || !fs.existsSync(source)) continue;
+      fs.copyFileSync(source, target);
+      created.push(show(scriptsDir, target));
+    }
+  }
   const config = path.join(scriptsDir, channel, 'parameter.config.js');
   createIfMissing(config, newConfig(channel, baseUrl));
   if (Array.isArray(csvColumns)) {
@@ -181,18 +197,43 @@ export function saveConfig(scriptsDir, { channel, code, previous, overwrite }) {
 function dataFile(scriptsDir, { channel, bp, file }) {
   checkNames(channel, bp);
   const name = file || `${bp}_data.csv`;
-  if (typeof name !== 'string' || !/^[^\\/:*?"<>|]+\.(csv|dat)$/i.test(name)) throw fail(400, 'Invalid data file name: it must end with .csv or .dat.');
+  if (typeof name !== 'string' || !DATA_FILE.test(name)) throw fail(400, 'Invalid data file name: it must end with .csv or .dat.');
   return path.join(scriptsDir, channel, bp, name);
 }
 export function readData(scriptsDir, q) {
   const file = dataFile(scriptsDir, q);
   const text = read(file), script = read(path.join(path.dirname(file), `${q.bp}.js`));
-  return { text: text === null ? null : lf(text), path: show(scriptsDir, file), script: script && lf(script), used: csvFiles(script || '').includes(path.basename(file)) };
+  return { text: text === null ? null : lf(text), path: show(scriptsDir, file), script: script && lf(script), used: usedFiles(script || '').includes(path.basename(file)) };
 }
 export function saveData(scriptsDir, { text, previous, overwrite, ...q }) {
   const file = dataFile(scriptsDir, q);
   if (typeof text !== 'string' || !text.trim()) throw fail(400, 'The CSV content is empty.');
   return { path: show(scriptsDir, file), backup: store(scriptsDir, file, text, { previous, overwrite }) };
+}
+
+// ── Files that requests send ─────────────────────────────────────────────────
+function uploadFile(scriptsDir, { channel, bp, file }) {
+  checkNames(channel, bp);
+  if (!isUploadName(file) && !DATA_FILE.test(file)) throw fail(400, 'This file name cannot be used. Rename the file first: letters, digits, spaces, _ and - are fine, script files are not.');
+  return path.join(scriptsDir, channel, bp, file);
+}
+/* → { path, size, type, modified, used: the BP script loads it } */
+export function describeUpload(scriptsDir, q) {
+  const at = uploadFile(scriptsDir, q), stat = fs.statSync(at, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw fail(404, `${show(scriptsDir, at)} not found.`);
+  return { at, path: show(scriptsDir, at), size: stat.size, type: contentTypeOf(q.file), modified: stat.mtimeMs, used: usedFiles(read(path.join(path.dirname(at), `${q.bp}.js`)) || '').includes(q.file) };
+}
+/* content = Buffer. An existing file with other content is only replaced with overwrite, and kept as .bak. */
+export function saveUpload(scriptsDir, { overwrite, ...q }, content) {
+  const at = uploadFile(scriptsDir, q);
+  if (q.channel === '_template') throw fail(400, '_template is a built-in framework sample and cannot be changed here. Copy it to another channel.');
+  if (!Buffer.isBuffer(content) || !content.length) throw fail(400, 'The file is empty.');
+  const exists = fs.existsSync(at), same = exists && fs.readFileSync(at).equals(content);
+  if (exists && !same && !overwrite) throw fail(409, `${q.file} already exists in this folder with different content.`);
+  fs.mkdirSync(path.dirname(at), { recursive: true });
+  if (exists && !same) fs.copyFileSync(at, `${at}.bak`);
+  if (!same) fs.writeFileSync(at, content);
+  return { path: show(scriptsDir, at), file: q.file, size: content.length, type: contentTypeOf(q.file) };
 }
 
 // ── Scenario files edited as code ────────────────────────────────────────────

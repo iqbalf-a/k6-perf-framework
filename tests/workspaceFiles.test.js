@@ -75,7 +75,7 @@ test('readiness check: script, data, and address of each BP', (t) => {
     assert.match(gone.problem, /not found/);
     assert.match(wrong.problem, /function Z does not exist/);
     assert.match(checkBps(root, [{ name: 'X', fn: 'X', importPath: '../scripts/../../x/a.js' }])[0].problem, /unrecognized/);
-    assert.deepEqual(listScripts(root), [{ channel: 'CH', config: true, bps: [{ bp: 'A', script: true, data: ['A_data.csv'] }] }]);
+    assert.deepEqual(listScripts(root), [{ channel: 'CH', config: true, bps: [{ bp: 'A', script: true, data: ['A_data.csv'], files: [] }] }]);
 
     // Data & parameters: same saving rules as scripts.
     const data = readData(root, { channel: 'CH', bp: 'A' });

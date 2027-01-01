@@ -29,6 +29,7 @@ export { extractHeader, extractJsonpath, extractRegex, extractBoundary } from '.
 
 // ── Data ──────────────────────────────────────────────────────────────────────
 export { loadCSV }  from './data/csvLoader.js';
+export { loadFile } from './data/fileLoader.js';
 export { getData }  from './data/userProvider.js';
 
 // ── Auth ──────────────────────────────────────────────────────────────────────

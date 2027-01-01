@@ -43,5 +43,5 @@ Right-click a request in the Network tab → **Copy → Copy as cURL (cmd)** or 
 - Values from HTML (e.g. hidden inputs): test the script, then select the value in the response to create an extract.
 - Values from cookies (e.g. `XSRF-TOKEN`).
 - Values computed in the browser: signatures, encryption, timestamps.
-- Content of uploaded files: replace it with `http.file()`.
+- Uploaded files: their content is not recorded. The other fields of the form are imported; add the file in the **Body** tab of the request, under [Form with files](./script-generator#uploading-files).
 - Servers that check the `Origin` or `Referer` header: add the header again.
