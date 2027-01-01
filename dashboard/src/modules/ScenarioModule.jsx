@@ -157,8 +157,8 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
         <>
           <Panel title="BPs to run" bodyClass="overflow-auto scroll-thin max-h-[42vh]" actions={(
             <>
-              <span className="text-muted whitespace-nowrap">Schedule</span>
-              <Segmented label="Schedule" value={own} options={[[false, 'All BPs', 'One ramp-up, hold, and ramp-down for all BPs together'], [true, 'Per BP', 'Each BP starts, ramps up, and stops on its own']]} onChange={(v) => { setPicked(0); setLower('load'); update('', setOwn(form, v)); }} />
+              <span className="text-muted whitespace-nowrap">Ramp up</span>
+              <Segmented label="Ramp up BPs" value={own} options={[[false, 'All BPs together', 'One ramp-up, hold, and ramp-down for the whole scenario. The chart shows all VUs as one shape'], [true, 'Each BP separately', 'Each BP has its own start, ramp-up, hold, and ramp-down. The chart shows one line per BP']]} onChange={(v) => { setPicked(0); setLower('load'); update('', setOwn(form, v)); }} />
               <span className="pl-2 text-muted whitespace-nowrap">Set VUs by</span>
               <Segmented label="Set VUs by" value={form.mode} options={[['users', 'Number', 'Number of VUs per BP'], ['percent', 'Percentage', 'Share of the total VUs']]} onChange={(m) => update('', switchMode(form, m))} />
               <span className="pl-2 text-muted whitespace-nowrap">Set pace by</span>

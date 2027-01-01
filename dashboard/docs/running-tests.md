@@ -106,9 +106,9 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 
 ## Schedule
 
-**Schedule** at the top of a scenario has two settings. In both, each BP has its own VUs, as a number or a percentage.
+**Ramp up** at the top of a scenario has two settings. In both, each BP has its own VUs, as a number or a percentage.
 
-| | All BPs | Per BP |
+| | All BPs together | Each BP separately |
 |---|---|---|
 | Ramp up, hold, ramp down | Set once for all BPs | Set for each BP |
 | Chart | One shape: all VUs together | One line for each BP |
@@ -132,7 +132,7 @@ In earlier versions, the BPs at the top of the list received their VUs first, so
 
 ### A schedule per BP
 
-Choose **Per BP** to let each BP start, ramp up, and stop on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
+Choose **Each BP separately** to let each BP start, ramp up, and stop on its own, for example a batch job that starts 10 minutes into the test. Click the times in the **Schedule** column to edit that BP. In the file:
 
 ```js
 const bpList = [
