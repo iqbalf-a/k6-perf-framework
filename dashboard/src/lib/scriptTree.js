@@ -10,7 +10,7 @@
      batch        batch(() => { … })
      block        if / for / while (…) { … }
      api          api({ … })          delay  sleep(…) / think(…)
-     header       addAutoHeader(k, v) code   selain itu
+     header       addAutoHeader, addHeader, … (HEADER_FNS)   code   selain itu
      off          langkah nonaktif: ditulis sebagai komentar bertanda, jadi tidak ikut
                   dijalankan. inner = { node, src } langkah aslinya (null bila tak terbaca)
 
@@ -190,7 +190,7 @@ function parser(src, T) {
     if (name === 'transaction' && args.length === 2) { const brace = functionBody(args[1]); if (brace !== null) return { kind: 'transaction', name: args[0], brace }; }
     if (name === 'batch' && (args.length === 1 || args.length === 2)) { const brace = functionBody(args.at(-1)); if (brace !== null) return { kind: 'batch', brace }; }
     if ((name === 'sleep' && args.length === 1) || (name === 'think' && (args.length === 1 || args.length === 2))) return { kind: 'delay', fn: name, args, call: range(f, b) };
-    if (name === 'addAutoHeader' && args.length === 2) return { kind: 'header', args };
+    if (HEADER_FNS[name] === args.length) return { kind: 'header', fn: name, args, call: range(f, b) };
     return { kind: 'code' };
   }
   const prevCode = (i) => { do i--; while (T[i]?.t === 'comment'); return i; };
@@ -275,6 +275,36 @@ export function findNode(doc, path) {
   return node;
 }
 export const parentPath = (path) => path.split('.').slice(0, -1).join('.');
+/* Fungsi header → jumlah isiannya. */
+export const HEADER_FNS = { addAutoHeader: 2, addHeader: 2, deleteAutoHeader: 1, clearAutoHeaders: 0 };
+
+/* Header yang ikut terkirim di tiap request, dibaca urut dari atas ke bawah:
+   { byApi: Map path request → [{ name, value, path, once, replaced }], uses: Map path langkah header → jumlah request }.
+   Isi if/for dianggap dijalankan. replaced = request itu menulis sendiri header yang sama, atau membuangnya. */
+export function headerFlow(roots) {
+  const byApi = new Map(), uses = new Map();
+  for (const root of roots) {
+    const auto = new Map(); let next = new Map();
+    walk(root.children || [], (n) => {
+      if (n.kind === 'fn') next = new Map();   // addHeader di "sekali per VU" tidak terbawa ke iterasi
+      if (n.kind === 'header') {
+        const name = n.args[0] && readText(n.args[0].source), key = name?.toLowerCase();
+        const entry = { name, value: n.args[1] && readText(n.args[1].source), path: n.path, once: n.fn === 'addHeader' };
+        if (n.fn === 'clearAutoHeaders') { auto.clear(); next.clear(); }
+        else if (n.fn === 'deleteAutoHeader') auto.delete(key);
+        else { (entry.once ? next : auto).set(key, entry); uses.set(n.path, 0); }
+      }
+      if (n.kind !== 'api') return;
+      const items = n.object.items, own = new Set((items.find((it) => it.key === 'headers')?.object?.items || []).map((it) => it.key?.toLowerCase()));
+      const without = (items.find((it) => it.key === 'excludeHeaders')?.value.source.match(/(['"`])(.*?)\1/g) || []).map((s) => s.slice(1, -1).toLowerCase());
+      const list = [...new Map([...auto, ...next])].map(([key, h]) => ({ ...h, replaced: own.has(key) || without.includes(key) }));
+      list.forEach((h) => { if (!h.replaced) uses.set(h.path, uses.get(h.path) + 1); });
+      byApi.set(n.path, list); next = new Map();
+    });
+  }
+  return { byApi, uses };
+}
+
 export function walk(nodes, visit) { for (const n of nodes) { visit(n); if (n.children) walk(n.children, visit); } }
 
 // ── Nilai ↔ isian ────────────────────────────────────────────────────────────
@@ -633,7 +663,7 @@ export function appendScript(src, generated) {
   const used = new Set();
   const [root] = parseScript(generated).roots;
   const nodes = root.children.find((c) => c.kind === 'fn').children;
-  walk(nodes, (n) => used.add({ transaction: 'transaction', api: 'api', header: 'addAutoHeader', delay: 'sleep' }[n.kind]));
+  walk(nodes, (n) => used.add({ transaction: 'transaction', api: 'api', header: n.fn, delay: 'sleep' }[n.kind]));
   for (const n of nodes) {
     const box = findNode(parseScript(code), '0.fn');
     code = insertNode(code, box, box.children.length, nodeText(generated, n));

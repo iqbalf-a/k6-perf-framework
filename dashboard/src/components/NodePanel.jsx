@@ -1,6 +1,6 @@
 import React from 'react';
 import {
-  addExtract, addHeaderRow, addInit, dataNames, ensureImport, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
+  addExtract, addHeaderRow, addInit, dataNames, ensureImport, HEADER_FNS, readExpect, readExpression, readExtract, readText, removeItem, renameProp,
   replace, setCsv, setProp, statusText, writeExpect, writeExpression, writeExtract, writeStatus, writeText,
 } from '../lib/scriptTree.js';
 import { toTimeout } from '../../../framework/utils/timeout.js';
@@ -67,12 +67,13 @@ export const readTimeout = (source) => (/^['"]/.test(source) ? readText(source) 
 const Remove = ({ label, onClick }) => <button type="button" aria-label={label} title={label} onClick={onClick} className={cx(BTN_ICON, 'mt-[3px] hover:!text-bad')}><Icon name="trash" size={14} /></button>;
 const Add = ({ onClick, children }) => <button type="button" className={cx(BTN_OUTLINE, 'w-max')} onClick={onClick}><Icon name="plus" size={14} />{children}</button>;
 
-function ApiPanel({ node, src, apply, tab, setTab, call }) {
+function ApiPanel({ node, src, apply, tab, setTab, call, sent, onSelect }) {
   const { object } = node;
   const optional = (key, write) => (v) => apply(setProp(src, object, key, v.trim() ? write(v.trim()) : null));
   const method = methodOf(node);
   const name = item(node, 'name'), url = item(node, 'url'), body = item(node, 'body'), expect = item(node, 'expectBody'), status = item(node, 'expectedStatus'), timeout = item(node, 'timeout');
   const extracts = item(node, 'extract')?.array?.items.length ?? (item(node, 'extract') ? 1 : 0), headers = item(node, 'headers')?.object?.items.length ?? (item(node, 'headers') ? 1 : 0);
+  const inherited = sent || [];
   const others = object.items.filter((it) => !KNOWN.has(it.key));
   const badge = (text, n) => (n ? `${text} ${n}` : text);
   return (
@@ -90,7 +91,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
       <Field label="Nama di laporan" value={name ? readText(name.value.source) : ''} placeholder="Kosong = path dari URL" commit={optional('name', writeText)} />
       <div className="border-b border-border">
         <Tabs label="Bagian request" height={32} value={tab} onChange={setTab}
-          tabs={[['extract', badge('Extract', extracts)], ['body', 'Body'], ['headers', badge('Headers', headers)], ['check', 'Cek respons']]} />
+          tabs={[['extract', badge('Extract', extracts)], ['body', 'Body'], ['headers', badge('Headers', headers + inherited.filter((h) => !h.replaced).length)], ['check', 'Cek respons']]} />
       </div>
       {/* Semua tab tetap ada supaya isian yang belum valid tidak hilang saat pindah tab. */}
       <div hidden={tab !== 'extract'}><Extracts {...{ node, src, apply, call }} /></div>
@@ -101,7 +102,7 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
             commit={(v) => apply(setProp(src, object, 'body', v.trim() ? writeExpression(src, (body?.value ?? object.items[0] ?? node).start, v) : null))} />
         ) : <Hint>{method} tidak mengirim body.</Hint>}
       </div>
-      <div hidden={tab !== 'headers'}><Headers {...{ node, src, apply }} /></div>
+      <div hidden={tab !== 'headers'}><Headers {...{ node, src, apply, inherited, onSelect }} /></div>
       <div hidden={tab !== 'check'}>
         <div className="grid gap-3">
           <Field label="Status sukses" value={status ? statusText(status.value.source) : ''} placeholder="200" hint="Selain status ini, request dihitung gagal. Boleh lebih dari satu: 200, 201"
@@ -123,10 +124,24 @@ function ApiPanel({ node, src, apply, tab, setTab, call }) {
   );
 }
 
-function Headers({ node, src, apply }) {
+/* Header dari langkah di atasnya yang ikut terkirim di request ini. */
+const Inherited = ({ list, onSelect }) => list.length > 0 && (
+  <div className="grid gap-1 rounded bg-surface-2 px-3 py-2.5">
+    <span className="text-[12.5px] text-muted">Ikut terkirim dari langkah di atasnya</span>
+    {list.map((h) => (
+      <div key={h.path} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 items-baseline text-[12.5px]">
+        <span className={cx('font-mono break-all', h.replaced && 'line-through text-muted')}>{h.name}: {h.value}</span>
+        <button type="button" className={LINK} onClick={() => onSelect(h.path)}>{h.once ? 'Sekali pakai' : 'Otomatis'}</button>
+        {h.replaced && <span className="col-span-2 text-muted">Tidak dipakai: request ini mengaturnya sendiri.</span>}
+      </div>
+    ))}
+  </div>
+);
+
+function Headers({ node, src, apply, inherited, onSelect }) {
   const headers = item(node, 'headers');
   if (headers && !headers.object) {
-    return <Field label="Headers (kode)" value={headers.value.source} commit={(v) => apply(setProp(src, node.object, 'headers', v.trim() ? writeExpression(src, headers.value.start, v) : null))} />;
+    return <><Inherited list={inherited} onSelect={onSelect} /><Field label="Headers (kode)" value={headers.value.source} commit={(v) => apply(setProp(src, node.object, 'headers', v.trim() ? writeExpression(src, headers.value.start, v) : null))} /></>;
   }
   const rows = headers?.object.items || [];
   const add = () => {
@@ -137,7 +152,8 @@ function Headers({ node, src, apply }) {
   const remove = (i) => apply(rows.length === 1 ? setProp(src, node.object, 'headers', null) : removeItem(src, headers.object, i));
   return (
     <div className="grid gap-2">
-      {rows.length === 0 && <Hint>Belum ada header khusus. Header yang sama untuk semua request lebih mudah lewat langkah Header.</Hint>}
+      <Inherited list={inherited} onSelect={onSelect} />
+      {rows.length === 0 && <Hint>Belum ada header khusus untuk request ini. Header yang sama untuk banyak request lebih mudah lewat langkah Header.</Hint>}
       {rows.map((it, i) => (
         <div key={i} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-2 items-start">
           {it.key && !it.shorthand ? (
@@ -229,13 +245,28 @@ function DelayPanel({ node, src, apply }) {
   );
 }
 
+const REACH = [
+  ['addAutoHeader', 'Semua request sesudahnya (addAutoHeader)', 'Dikirim di semua request sesudah langkah ini, sampai iterasi selesai atau dihentikan. Cocok untuk Authorization.'],
+  ['addHeader', 'Satu request berikutnya (addHeader)', 'Dikirim di satu request berikutnya saja, lalu terhapus sendiri. Bila namanya sama dengan header otomatis, nilai ini yang dipakai di request itu.'],
+  ['deleteAutoHeader', 'Hentikan header otomatis ini (deleteAutoHeader)', 'Header dengan nama ini tidak dikirim lagi sesudah langkah ini.'],
+  ['clearAutoHeaders', 'Hentikan semua header otomatis (clearAutoHeaders)', 'Semua header otomatis berhenti dikirim sesudah langkah ini. Di akhir iterasi ini terjadi sendiri.'],
+];
+
 function HeaderPanel({ node, src, apply }) {
   const [name, value] = node.args;
+  const change = (fn) => apply(ensureImport(replace(src, node.call, `${fn}(${[name?.source ?? "'Authorization'", value?.source ?? '`Bearer ${session.token}`'].slice(0, HEADER_FNS[fn]).join(', ')})`), [fn]));
+  const reach = (
+    <div className="grid gap-1.5">
+      <label className={LABEL}>Berlaku untuk
+      <select className={SELECT} value={node.fn} onChange={(e) => change(e.target.value)}>{REACH.map(([fn, text]) => <option key={fn} value={fn}>{text}</option>)}</select></label>
+      <Hint>{REACH.find(([fn]) => fn === node.fn)[2]}</Hint>
+    </div>
+  );
   return (
     <>
-      <Field label="Nama header" value={readText(name.source)} commit={(v) => apply(replace(src, name, writeText(required(v))))} />
-      <Field values="text" label="Nilai" value={readText(value.source)} placeholder="Bearer ${session.token}" commit={(v) => apply(replace(src, value, writeText(v)))} />
-      <Hint>Dikirim di semua request sesudah langkah ini.</Hint>
+      {reach}
+      {name && <Field label="Nama header" value={readText(name.source)} commit={(v) => apply(replace(src, name, writeText(required(v))))} />}
+      {value && <Field values="text" label="Nilai" value={readText(value.source)} placeholder="Bearer ${session.token}" commit={(v) => apply(replace(src, value, writeText(v)))} />}
     </>
   );
 }

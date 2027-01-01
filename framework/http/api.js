@@ -1,9 +1,11 @@
 import http from 'k6/http';
 import { prepareRequest, debugRequest, handleResponse } from './request.js';
 import { batchState } from './_batchState.js';
+import { withNextHeaders } from './headers.js';
 import { trxState } from './_trxState.js';
 
-export function api(request) {
+export function api(options) {
+    const request = withNextHeaders(options);
     // Jika dipanggil di dalam batch() callback — enqueue saja, jangan execute
     if (batchState.active) {
         batchState.queue.push(request);

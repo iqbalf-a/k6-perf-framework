@@ -18,7 +18,8 @@ Keduanya mengubah file yang sama, jadi bisa berpindah kapan saja. Perubahan dari
 | **Transaksi** | `transaction()` | Nama, dan tabel method, URL, serta status semua API di dalamnya |
 | **API** | `api()` | Method, URL, status, headers, body, extract, isi response yang diharapkan, batas tunggu |
 | **Jeda** | `think()` / `sleep()` | Tetap atau acak, dalam detik |
-| **Header** | `addAutoHeader()` | Dikirim di semua API sesudahnya |
+| **Header otomatis** | `addAutoHeader()` | Dikirim di semua API sesudahnya |
+| **Header sekali pakai** | `addHeader()` | Dikirim di satu API berikutnya saja. Pilih di **Berlaku untuk**. Lihat [bedanya](./auth#addautoheader-dan-addheader) |
 | **Paralel** | `batch()` | API di dalamnya dikirim bersamaan |
 | **Kode** | selain di atas | JavaScript bebas |
 

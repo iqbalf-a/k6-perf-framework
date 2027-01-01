@@ -131,3 +131,16 @@ test('trackChanges: hanya yang baru, berubah, atau hilang', () => {
     assert.deepEqual(trackChanges(last, { a: 1 }), { vars: {}, gone: ['b'] });
     assert.equal(trackChanges(last, { a: 'x'.repeat(9000) }).vars.a.length, 2001);
 });
+
+test('addHeader hanya untuk satu request berikutnya, addAutoHeader untuk semua', async () => {
+    const { addAutoHeader, addHeader, buildHeaders, clearAutoHeaders, withNextHeaders } = await import('../framework/http/headers.js');
+    const send = (request) => buildHeaders('GET', withNextHeaders(request).headers);
+    addAutoHeader('X-A', 'auto'); addHeader('x-a', 'sekali'); addHeader('X-B', '1');
+    const own = { headers: { 'X-B': 'sendiri' } }, first = send(own);
+    assert.deepEqual([first['x-a'], first['X-A'], first['X-B']], ['sekali', undefined, 'sendiri']);
+    assert.deepEqual(own, { headers: { 'X-B': 'sendiri' } });        // object milik script tidak diubah
+    const second = send({});
+    assert.deepEqual([second['X-A'], second['X-B']], ['auto', undefined]);
+    addHeader('X-C', '1'); clearAutoHeaders();
+    assert.deepEqual([send({})['X-C'], send({})['X-A']], [undefined, undefined]);
+});

@@ -6,7 +6,7 @@ import { isBusy } from '../lib/k6Stream.js';
 import { inspect, inspectLog, run, tests, useBlocker } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import {
-  addExtract, appendScript, checkEdit, CONTAINERS, ensureImport, findNode, insertNode, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, setCsv, turnOff, turnOn, usesBaseUrl, walk,
+  addExtract, appendScript, checkEdit, CONTAINERS, ensureImport, findNode, headerFlow, insertNode, moveNode, nodeText, readText, parentPath, parseConfig, parseScript, readExtract, removeNode, renameBp, setCsv, turnOff, turnOn, usesBaseUrl, walk,
 } from '../lib/scriptTree.js';
 import { importUsed } from '../lib/functions.js';
 import { addParams, csvUses, paramRows, removeParam, renameParam, sampleOf } from '../lib/params.js';
@@ -32,8 +32,8 @@ import { Empty, Main, Messages, Notice, Panel, Segmented } from '../components/c
 
 const API = "api({\n    url: '/api/example',\n    method: 'GET',\n});";
 export const newScript = (channel, bp) => buildScript({ channel, bpName: bp, steps: [{ transaction: `${bp}_01`, think: '1', autoHeaders: '', apis: [{ name: '', method: 'GET', path: '/api/example', headers: '', body: '', expectedStatus: '', extract: '' }] }] });
-const ADD = [['transaction', 'plus', 'Transaksi'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Jeda'], ['header', 'gear', 'Header'], ['batch', 'swap', 'Paralel'], ['code', 'code', 'Kode']];
-const TITLE = { bp: 'Pengaturan BP', init: 'Sekali per VU', fn: 'Tiap iterasi', transaction: 'Transaksi', batch: 'Request bersamaan', block: 'Blok', api: 'Request', delay: 'Jeda', header: 'Header otomatis', code: 'Kode', off: 'Langkah nonaktif' };
+const ADD = [['transaction', 'plus', 'Transaksi'], ['api', 'plus', 'Request'], ['delay', 'clock', 'Jeda'], ['header', 'headerAll', 'Header'], ['batch', 'swap', 'Paralel'], ['code', 'code', 'Kode']];
+const TITLE = { bp: 'Pengaturan BP', init: 'Sekali per VU', fn: 'Tiap iterasi', transaction: 'Transaksi', batch: 'Request bersamaan', block: 'Blok', api: 'Request', delay: 'Jeda', header: 'Header', code: 'Kode', off: 'Langkah nonaktif' };
 const NO_FILES = [];
 const NO_TEST = { calls: [], iters: [], trx: [], error: '' };
 
@@ -165,6 +165,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
     inspect.start('/api/inspect', { fn: fns.includes(bp) ? bp : fns[0], importPath: `../scripts/${channel}/${bp}/${bp}.js`, ...plan });
   };
   const { calls, iters } = test;
+  const sent = React.useMemo(() => headerFlow(tree.roots), [tree]);
   const matches = React.useMemo(() => matchIteration(tree.roots, calls, iter), [tree, calls, iter]);
   const pathFor = (i, list = matches) => [...list].find(([, own]) => own.includes(i))?.[0];
   // Dari daftar request: pindah ke iterasi & langkahnya.
@@ -358,7 +359,7 @@ export function BpEditor({ tabs, active, channel, bp, fresh, files: dataFiles = 
           )}>
             <InvalidContext.Provider value={report}><NamesContext.Provider value={template ? null : picker}>
               <fieldset disabled={template} className="grid content-start gap-3 p-3.5 m-0 border-0 min-w-0">
-                <NodePanel key={`${node.path}${node.kind}`} node={node} src={code} apply={apply} onToggle={toggle} tab={apiTab} setTab={setApiTab} call={calls[matches.get(node.path)?.[0]]}
+                <NodePanel key={`${node.path}${node.kind}`} sent={sent.byApi.get(node.path)} onSelect={select} node={node} src={code} apply={apply} onToggle={toggle} tab={apiTab} setTab={setApiTab} call={calls[matches.get(node.path)?.[0]]}
                   bp={{ name: bp, rename: doc.isNew ? rename : null, openData: () => go(`script/${folder}/${uses[0]?.file || `${bp}_data.csv`}`), openParams: () => show('params') }} />
               </fieldset>
             </NamesContext.Provider></InvalidContext.Provider>

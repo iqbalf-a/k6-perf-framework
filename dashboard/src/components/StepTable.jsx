@@ -1,6 +1,6 @@
 import React from 'react';
 import { fmtMs } from '../lib/format.js';
-import { readExtract, readText, walk } from '../lib/scriptTree.js';
+import { headerFlow, readExtract, readText, walk } from '../lib/scriptTree.js';
 import { BTN_ICON, cx, METHOD_COLOR } from '../lib/ui.js';
 import { Icon } from './Icon.jsx';
 
@@ -9,7 +9,20 @@ export const methodOf = (node) => { const m = prop(node, 'method'); return m ? r
 const short = (s, n = 70) => { const line = s.trim().split('\n')[0]; return line.length > n ? `${line.slice(0, n)}…` : line; };
 export const countOf = (node, kind) => { let n = 0; walk(node.children || [], (c) => { if (c.kind === kind) n++; }); return n; };
 
-const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', block: 'code', delay: 'clock', header: 'gear', code: 'code' };
+const ICON = { bp: 'gear', init: 'clock', fn: 'play', transaction: null, batch: 'swap', block: 'code', delay: 'clock', code: 'code' };
+
+/* Langkah header: [sebutan, ikon]. */
+export const HEADER = {
+  addAutoHeader:    ['Header otomatis', 'headerAll'],
+  addHeader:        ['Header sekali pakai', 'headerOnce'],
+  deleteAutoHeader: ['Hentikan header otomatis', 'x'],
+  clearAutoHeaders: ['Hentikan semua header otomatis', 'x'],
+};
+const headerReach = (node, used) => {
+  if (node.fn === 'deleteAutoHeader' || node.fn === 'clearAutoHeaders') return 'Tidak dikirim lagi sesudah ini';
+  if (!used) return 'Tidak dipakai request di Tree ini';
+  return node.fn === 'addHeader' ? 'Hanya 1 request berikutnya' : `Semua request sesudahnya (${used})`;
+};
 
 export function describe(node, src) {
   switch (node.kind) {
@@ -22,7 +35,7 @@ export function describe(node, src) {
     case 'block':       return `${node.keyword === 'if' ? 'Bila' : 'Ulangi'} ${short(node.condition.source, 50)}`;
     case 'api':         return readText(prop(node, 'url') || prop(node, 'name') || "''") || '(URL kosong)';
     case 'delay':       return `Jeda ${node.args.map((a) => a.source).join(' sampai ')} detik`;
-    case 'header':      return `Header ${readText(node.args[0].source)}`;
+    case 'header':      return [HEADER[node.fn][0], node.args[0] && readText(node.args[0].source)].filter(Boolean).join(' ');
     default:            return short(src.slice(node.start, node.end));
   }
 }
@@ -73,6 +86,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
   const ref = React.useRef(null);
   const toggle = (path, close) => setClosed((s) => { const next = new Set(s); if (close ?? !s.has(path)) next.add(path); else next.delete(path); return next; });
   const rows = visibleRows(roots, closed);
+  const { uses } = React.useMemo(() => headerFlow(roots), [roots]);
   const branches = []; walk(roots, (n) => { if (n.kind === 'transaction') branches.push(n.path); });
   const allClosed = branches.length > 0 && branches.every((p) => closed.has(p));
   const closeAll = () => {
@@ -113,6 +127,7 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
           const off = node.kind === 'off', real = off ? node.inner.node || { kind: 'code' } : node;
           const on = node.path === selected, method = real.kind === 'api' && methodOf(real);
           const part = node.kind === 'init' || node.kind === 'fn', tx = node.kind === 'transaction';
+          const icon = off ? 'power' : node.kind === 'header' ? HEADER[node.fn][1] : ICON[node.kind], header = real.kind === 'header';
           const quiet = ['delay', 'header', 'code'].includes(real.kind), failed = tx ? failsIn(node) : 0;
           const hits = (matches.get(node.path) || []).map((i) => calls[i]);
           const bad = hits.find((c) => !c.ok), shown = bad || hits[0];
@@ -124,16 +139,17 @@ export function StepTable({ roots, src, selected, onSelect, onMove, onToggle, on
                 <span className="flex items-center gap-2 min-h-[19px]">
                   {open !== undefined
                     ? <span aria-hidden="true" onClick={(e) => { e.stopPropagation(); toggle(node.path); }} className={cx('flex text-muted', !open && '-rotate-90')}><Icon name="down" size={14} /></span>
-                    : <span className="flex justify-center w-[14px] shrink-0 text-muted">{(off || ICON[node.kind]) && <Icon name={off ? 'power' : ICON[node.kind]} size={14} />}</span>}
+                    : <span className="flex justify-center w-[14px] shrink-0 text-muted">{icon && <Icon name={icon} size={14} />}</span>}
                   {method && <span className={cx('font-mono text-[12.5px] font-semibold w-[46px] shrink-0', (!off && METHOD_COLOR[method]) || 'text-muted')}>{method}</span>}
-                  <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', quiet && 'text-muted', off && 'text-muted line-through')}>{describe(node, src)}</span>
+                  <span className={cx('truncate', (method || real.kind === 'code') && 'font-mono text-[13px]', quiet && 'text-muted', off && 'text-muted line-through')}>{header ? <>{HEADER[real.fn][0]}{real.args[0] && <span className={cx('ml-2 font-mono text-[12.5px]', !off && 'text-text')}>{readText(real.args[0].source)}</span>}</> : describe(node, src)}</span>
                   {node.kind === 'bp' && <span className="text-muted">nama, parameter</span>}
                 </span>
               </th>
+              {header && !off ? <td colSpan={3} className="l text-muted">{headerReach(node, uses.get(node.path))}</td> : <>
               <td className="l text-muted">{method && !off && saves(node)}</td>
               <td>{shown && <>{hits.length > 1 && <span className="text-muted">{hits.length}× </span>}{fmtMs(shown.duration)}</>}</td>
               <td>{shown ? <span className={cx('font-medium', shown.ok ? 'text-good' : 'text-bad')}>{shown.bodyOk === false ? 'isi salah' : shown.status || 'gagal'}</span>
-                : off ? <span className="text-muted">Nonaktif</span> : failed ? <span className="font-medium text-bad">{failed} gagal</span> : tx ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td>
+                : off ? <span className="text-muted">Nonaktif</span> : failed ? <span className="font-medium text-bad">{failed} gagal</span> : tx ? <span className="text-muted">{countOf(node, 'api')} request</span> : null}</td></>}
             </tr>
           );
         })}

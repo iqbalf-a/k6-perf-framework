@@ -3,7 +3,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { sleep } from 'k6';
 // Semua API framework tersedia dari satu barrel. Tambahkan yang dipakai:
-//   addAutoHeader, deleteAutoHeader, clearAutoHeaders, batch, basicAuth,
+//   addHeader, addAutoHeader, deleteAutoHeader, clearAutoHeaders, batch, basicAuth,
 //   IterationAbortError, think, uuid, randomInt, randomItem, today, daysAgo, ...
 import {
     runScript, transaction, api,
@@ -43,6 +43,8 @@ export function BPxxx_NamaBP() {
         // (contoh dengan data.xxx di file ini butuh dataset)
         // addAutoHeader('Authorization', `Basic ${basicAuth(data.userName, data.password)}`);
         // addAutoHeader('X-Company-Id', data.companyId);
+        // Hanya untuk SATU request berikutnya:
+        // addHeader('X-Idempotency-Key', uuid());
 
         // ── Transaksi umum (uncomment jika dipakai) ───────────────────────────────
         // Login('BPxxx_01_Login', data);   // butuh dataset

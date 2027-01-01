@@ -25,6 +25,23 @@ function setHeader(headers, key, value) {
     headers[key] = value;
 }
 
+// Header untuk satu request berikutnya saja (web_add_header), lalu terhapus sendiri.
+let nextHeaders = {};
+
+export function addHeader(key, value) {
+    setHeader(nextHeaders, key, value);
+}
+
+// Dipanggil api(): header dari addHeader dipakai request ini. `headers` di api() tetap menang.
+export function withNextHeaders(request) {
+    if (!Object.keys(nextHeaders).length) return request;
+    const headers = nextHeaders;
+    nextHeaders = {};
+    for (const key of Object.keys(request.headers || {})) setHeader(headers, key, request.headers[key]);
+    return { ...request, headers };
+}
+
+// Header untuk semua request sesudahnya (web_add_auto_header).
 export function addAutoHeader(key, value) {
     setHeader(baseHeaders, key, value);
 }
@@ -38,6 +55,7 @@ export function deleteAutoHeader(key) {
 export function clearAutoHeaders() {
     for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];
     Object.assign(baseHeaders, _defaults);
+    nextHeaders = {};
 }
 
 // Dipakai runScript({ init }): simpan & pulihkan header hasil login.
@@ -45,6 +63,7 @@ export const snapshotHeaders = () => ({ ...baseHeaders });
 export function restoreHeaders(saved) {
     for (const key of Object.keys(baseHeaders)) delete baseHeaders[key];
     Object.assign(baseHeaders, saved);
+    nextHeaders = {};
 }
 
 export function buildHeaders(method = 'GET', customHeaders = {}) {

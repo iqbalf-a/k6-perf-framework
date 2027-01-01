@@ -22,7 +22,7 @@ export { api }                             from './http/api.js';
 export { batch }                           from './http/batch.js';
 export { transaction, IterationAbortError } from './http/transaction.js';
 export {
-    addAutoHeader, deleteAutoHeader, clearAutoHeaders, buildHeaders,
+    addHeader, addAutoHeader, deleteAutoHeader, clearAutoHeaders, buildHeaders,
 } from './http/headers.js';
 export { extractHeader, extractJsonpath, extractRegex, extractBoundary } from './http/extract.js';
 

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-    addExtract, addHeaderRow, appendScript, checkEdit, dataNames, readExpect, writeExpect, addInit, ensureImport, findNode, insertNode, moveNode, nodeText, parseScript, readExpression, readExtract, readText,
+    addExtract, addHeaderRow, appendScript, checkEdit, dataNames, readExpect, writeExpect, addInit, ensureImport, findNode, headerFlow, insertNode, moveNode, nodeText, parseScript, readExpression, readExtract, readText,
     removeItem, removeNode, renameBp, replace, setCsv, setProp, statusText, turnOff, turnOn, walk, writeExpression, writeExtract, writeStatus, writeText,
 } from '../dashboard/src/lib/scriptTree.js';
 import { buildScript, moduleError } from '../dashboard/src/lib/scriptTemplate.js';
@@ -233,4 +233,32 @@ test('extract boundary: baca dan tulis', () => {
     const api = findNode(parseScript(src), '0.fn.0');
     assert.deepEqual(readExtract(api.object.items[1].array.items[0]), row);
     assert.throws(() => writeExtract({ ...row, right: '' }), /kosong/);
+});
+
+test('tree: header otomatis, sekali pakai, dan dihentikan', () => {
+    const src = `import { runScript } from '../../../../framework/index.js';
+export function B() {
+    runScript({
+        name: 'B',
+        init: () => { api({ url: '/login' }); addAutoHeader('Authorization', \`Bearer \${session.t}\`); addHeader('X-Sisa', '1'); },
+        fn: () => {
+            addHeader('X-Id', 'abc');
+            batch(() => { api({ url: '/a' }); api({ url: '/b', headers: { authorization: 'x' } }); });
+            deleteAutoHeader('AUTHORIZATION');
+            api({ url: '/c' });
+            addAutoHeader('X-All', '1');
+            clearAutoHeaders();
+            api({ url: '/d' });
+        },
+    });
+}
+`;
+    valid(src);
+    const { byApi, uses } = headerFlow(parseScript(src).roots), sent = (p) => byApi.get(p).filter((h) => !h.replaced).map((h) => h.name);
+    assert.deepEqual(sent('0.init.0'), []);
+    assert.deepEqual(sent('0.fn.1.0'), ['Authorization', 'X-Id']);   // X-Sisa dari init tidak terbawa
+    assert.deepEqual(sent('0.fn.1.1'), []);                          // ditulis sendiri oleh request
+    assert.deepEqual([sent('0.fn.3'), sent('0.fn.6')], [[], []]);
+    assert.deepEqual([...uses], [['0.init.1', 1], ['0.init.2', 0], ['0.fn.0', 1], ['0.fn.4', 0]]);
+    assert.deepEqual(at(src, '0.fn.0').fn, 'addHeader');
 });

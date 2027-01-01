@@ -90,6 +90,7 @@ function startFromInit(name, session, init) {
     try {
         init();
         inits[name] = { session: { ...session }, headers: snapshotHeaders(), cookies: collectCookies(runState.visited) };
+        restoreHeaders(inits[name].headers);   // addHeader yang tersisa tidak ikut ke fn, sama seperti iterasi berikutnya
     } finally {
         runState.visited = null;
     }

@@ -87,7 +87,8 @@ Kegagalannya terlihat di tabel **Transactions** dan **Checks** ("isi response se
 | `transaction(nama, fn)` | Satu transaksi; API gagal di dalamnya menghentikan iterasi |
 | `batch(fn)` | Kirim semua `api()` di dalamnya secara paralel |
 | `think(2)` / `think(1, 3)` | Jeda tetap / acak (detik) |
-| `addAutoHeader(k, v)`, `deleteAutoHeader(k)` | Header untuk semua request berikutnya |
+| `addAutoHeader(k, v)` | Header di semua request sesudahnya. Dihentikan dengan `deleteAutoHeader(k)` atau `clearAutoHeaders()` |
+| `addHeader(k, v)` | Header di satu request berikutnya saja. Lihat [bedanya](./auth#addautoheader-dan-addheader) |
 | `basicAuth(user, pass)` | Nilai base64 untuk Basic Auth |
 | `uuid()` | UUID v4, mis. untuk `X-Request-Id` |
 | `uniqueNumber('REF')` | Nomor 16 digit yang tidak berulang di semua VU dan antar run. Awalan boleh kosong |
