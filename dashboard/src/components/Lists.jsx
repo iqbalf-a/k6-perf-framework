@@ -2,7 +2,7 @@ import React from 'react';
 import { loadPlan } from '../../shared/scenario.js';
 import { fmtDay, fmtMinutes, fmtPct, plural } from '../lib/format.js';
 import { isBusy } from '../lib/k6Stream.js';
-import { run } from '../lib/runs.js';
+import { mayStop, run } from '../lib/runs.js';
 import { useStore } from '../lib/store.js';
 import { cx } from '../lib/ui.js';
 import { SideItem } from './common.jsx';
@@ -31,9 +31,10 @@ export function ScenarioItems({ list, module, current, go, dirty = () => false, 
   });
 }
 
-/* Test result list. sub(r): replacement caption, e.g. "Baseline". */
-export const ResultItems = ({ list, current, go, sub = () => null }) => list.map((r) => (
+/* Test result list. sub(r): replacement caption, e.g. "Baseline". onRemove(r): when it may be deleted. */
+export const ResultItems = ({ list, current, go, sub = () => null, onRemove }) => list.map((r) => (
   <SideItem key={r.name} to={`analysis/${resultId(r)}`} go={go} icon="chart" label={fmtDay(r.mtime)} on={resultId(r) === current} title={`${r.name}${r.summary?.by ? `, run by ${r.summary.by.name}` : ''}${r.summary?.slaPassed === undefined ? '' : `, SLA ${verdictText(r.summary.slaPassed).toLowerCase()}`}`}
     sub={sub(r) || describeResult(r)} end={r.running ? 'running' : r.summary && (r.summary.slaPassed === undefined ? fmtPct(r.summary.errorPct) : verdictText(r.summary.slaPassed))}
-    endTone={r.running ? 'text-good' : !r.summary ? '' : r.summary.slaPassed === undefined ? r.summary.errorPct >= 1 && 'text-bad' : VERDICT[r.summary.slaPassed][1]} />
+    endTone={r.running ? 'text-good' : !r.summary ? '' : r.summary.slaPassed === undefined ? r.summary.errorPct >= 1 && 'text-bad' : VERDICT[r.summary.slaPassed][1]}
+    onRemove={onRemove && !r.running && mayStop(r.summary?.by) ? () => onRemove(r) : undefined} />
 ));

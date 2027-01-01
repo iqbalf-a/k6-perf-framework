@@ -41,17 +41,18 @@ export function useTabs({ module, path, active, go, fallback, labelOf = (t) => t
 
 /* Reload whenever the module is viewed or the window is focused: files can change outside. */
 export function useList(url, pick, active) {
-  const [list, setList] = React.useState(null);
+  const [data, setData] = React.useState(null);
   const [error, setError] = React.useState('');
   const rev = useStore(system, (s) => s.rev);   // someone else saved something
-  const reload = React.useCallback(() => getJson(url).then((d) => { setList(pick(d)); setError(''); }).catch((e) => setError(e.message)), [url]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reload = React.useCallback(() => getJson(url).then((d) => { setData(d); setError(''); }).catch((e) => setError(e.message)), [url]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!active) return undefined;
     reload();
     window.addEventListener('focus', reload);
     return () => window.removeEventListener('focus', reload);
   }, [active, reload, rev]);
-  return { list, error, reload };
+  const list = React.useMemo(() => data && pick(data), [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { list, data, error, reload };
 }
 const pickScenarios = (d) => d.scenarios, pickResults = (d) => d.results;
 export const useScenarios = (active) => useList('/api/scenarios/detail', pickScenarios, active);

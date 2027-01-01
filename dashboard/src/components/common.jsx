@@ -130,6 +130,14 @@ export function SideItem({ to, go, icon, label, sub, end, endTone, on, depth = 0
   );
 }
 
+/* Row at the bottom of the list that opens a dialog. */
+export const SideButton = ({ icon, label, end, endTone, title, onClick }) => (
+  <button type="button" title={title} onClick={onClick} className="flex items-center gap-2 w-full min-h-[30px] px-3 border-0 bg-transparent text-text text-left hover:bg-surface-2 -outline-offset-2">
+    <span className="flex text-muted"><Icon name={icon} /></span><span className="flex-1 truncate">{label}</span>
+    {end && <span className={cx('text-[12.5px] tabular-nums shrink-0', endTone || 'text-muted')}>{end}</span>}
+  </button>
+);
+
 /* A regular link (can open in a new tab), but a normal click does not reload the page. */
 export function Link({ to, go, children, ...props }) {
   return (

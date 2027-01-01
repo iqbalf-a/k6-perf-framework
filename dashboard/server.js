@@ -40,7 +40,7 @@ app.use((req, res, next) => (req.path === '/api/scripts/data' ? next() : json(re
 // Outside dashboard/, so Vite (dev mode) does not serve it.
 const users = createUsers(path.join(ROOT, '.studio', 'users.json'));
 const presence = createPresence();
-const runner = createRunnerRouter(ROOT, { presence });
+const runner = createRunnerRouter(ROOT, { presence, port: PORT, analyze: async (file) => analyzeResult(await openResult(file)) });
 app.use(createUsersRouter({ users, presence, onDenied: runner.dropQueue }));
 
 // A single React app is served DIRECTLY at the root "/" (no redirect, no /app).

@@ -38,7 +38,7 @@ Drag the edge of the list on the left, the script field panel, or the bottom pan
 
 ## Analysis
 
-Every CSV in `results/` is listed on the left. For other files, click **+**:
+Every CSV in `results/` is listed on the left. Results can be [deleted](../running-tests#deleting-results) there, one by one or all but the last runs. For other files, click **+**:
 
 | Method | Suited to | Description |
 |--------|-----------|-------------|

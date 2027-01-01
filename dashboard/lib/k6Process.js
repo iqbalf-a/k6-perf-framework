@@ -55,7 +55,8 @@ export function createK6Runner({ bin, cwd }) {
   /* kind: 'run' | 'inspect'. live=true: filtered log + statistics (Run module);
      live=false: the log is passed through untouched (the script test parses it).
      transactions: names of transactions whose figures are shown individually.
-     onFinal({ code, stopped, points, tx }): called with the final figures when the run finishes. */
+     onFinal({ code, stopped, points, tx }): called with the final figures when the run finishes.
+     onExit({ code, stopped } | { message }): called after it, also when k6 did not start. */
   async function start({ kind, live, args, env, testid, cmd, info = {}, doneInfo = {}, transactions = [], onExit = () => {}, onFinal = () => {} }) {
     const run = { testid, cmd, info, startedAt: Date.now(), stopping: false, clients: new Set(), tail: '', points: [], stats: null, end: null };
     current = latest[kind] = run; // lock first, before any await
@@ -106,7 +107,7 @@ export function createK6Runner({ bin, cwd }) {
         }
       }
       if (current === run) current = null;
-      onExit();
+      onExit(data);
       run.end = [event, data];
       emit(event, data);
       run.clients.forEach((c) => c.res.end());

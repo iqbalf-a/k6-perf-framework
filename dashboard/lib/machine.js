@@ -14,6 +14,9 @@ function cpuPercent() {
   return Math.round(share);
 }
 
+/* Address of this computer on the network, or null. */
+export const lanAddress = () => Object.values(os.networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.'))?.address || null;
+
 function sizeOf(dir) {
   try { return fs.readdirSync(dir, { withFileTypes: true }).filter((f) => f.isFile()).reduce((n, f) => n + fs.statSync(`${dir}/${f.name}`).size, 0); }
   catch { return 0; }

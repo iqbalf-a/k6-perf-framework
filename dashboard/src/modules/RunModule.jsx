@@ -6,6 +6,7 @@ import { useStore } from '../lib/store.js';
 import { BTN } from '../lib/ui.js';
 import { useResults, useScenarios, useTabs } from '../lib/useTabs.js';
 import { ResultItems, ScenarioItems, useRunning } from '../components/Lists.jsx';
+import { NotificationItem } from '../components/Notifications.jsx';
 import { Queue } from '../components/Queue.jsx';
 import { ScheduledRuns } from '../components/ScheduledRuns.jsx';
 import { Empty, Link, Main, Notice, SideFilter, SideGroup, Workspace } from '../components/common.jsx';
@@ -19,7 +20,7 @@ const OPTIONS = { mode: 'testhit', iterations: 1, vus: 50, tags: '', csv: true, 
 /* Choose a scenario → prepare → run & monitor. The test runs on the server, so this view
    can be closed at any time. */
 export function RunModule({ active, path, go }) {
-  const viewer = isViewer(useMe());
+  const me = useMe(), viewer = isViewer(me), isAdmin = me.role === 'admin';
   const { list, error, reload } = useScenarios(active);
   const results = useResults(active);
   const [filter, setFilter] = React.useState('');
@@ -54,6 +55,7 @@ export function RunModule({ active, path, go }) {
           {results.list?.length === 0 && <p className="m-0 px-3 text-muted">No results yet. Save results to CSV when running a test.</p>}
           <ResultItems list={(results.list || []).slice(0, 30)} go={go} />
         </div>
+        {isAdmin && <div className="shrink-0 border-t border-border py-1 empty:hidden"><NotificationItem active={active} /></div>}
       </>
     )}>
       {current && (info?.scenario === current.path && info.testid !== setAside

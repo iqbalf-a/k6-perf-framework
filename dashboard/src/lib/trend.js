@@ -1,5 +1,5 @@
 /* Results of the same scenario and mode, run after run. Pure functions.
-   run = { name, path, at, summary } from /api/results/trend (see lib/runSummary.js), oldest first. */
+   run = { name, path (null = its CSV was deleted), at, summary } from /api/results/trend (see lib/runSummary.js), oldest first. */
 import { compareRows } from './compare.js';
 
 export const METRICS = [['p95', 'p95'], ['avg', 'Average']];
@@ -7,7 +7,8 @@ export const LIMIT = 10;      // percent: a smaller change counts as the same
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 const near = (a, b, by) => Math.abs(a - b) <= by * Math.max(a, b);
 
-/* Scenario & mode pairs that have results, the most recent first → [{ id, scenario, mode, count }] */
+/* results: rows with or without their CSV (`results` and `kept` of /api/results).
+   Scenario & mode pairs that have results, the most recent first → [{ id, scenario, mode, count }] */
 export function trendGroups(results) {
   const groups = new Map();
   for (const r of [...results].sort((a, b) => b.mtime - a.mtime)) {

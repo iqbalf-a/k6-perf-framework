@@ -32,6 +32,22 @@ Click **Schedule** to start a test by itself at a set time: once, every day, on 
 - The scenario and scripts are read when the test starts.
 - Entries are kept in `.studio/schedules.json`, so they survive a restart. There can be up to 50.
 
+### Notifications
+
+An admin can have a message sent to **Microsoft Teams** or **Slack** when a run finishes: click **Notifications** at the bottom of the list in the Run module. The message contains the scenario, the SLA verdict with the limits that were crossed, the main figures, who ran it, and a link to the result.
+
+1. Choose what to report. **Problems only** covers a failed or incomplete SLA, k6 stopping with an error, and a run that did not start at its time. Without an [SLA](#sla), slow or failed requests are not seen as a problem. **Scheduled runs only** leaves out runs someone started by hand.
+2. Create a webhook for the channel and paste its URL:
+   - **Teams**: in the channel menu, open **Workflows** and choose the template that posts to a channel when a webhook request is received.
+   - **Slack**: create an app at `api.slack.com/apps`, turn on **Incoming Webhooks**, and add one to the channel.
+3. Check the **Dashboard address**. Links in the message start with it, so it must be one that other people can open, not `localhost`.
+4. Click **Send test message**, then **Save**.
+
+- The dashboard computer must be able to reach the service. If your company uses a proxy, enter it in the form, or set `HTTPS_PROXY` before starting the dashboard.
+- Anyone who has the webhook URL can post to the channel. It is stored in `.studio/settings.json` on the dashboard computer, which is not committed, and it is never shown again in the dashboard.
+- A message that fails is tried again twice within a minute. If it still fails, **Not sent** appears next to **Notifications**, with the reason in the dialog. The run itself is not affected.
+- Runs from the terminal are not reported.
+
 ## From the Terminal
 
 Run all commands from **CMD** (Command Prompt) in the repo folder.
@@ -251,6 +267,17 @@ To see the effect of a change, e.g. before and after tuning, open the new result
 - In the **Transactions** table, the latest run is compared with the *usual* value: the middle value of the earlier runs shown. One odd run therefore does not change the rating. Changes below 10% or 10 ms count as similar.
 - **Same load only** leaves out runs that were stopped, and runs whose VUs differ by more than 10% or whose duration differs by more than 20% from the latest run. Their response times cannot be compared.
 - Runs started from the terminal appear after their CSV has been read once. Click **Read them now** above the charts.
+
+## Deleting Results
+
+Result CSVs can grow to several gigabytes, especially with scheduled runs.
+
+- **One result**: point at it in the list of the **Analysis** module and click the trash icon. With sign-in enabled, testers can delete their own results and admins can delete any.
+- **Older results automatically**: an admin clicks **Storage** at the bottom of the same list and chooses **Keep the last runs**, for example 30 of each scenario and mode. The dialog shows how many CSVs will be deleted right away. From then on, older ones are deleted after every run started from the dashboard. This is off by default.
+
+Deleted CSVs do not go to Recently deleted and cannot be restored. Their figures do stay: the run remains in **Trends**, and opening it shows its totals, its transactions, and its SLA. The charts over time and the API tables need the CSV. Untick **Keep its figures in Trends** to delete those as well, for example for a run that went wrong.
+
+To keep one CSV forever, for example a baseline, copy it out of the `results` folder, or rename it so it no longer starts with `<scenario>_<mode>_`. Automatic deletion only looks at files with the name of a run.
 
 ## Prometheus Remote Write (Grafana)
 

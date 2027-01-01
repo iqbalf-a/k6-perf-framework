@@ -5,8 +5,9 @@ import { randomUUID } from 'crypto';
 export const GAP_MS = 10_000;   // gap between tests: the target settles down, and there is still time to cancel
 const MAX = 20;
 
-/* start(job): run now, or throw an Error if it cannot. busy(): is k6 in use? */
-export function createQueue({ start, busy, gap = GAP_MS }) {
+/* start(job): run now, or throw an Error if it cannot. busy(): is k6 in use?
+   onError(job, message): a test from the queue could not start. */
+export function createQueue({ start, busy, gap = GAP_MS, onError = () => {} }) {
   let jobs = [], timer = null, nextAt = null;
   const waiting = () => jobs.filter((j) => !j.error);
 
@@ -22,7 +23,7 @@ export function createQueue({ start, busy, gap = GAP_MS }) {
     if (busy()) return;   // a script test came in during the gap: resumed by finished()
     nextAt = null;
     for (const job of waiting()) {
-      try { start(job); } catch (err) { job.error = err.message; continue; }   // stays visible, the next one runs
+      try { start(job); } catch (err) { job.error = err.message; onError(job, err.message); continue; }   // stays visible, the next one runs
       jobs = jobs.filter((j) => j !== job);
       return;
     }

@@ -12,7 +12,7 @@ const OPEN = { id: null, name: null, role: 'admin', open: true };
 
 // What a Viewer may open. Everything else is rejected, including new endpoints nobody registered here.
 const VIEWER = [
-  ['GET', /^\/api\/docs\//], ['GET', /^\/api\/results(\/trend)?$/], ['GET', /^\/api\/scenarios(\/detail)?$/],
+  ['GET', /^\/api\/docs\//], ['GET', /^\/api\/results(\/trend|\/summary)?$/], ['GET', /^\/api\/scenarios(\/detail)?$/],
   ['GET', /^\/api\/run\/(status|live)$/], ['POST', /^\/api\/(upload|parse-path|analyze)$/],
 ];
 const viewerMay = (method, path) => VIEWER.some(([m, re]) => m === (method === 'HEAD' ? 'GET' : method) && re.test(path));

@@ -38,13 +38,13 @@ const COLS = {
   checks: [text('check', 'Check', NAME), count('pass', 'Passed'), count('fail', 'Failed', redIfAny), count('total', 'Count'), percent('rate', 'Passed %')],
 };
 
-const SLA_COLS = [
+export const SLA_COLS = [
   text('transaction', 'Transaction', NAME), text('metric', 'Metric'),
   { key: 'limit', label: 'Limit', format: (v, r) => fmtLimit(r.key, v), csv: (v) => v }, { key: 'value', label: 'Actual', format: (v, r) => fmtLimit(r.key, v), csv: (v) => (v == null ? '' : +v.toFixed(2)), className: (v, r) => (r.ok === false ? 'text-bad font-semibold' : '') },
   { key: 'result', label: 'Result', className: (v, r) => (r.ok ? 'text-good' : r.ok === false ? 'text-bad font-semibold' : 'text-warn') },
 ];
 // Crossed limits first, then those without data.
-const slaRows = (sla) => sla.rows.map((r) => ({ ...r, metric: SLA_LABEL[r.key], result: r.ok ? 'Passed' : r.ok === false ? 'Failed' : 'No data', order: r.ok === false ? 2 : r.ok ? 0 : 1 }));
+export const slaRows = (sla) => sla.rows.map((r) => ({ ...r, metric: SLA_LABEL[r.key], result: r.ok ? 'Passed' : r.ok === false ? 'Failed' : 'No data', order: r.ok === false ? 2 : r.ok ? 0 : 1 }));
 
 /* Names ordered by total time spent → color & legend priority.
    Computed from the full data, so colors do not change when filters are used. */

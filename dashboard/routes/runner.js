@@ -9,12 +9,15 @@ import http from 'http';
 import https from 'https';
 import path from 'path';
 import { createK6Runner } from '../lib/k6Process.js';
+import { createNotifier } from '../lib/notify.js';
 import { createQueue } from '../lib/queue.js';
+import { createResultStorage } from '../lib/resultStorage.js';
 import { createScheduledRuns, wallClock } from '../lib/scheduledRuns.js';
+import { createSettings } from '../lib/settings.js';
 import { createTrash } from '../lib/trash.js';
-import { machineStatus } from '../lib/machine.js';
+import { lanAddress, machineStatus } from '../lib/machine.js';
 import { checkBps, hasK6 } from '../lib/readiness.js';
-import { describeCsv, fromAnalysis, fromRun, listResults, previousRun, readSummary, slaMode, trendOf, writeSummary } from '../lib/runSummary.js';
+import { describeCsv, fromAnalysis, fromRun, listKept, listResults, previousRun, readSummary, slaMode, trendOf, writeSummary } from '../lib/runSummary.js';
 import { describeUpload, isLocalRequest, listScripts, listTransactions, readConfig, readData, readScript, saveConfig, saveData, saveScenarioCode, saveScript, saveUpload, searchScripts, swapSleep } from '../lib/scriptFiles.js';
 import { transactionsPerIteration } from '../src/lib/scriptTree.js';
 import {
@@ -71,8 +74,9 @@ function parseTags(raw) {
 
 const listDirs = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
-/** Runner API router. `root` = repo folder (one level above dashboard/). */
-export function createRunnerRouter(root, { presence }) {
+/** Runner API router. `root` = repo folder (one level above dashboard/).
+    analyze(file) → figures of a result CSV (see lib/results.js). */
+export function createRunnerRouter(root, { presence, port, analyze }) {
   const SCEN_DIR    = path.join(root, 'workspace', 'scenarios');
   const SCRIPTS_DIR = path.join(root, 'workspace', 'scripts');
   const RESULTS_DIR = path.join(root, 'results');
@@ -83,6 +87,13 @@ export function createRunnerRouter(root, { presence }) {
   const runner = createK6Runner({ bin: K6_BIN, cwd: root });
   let writing = null; // the CSV k6 is writing
   let rev = Date.now(); // increases whenever a file or result changes: other people's pages reload too
+  const changed = () => { rev++; };
+  const settings = createSettings(path.join(root, '.studio', 'settings.json'));
+  const notifier = createNotifier(settings, { onChange: changed });
+  const storage = createResultStorage({
+    dir: RESULTS_DIR, settings, running: () => writing, busy: () => runner.busy,
+    summarize: async (file) => router.rememberResult(file, await analyze(file)),
+  });
   const isResult = (file) => path.resolve(path.dirname(file)) === path.resolve(RESULTS_DIR);
   const byOf = ({ id, name }) => (id ? { id, name } : null);
   const mayTouch = (user, owner) => user.role === 'admin' || !owner || owner.id === user.id;
@@ -108,9 +119,10 @@ export function createRunnerRouter(root, { presence }) {
   const readScenario = (name) => parseScenarioSource(fs.readFileSync(path.join(SCEN_DIR, `${name}.js`), 'utf8'));
 
   // Without sign-in, script & data content is only for the computer running the dashboard.
-  const scriptAccess = (action) => async (req, res) => {
+  const SCRIPTS = 'Scripts, CSV data, and parameters can only be opened', RESULTS = 'Test results can only be deleted', SETTINGS = 'Settings can only be changed';
+  const scriptAccess = (action, what = SCRIPTS) => async (req, res) => {
     if (req.user.open && !isLocalRequest(req)) {
-      return res.status(403).json({ error: 'Scripts, CSV data, and parameters can only be opened from the computer running the dashboard, at http://localhost. To open them from other computers, enable sign-in first.' });
+      return res.status(403).json({ error: `${what} from the computer running the dashboard, at http://localhost. To do this from other computers, enable sign-in first.` });
     }
     try { const out = await action(req); return out === SENT ? res : res.json(out); }
     catch (err) { return res.status(err.status || 500).json({ error: err.status ? err.message : `Could not access the file: ${err.message}` }); }
@@ -267,11 +279,42 @@ export function createRunnerRouter(root, { presence }) {
     : res.status(403).json({ error: 'Only admins can view the state of the dashboard computer.' })));
 
   // ── Test results (CSVs in results/) with their summaries ────────────────────
-  router.get('/api/results', (req, res) => res.json({ results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })) }));
+  router.get('/api/results', (req, res) => res.json({
+    results: listResults(RESULTS_DIR).map((r) => ({ ...r, running: r.name === writing })),
+    kept: listKept(RESULTS_DIR).map(({ summary, ...r }) => ({ ...r, by: summary.by || null })),   // CSV deleted, figures kept
+  }));
 
   router.get('/api/results/trend', (req, res) => res.json({
     runs: trendOf(RESULTS_DIR, { scenario: req.query.scenario, mode: req.query.mode }).filter((r) => r.name !== writing),
   }));
+
+  router.get('/api/results/summary', (req, res) => {
+    const summary = storage.summary(String(req.query.name || ''));
+    return summary ? res.json({ summary }) : res.status(404).json({ error: 'The figures of this result are not stored.' });
+  });
+
+  // ?figures=0: its figures leave Trends as well. Same as Stop: their own, or an admin.
+  router.delete('/api/results/:name', scriptAccess(async (req) => {
+    const r = storage.find(req.params.name), owner = r?.summary?.by;
+    if (!r) throw Object.assign(new Error('This result no longer exists.'), { status: 404 });
+    if (!mayTouch(req.user, owner)) throw Object.assign(new Error(`This test was run by ${owner.name}. Only its owner or an admin can delete its result.`), { status: 403 });
+    await storage.remove(r, { figures: req.query.figures !== '0' });
+    changed();
+    return { ok: true };
+  }, RESULTS));
+
+  // ── Settings (admin): how many results to keep, and who is told about finished runs ───
+  const adminOnly = (action) => scriptAccess((req) => {
+    if (req.user.role !== 'admin') throw Object.assign(new Error('Only admins can change this.'), { status: 403 });
+    return action(req);
+  }, SETTINGS);
+  router.get('/api/settings/results', adminOnly(() => ({ keep: storage.keep })));
+  router.post('/api/settings/results', adminOnly(async (req) => { const done = await storage.setKeep(req.body?.keep ?? null); changed(); return done; }));
+  // Without an address of its own, messages link to the one the admin is using now.
+  const addressFor = (req) => (isLocalRequest(req) ? `http://${lanAddress() || 'localhost'}:${port}` : `${req.protocol}://${req.get('host')}`);
+  router.get('/api/settings/notifications', adminOnly((req) => notifier.state(addressFor(req))));
+  router.post('/api/settings/notifications', adminOnly((req) => { notifier.save(req.body); return notifier.state(addressFor(req)); }));
+  router.post('/api/settings/notifications/test', adminOnly(async (req) => { await notifier.test(req.body); return { ok: true }; }));
 
   // ── Run a scenario. Its log & statistics are followed through /api/run/live ───
   function toJob(q, user) {
@@ -325,18 +368,24 @@ export function createRunnerRouter(root, { presence }) {
       .filter((n) => n && !/[{},"\\]/.test(n)); // these characters cannot be used in k6 thresholds
     const names = found.length > 100 ? found.sort((a, b) => (b in sla) - (a in sla)).slice(0, 100) : found;   // those with limits first
     const csvPath = csv && path.join(RESULTS_DIR, csv);
+    let summary = null;
     writing = csv;
     rev++;
     runner.start({
       kind: 'run', live: true, args, env, testid, cmd: `k6 ${args.join(' ')}`, transactions: names,
       info: { scenario, mode, by, bySchedule, debug: flags.debug, webdash: flags.webdash, csvPath, plan, previous, sla },
       doneInfo: { csv, csvPath },
-      onExit: () => { writing = null; rev++; queue.finished('run'); },
-      onFinal: (final) => { if (csv) writeSummary(RESULTS_DIR, csv, fromRun({ ...final, by, sla, plan })); },
+      onExit: ({ code, stopped, message }) => {
+        writing = null; rev++; queue.finished('run');
+        notifier.finished({ scenario, mode, by, scheduled: bySchedule, code, stopped, message, summary, result: csv && summary && testid });
+        storage.cleanup().then(({ deleted }) => { if (deleted) changed(); });
+      },
+      onFinal: (final) => { summary = fromRun({ ...final, by, sla, plan }); if (csv) writeSummary(RESULTS_DIR, csv, summary); },
     });
     return testid;
   }
-  const queue = createQueue({ start: launch, busy: () => runner.busy });
+  const notStarted = ({ scenario, mode, by, scheduled: bySchedule }, message) => { notifier.finished({ scenario, mode, by, scheduled: bySchedule, message }); };
+  const queue = createQueue({ start: launch, busy: () => runner.busy, onError: notStarted });
   const enqueue = (job) => queue.add({ ...job, minutes: readPlan(job).plan.minutes || null });
   const scheduled = createScheduledRuns(path.join(root, '.studio', 'schedules.json'), {
     start(job) {
@@ -344,6 +393,7 @@ export function createRunnerRouter(root, { presence }) {
       if (!hasK6(K6_BIN)) throw new Error(notReady()[1]);
       if (runner.busy || queue.pending) enqueue({ ...job, scheduled: true }); else launch({ ...job, scheduled: true });
     },
+    onError: (job, message) => notStarted({ ...job, scheduled: true }, message),
   }).run();
   const answer = (res, fn) => { try { res.json(fn()); } catch (err) { res.status(err.status || 500).json({ error: err.message }); } };
 

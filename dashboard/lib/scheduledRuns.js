@@ -38,8 +38,9 @@ export function nextTime({ date, days, time }, after) {
   return null;
 }
 
-/* start(job): run now or join the queue; throws an Error if it cannot. */
-export function createScheduledRuns(file, { start, clock = Date.now, tick = TICK_MS }) {
+/* start(job): run now or join the queue; throws an Error if it cannot.
+   onError(job, message): it did not run at its time. */
+export function createScheduledRuns(file, { start, onError = () => {}, clock = Date.now, tick = TICK_MS }) {
   let items = [], timer = null;
   try { items = JSON.parse(fs.readFileSync(file, 'utf8')).items || []; } catch { /* none yet */ }
 
@@ -59,6 +60,7 @@ export function createScheduledRuns(file, { start, clock = Date.now, tick = TICK
       if (now - at > LATE_MS) s.error = 'Missed, the dashboard was not running.';
       else try { start(s.job); } catch (err) { s.error = err.message; }
       s.errorAt = s.error ? at : null;
+      if (s.error) onError(s.job, `${wallClock(at).replace('T', ' ')}: ${s.error}`);
       s.next = nextTime(s.rule, now);
       if (s.next === null && !s.error) items = items.filter((x) => x !== s);
     }

@@ -80,7 +80,7 @@ k6-perf-framework/
 │               └── PizzaOrder_data.csv
 │
 ├── results/                      # Test CSV output (created automatically)
-├── .studio/                      # Dashboard accounts when sign-in is enabled, and recently deleted files (trash/)
+├── .studio/                      # Dashboard accounts, settings, and schedules, and recently deleted files (trash/)
 │
 ├── tests/                        # Unit tests, run: npm test
 │
