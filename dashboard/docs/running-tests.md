@@ -116,6 +116,7 @@ Choose the **Scenario type** at the top of a scenario.
 | A VU | Always runs the same BP | Takes the next BP after every iteration |
 | VUs needed | At least 1 per BP | Any number: 2 VUs can run 3 BPs |
 | Pace | Pacing or target rate | Pacing |
+| Closest in LoadRunner | Schedule by Group | Schedule by Scenario, but there a VU belongs to one Vuser group |
 
 With 2 VUs and 3 BPs, a group runs like this:
 

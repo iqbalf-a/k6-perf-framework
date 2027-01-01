@@ -36,7 +36,7 @@ npm test                                          # Unit tests (node --test)
 
 ## Structure
 - `framework/` — Framework core (rarely changed)
-  - `core/loadModel.js` — pure formulas: VUs per BP, schedule, pacing & target rate, SLA → k6 thresholds (also used by the dashboard); `core/vuContext.js` — which BP and data row each VU gets
+  - `core/loadModel.js` — pure formulas: VUs per BP, schedule, pacing & target rate, SLA → k6 thresholds, turns of a scenario of type group (`weight` in `bpList`) (also used by the dashboard); `core/vuContext.js` — which BP and data row each VU gets
 - `workspace/scenarios/` — Scenario definitions
 - `workspace/scripts/` — BP scripts per channel
 - `dashboard/` — Web UI (React SPA + Express)
