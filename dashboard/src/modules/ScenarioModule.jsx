@@ -2,7 +2,7 @@ import React from 'react';
 import { cleanScenarioName, generateScenarioSource, loadPlan, parseScenarioSource } from '../../shared/scenario.js';
 import { getJson, postJson } from '../lib/api.js';
 import { fmtMinutes, plural } from '../lib/format.js';
-import { addBp, emptyForm, formFromDetail, setByRate, setGroup, setOwn, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
+import { addBp, emptyForm, formFromDetail, setByRate, setOwn, switchMode, toScenario, validateScenario } from '../lib/scenarioForm.js';
 import { moduleError } from '../lib/scriptTemplate.js';
 import { createStore, useStore } from '../lib/store.js';
 import { BTN, BTN_GHOST, BTN_ICON, BTN_OUTLINE, BTN_QUIET, CODE_BLOCK, cx, INPUT, LABEL, SELECT } from '../lib/ui.js';
@@ -119,7 +119,7 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
   React.useEffect(() => { if (active) getJson('/api/bp-catalog').then((d) => setCatalog(d.catalog)).catch(() => {}); }, [active]);
   const toRun = async () => { if (!doc.dirty || await save()) go(`run/${name}`); };
 
-  const { loadConfig: lc, own, byRate } = form, group = form.mode === 'group', turn = Math.min(picked, form.bps.length - 1);
+  const { loadConfig: lc, own, byRate } = form, turn = Math.min(picked, form.bps.length - 1);
   const limits = Object.keys(form.sla).length;
   const plan = loadPlan(detail, 'loadtest');
   // Transactions per second at the target rate. about = depends on the data, or a script cannot be read.
@@ -157,16 +157,12 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
         <>
           <Panel title="BPs to run" bodyClass="overflow-auto scroll-thin max-h-[42vh]" actions={(
             <>
-              <span className="text-muted whitespace-nowrap">Scenario type</span>
-              <Segmented label="Scenario type" value={group} options={[[false, 'Per BP', 'Every BP has its own VUs and its own ramp-up'], [true, 'Group', 'One group of VUs and one ramp-up for all BPs: a VU takes the next BP after every iteration']]} onChange={(v) => update('', setGroup(form, v, group ? [] : plan.bps.map((b) => b.vus)))} />
-              {!group && (
-                <>
-                  <span className="pl-2 text-muted whitespace-nowrap">Set VUs by</span>
-                  <Segmented label="Set VUs by" value={form.mode} options={[['users', 'Number', 'Number of VUs per BP'], ['percent', 'Percentage', 'Share of the total VUs']]} onChange={(m) => update('', switchMode(form, m))} />
-                  <span className="pl-2 text-muted whitespace-nowrap">Set pace by</span>
-                  <Segmented label="Set pace by" value={byRate} options={[[false, 'Pacing', 'Time between two iterations of one VU'], [true, 'Target rate', 'Iterations of all VUs of a BP together, for example 300 per minute']]} onChange={(v) => update('', setByRate(form, v, plan.bps.map((b) => b.vus)))} />
-                </>
-              )}
+              <span className="text-muted whitespace-nowrap">Schedule</span>
+              <Segmented label="Schedule" value={own} options={[[false, 'All BPs', 'One ramp-up, hold, and ramp-down for all BPs together'], [true, 'Per BP', 'Each BP starts, ramps up, and stops on its own']]} onChange={(v) => { setPicked(0); setLower('load'); update('', setOwn(form, v)); }} />
+              <span className="pl-2 text-muted whitespace-nowrap">Set VUs by</span>
+              <Segmented label="Set VUs by" value={form.mode} options={[['users', 'Number', 'Number of VUs per BP'], ['percent', 'Percentage', 'Share of the total VUs']]} onChange={(m) => update('', switchMode(form, m))} />
+              <span className="pl-2 text-muted whitespace-nowrap">Set pace by</span>
+              <Segmented label="Set pace by" value={byRate} options={[[false, 'Pacing', 'Time between two iterations of one VU'], [true, 'Target rate', 'Iterations of all VUs of a BP together, for example 300 per minute']]} onChange={(v) => update('', setByRate(form, v, plan.bps.map((b) => b.vus)))} />
             </>
           )}>
             <BpTable {...{ form, plan, tps, go, setBp }} turn={lower === 'load' ? turn : null} setTotal={(v) => setLc('totalVus', v)} onSchedule={(i) => { setPicked(i); setLower('load'); }}
@@ -180,7 +176,6 @@ function ScenarioEditor({ tabs, active, name, fresh, running, go, onSaved, onDir
               {lower === 'load' ? (
                 <>
                   {own && form.bps[turn] && <><span className="text-muted">Editing</span><select aria-label="BP" className={cx(SELECT, '!h-7 !w-[190px]')} value={turn} onChange={(e) => setPicked(Number(e.target.value))}>{form.bps.map((b, i) => <option key={b.key} value={i}>{b.name}</option>)}</select></>}
-                  {!group && !own && <><span className="text-muted">One ramp-up, divided over the BPs</span><button type="button" className={cx(BTN_OUTLINE, '!h-[26px] !px-2.5 !text-[13px]')} onClick={() => { setPicked(0); update('', setOwn(form, true)); }}>Set per BP</button></>}
                 </>
               ) : <span className="text-muted truncate">A test passes when every transaction stays within its limits. Empty = no limit.</span>}
             </div>

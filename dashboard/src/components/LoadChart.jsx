@@ -28,21 +28,21 @@ export const LoadSummary = ({ plan }) => (
 const linePoints = (plan, vus) => planPoints({ minutes: plan.minutes, steps: plan.steps.map((s, k) => ({ t: s.t, vus: vus[k] })) })
   .filter(([, v], i, all) => v > 0 || all[i - 1]?.[1] > 0 || all[i + 1]?.[1] > 0);
 
-/* Load shape: number of VUs over time, filling the available space. Every BP has its own line; beyond
-   the number of colors only the total is drawn. A group of VUs is one shape: its VUs do not belong to
-   a BP. picked: index of the BP to emphasize.
+/* Load shape: number of VUs over time, filling the available space. With one schedule for all BPs it
+   is one shape; BPs with their own schedule each have a line, up to the number of colors.
+   picked: index of the BP to emphasize.
    legend: false when the colors are explained elsewhere. */
 export function LoadChart({ plan, picked, legend = true }) {
   const { minutes, vus, steps, rampMinutes, holdMinutes, own } = plan;
   const key = JSON.stringify([steps, plan.bps]);
-  const mix = React.useMemo(() => (plan.bps.length > 1 && !plan.group && plan.bps.length <= MAX_COLORS ? planMix(plan) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mix = React.useMemo(() => (plan.bps.length > 1 && plan.bps.length <= MAX_COLORS ? planMix(plan) : []), [key]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = plan.bps.length > 1 ? plan.bps.map((b) => b.name) : [];
   const [hover, setHover] = React.useState(null);
-  const top = mix.length ? Math.max(1, ...mix.flatMap((b) => b.vus)) : vus;
+  const perBp = own && mix.length > 0, top = perBp ? Math.max(1, ...mix.flatMap((b) => b.vus)) : vus;
   const x = (m) => (m / minutes) * 100, y = (v) => 100 - (v / top) * 100;
   const path = (pts) => pts.map(([m, v]) => `${x(m).toFixed(2)},${y(v).toFixed(2)}`);
   const line = path(planPoints(plan)).join(' ');
-  const lines = mix.map((b) => path(linePoints(plan, b.vus)).join(' '));
+  const lines = perBp ? mix.map((b) => path(linePoints(plan, b.vus)).join(' ')) : [];
   // A line that runs exactly under a later one is drawn wider, so both stay visible.
   const widthOf = (i) => 2 + 3 * lines.slice(i + 1).filter((other) => other === lines[i]).length;
   const now = hover === null ? -1 : steps.findLastIndex((s) => s.t <= hover);
@@ -67,7 +67,7 @@ export function LoadChart({ plan, picked, legend = true }) {
         {hover !== null && (
           <>
             <span className="absolute inset-y-0 w-px bg-muted pointer-events-none" style={{ left: `${x(hover)}%` }} />
-            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {plural(planAt({ steps }, hover), 'VU')}{mix.map((b, i) => now >= 0 && b.vus[now] > 0 && <span key={b.name} className="flex items-center gap-1.5 text-text"><span className="w-2 h-2 rounded-full" style={{ background: seriesColor(i) }} />{b.name}: {b.vus[now]}</span>)}</span>
+            <span className={cx('absolute top-1 py-1 px-2 rounded border border-border bg-surface text-head whitespace-nowrap pointer-events-none', hover > minutes / 2 ? '-translate-x-[calc(100%+6px)]' : 'translate-x-1.5')} style={{ left: `${x(hover)}%` }}>{fmtClock(hover * 60)}, {plural(planAt({ steps }, hover), 'VU')}{mix.map((b, i) => now >= 0 && b.vus[now] > 0 && <span key={b.name} className="flex items-center gap-1.5 text-text">{perBp && <span className="w-2 h-2 rounded-full" style={{ background: seriesColor(i) }} />}{b.name}: {b.vus[now]}</span>)}</span>
           </>
         )}
       </div>

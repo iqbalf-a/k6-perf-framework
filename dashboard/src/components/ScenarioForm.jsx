@@ -19,14 +19,14 @@ const H = 24;   // height of a field in the table: rows stay low, so more BPs fi
 /* Which BPs run, with how many VUs, and how fast. tps = transactions per second per BP at the target rate.
    setBp(i, key, value) · setTotal(value) · turn = BP whose schedule is shown, null when it is not on screen */
 export function BpTable({ form, plan, tps, turn, go, setBp, setTotal, onSchedule, onAdd, onRemove }) {
-  const percent = form.mode === 'percent', group = form.mode === 'group', { own, byRate, bps } = form;
-  const vusOf = (i) => plan.bps[i]?.vus ?? 0, vus = bps.reduce((n, _, i) => n + vusOf(i), 0), turns = group ? sum(bps.map((b) => b.value)) : 0;
+  const percent = form.mode === 'percent', { own, byRate, bps } = form;
+  const vusOf = (i) => plan.bps[i]?.vus ?? 0, vus = bps.reduce((n, _, i) => n + vusOf(i), 0);
   const share = percent ? sum(bps.map((b) => b.value)) : 0, known = tps.filter(Boolean);
-  const colored = !group && bps.length > 1 && bps.length <= MAX_COLORS;     // the same colors as in the chart
+  const colored = own && bps.length > 1 && bps.length <= MAX_COLORS;     // the same colors as in the chart
 
   const result = (b, i) => {
     const { rate, pacing } = plan.bps[i] || {};
-    if (!vusOf(i)) return group && !(b.value > 0) ? 'Does not run: no turns' : 'Does not run: no VUs';
+    if (!vusOf(i)) return 'Does not run: no VUs';
     if (rate > 0) return `${tps[i] ? `${tps[i].about ? '±' : ''}${fmt2(tps[i].value)} TPS, ` : ''}each VU every ${fmtSeconds(pacing)}`;
     return pacing > 0 ? `At most ${fmtRate(vusOf(i) / pacing)}` : 'As fast as the server responds';
   };
@@ -34,7 +34,7 @@ export function BpTable({ form, plan, tps, turn, go, setBp, setTotal, onSchedule
     <table className="grid-table text-[13px] [&_tbody_td]:!py-[2px] [&_tbody_th]:!py-[2px] [&_input]:!text-[13px] [&_select]:!text-[13px]">
       <thead><tr>
         <Head title="BP" hint="Script to run" className="min-w-[170px]" />
-        {group ? <Head title="Turns" hint="Per round" /> : percent ? <Head title="Share" hint="Part of all VUs" /> : <Head title="VUs" hint="Virtual users" />}
+        {percent ? <Head title="Share" hint="Part of all VUs" /> : <Head title="VUs" hint="Virtual users" />}
         <Head title="Think time" hint="After an iteration" />
         {byRate ? <Head title="Target rate" hint="Iterations of all VUs" /> : <Head title="Pacing" hint="One iteration every" />}
         {own && <Head title="Schedule" hint="Start to end" />}
@@ -43,7 +43,7 @@ export function BpTable({ form, plan, tps, turn, go, setBp, setTotal, onSchedule
       </tr></thead>
       <tbody>
         {bps.map((b, i) => {
-          const folder = folderOf(b.importPath), n = vusOf(i), part = group ? (turns ? Math.round((b.value / turns) * 100) : 0) : vus ? Math.round((n / vus) * 100) : 0, text = result(b, i);
+          const folder = folderOf(b.importPath), n = vusOf(i), part = vus ? Math.round((n / vus) * 100) : 0, text = result(b, i);
           return (
             <tr key={b.key}>
               <th scope="row"><span className="flex items-center gap-2.5">
@@ -52,7 +52,7 @@ export function BpTable({ form, plan, tps, turn, go, setBp, setTotal, onSchedule
                 {folder && <span className="font-normal text-muted">{folder.split('/')[0]}</span>}
               </span></th>
               <td className="l"><span className="flex items-center gap-2.5">
-                <span className="w-[84px]"><UnitInput className="bare" height={H} label={`${group ? 'Turns' : percent ? 'Share' : 'Number of VUs'} ${b.name}`} unit={group ? '×' : percent ? '%' : 'VU'} step={percent ? 'any' : 1} value={b.value} onChange={(e) => setBp(i, 'value', e.target.value)} /></span>
+                <span className="w-[84px]"><UnitInput className="bare" height={H} label={`${percent ? 'Share' : 'Number of VUs'} ${b.name}`} unit={percent ? '%' : 'VU'} step={percent ? 'any' : 1} value={b.value} onChange={(e) => setBp(i, 'value', e.target.value)} /></span>
                 <span className={cx('min-w-[52px]', n ? 'text-muted' : 'text-warn')}>{percent ? plural(n, 'VU') : `${part}%`}</span>
               </span></td>
               <td className="l"><span className="block w-[84px]"><UnitInput className="bare" height={H} label={`Think time ${b.name}`} unit="s" value={b.thinkTime} onChange={(e) => setBp(i, 'thinkTime', e.target.value)} /></span></td>
@@ -68,10 +68,10 @@ export function BpTable({ form, plan, tps, turn, go, setBp, setTotal, onSchedule
         })}
         <tr>
           <th scope="row"><span className="flex items-center justify-between gap-4 py-[3px]"><button type="button" className={cx(BTN_OUTLINE, '!h-[26px] !px-2.5 !text-[13px]')} onClick={onAdd}><Icon name="plus" size={14} />Add BP</button>{bps.length > 0 && <span className="font-normal text-muted">Total</span>}</span></th>
-          <td className="l">{bps.length > 0 && (percent || group ? (
-            <span className="flex items-center gap-2.5"><span className="w-[84px]"><UnitInput className="bare" height={H} label="Total VUs" unit="VU" min="1" step="1" value={form.loadConfig.totalVus} onChange={(e) => setTotal(e.target.value)} /></span>{percent && <span className={cx('font-semibold', share === 100 ? 'text-head' : 'text-warn')} title={share === 100 ? undefined : 'The shares do not add up to 100%, so they are used as a ratio.'}>{share}%{share !== 100 && ', as a ratio'}</span>}</span>
+          <td className="l">{bps.length > 0 && (percent ? (
+            <span className="flex items-center gap-2.5"><span className="w-[84px]"><UnitInput className="bare" height={H} label="Total VUs" unit="VU" min="1" step="1" value={form.loadConfig.totalVus} onChange={(e) => setTotal(e.target.value)} /></span><span className={cx('font-semibold', share === 100 ? 'text-head' : 'text-warn')} title={share === 100 ? undefined : 'The shares do not add up to 100%, so they are used as a ratio.'}>{share}%{share !== 100 && ', as a ratio'}</span></span>
           ) : <strong className="font-semibold text-head pl-[10px]">{plural(vus, 'VU')}</strong>)}</td>
-          <td colSpan={own ? 5 : 4} className="l max-w-0 truncate text-muted">{group && bps.length > 0 && 'One group for all BPs. After every iteration, a VU takes the next BP.'}{plan.rate > 0 && <>{fmtRate(plan.rate)}{known.length > 0 && <>, {known.some((t) => t.about) && 'about '}<strong className="font-semibold text-head">{fmt2(known.reduce((n, t) => n + t.value, 0))} TPS</strong></>} at the peak. Iterations must finish within {pacingText(plan)}, otherwise add VUs.</>}</td>
+          <td colSpan={own ? 5 : 4} className="l max-w-0 truncate text-muted">{plan.rate > 0 && <>{fmtRate(plan.rate)}{known.length > 0 && <>, {known.some((t) => t.about) && 'about '}<strong className="font-semibold text-head">{fmt2(known.reduce((n, t) => n + t.value, 0))} TPS</strong></>} at the peak. Iterations must finish within {pacingText(plan)}, otherwise add VUs.</>}</td>
         </tr>
       </tbody>
     </table>

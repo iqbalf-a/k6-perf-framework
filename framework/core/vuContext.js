@@ -1,5 +1,5 @@
 import exec from 'k6/execution';
-import { isGroup, seatOf, turnOf } from './loadModel.js';
+import { seatOf } from './loadModel.js';
 
 // Per-VU bpList registry (module level, set by the scenario file in the init phase)
 let _bpList = null;
@@ -28,8 +28,7 @@ const onReseat = [];
 // login, session) must not carry over, so each module registers how to clear its own.
 export const whenReseated = (clear) => { onReseat.push(clear); };
 
-// Called at the start of every iteration. → the BP this VU runs, or null. In a scenario of type
-// group, that is a different BP every time.
+// Called at the start of every iteration. → the BP this VU runs, or null.
 // list = bpList of dispatchVu(), for scenarios that do not call setBpList().
 //
 // k6 does not tell a VU its position within a scenario, and VU numbers are not in starting
@@ -37,11 +36,6 @@ export const whenReseated = (clear) => { onReseat.push(clear); };
 // VUs start together, so the number of their first iteration is their position. That only
 // holds while no VU starts its second iteration early, see settle().
 export function takeSeat(list = _bpList) {
-    if (isGroup(list)) {
-        const bp = turnOf(list.map((b) => b.weight), exec.scenario.iterationInTest);
-        seat = bp === null ? null : { bp, seat: __VU - 1 };
-        return seat && list[bp];
-    }
     if (!_groups) {
         seat ??= seatOf(list.map((b) => Number(b.users) || 0), __VU);
         return seat && list[seat.bp];
@@ -72,9 +66,8 @@ export const iterationOfVu = () => exec.vu.iterationInScenario;
 export const seatNumber = () => seat.seat;
 
 // Position of this VU within the BP it runs: { vu: order starting at 0, vus: VUs of that BP }.
-// In a group every VU runs every BP, so that is its position among all VUs.
 export function getSeat() {
-    if (_bpList !== null && !SEQUENTIAL && !isGroup(_bpList)) {
+    if (_bpList !== null && !SEQUENTIAL) {
         if (!seat && !_groups) takeSeat();   // a scenario with its own dispatcher
         if (seat) {
             // BPs listed twice in bpList still share one file.
@@ -96,7 +89,7 @@ export function getVuUserIndex(dataLength) {
 
     const { vu, vus } = getSeat();
     if (vu >= dataLength) {
-        exec.test.abort(`[${seat ? _bpList[seat.bp].name : 'BP'}] the number of VUs (${vus}) exceeds the number of CSV rows (${dataLength}). Add rows to the CSV or lower ${isGroup(_bpList) ? 'totalVus in loadConfig' : 'users in bpList'}.`);
+        exec.test.abort(`[${seat ? _bpList[seat.bp].name : 'BP'}] the number of VUs in bpList (${vus}) exceeds the number of CSV rows (${dataLength}). Add rows to the CSV or lower users in bpList.`);
     }
     return vu;
 }
