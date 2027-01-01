@@ -31,10 +31,10 @@ export function Tabs({ tabs, value, onChange, label, height = 34 }) {
 }
 
 /* Bottom panel with tabs. Drag its edge, maximize it, or hide it down to its title row; the choice is remembered.
-   shut: hidden at first on a small screen (until the user decides) · height: its normal height. */
+   shut: hidden until the user opens it · height: its normal height. */
 export function Dock({ tabs, value, onChange, label, height, actions, shut, children }) {
   const id = `dock-${label}`, [tall, setTall] = React.useState(false), own = useSize(id);
-  const shown = (useSize(`${id}-shown`) ?? (shut && window.innerHeight < 900 ? 0 : 1)) === 1;
+  const shown = (useSize(`${id}-shown`) ?? (shut ? 0 : 1)) === 1;
   const show = (on) => { setSize(`${id}-shown`, on ? 1 : 0); if (!on) setTall(false); };
   const size = !shown ? 34 : tall ? '58vh' : own ? `min(${own}px, 62vh)` : height;
   return (

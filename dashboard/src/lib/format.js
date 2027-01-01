@@ -41,7 +41,7 @@ export const fmtN   = (v) => (v == null || Number.isNaN(Number(v)) ? '-' : Numbe
 export const plural = (n, word) => `${fmtN(n)} ${word}${Number(n) === 1 ? '' : 's'}`;
 export const fmt2   = (v) => Number(v || 0).toFixed(2);
 // iterations per second → "5 iterations/s" / "12 iterations/min", whichever reads better
-export const fmtRate = (v) => (v >= 1 ? `${+v.toFixed(2)} iterations/s` : `${+(v * 60).toFixed(1)} iterations/min`);
+export const fmtRate = (v) => (v >= 1 ? `${+v.toFixed(2)} ${v.toFixed(2) === '1.00' ? 'iteration' : 'iterations'}/s` : `${+(v * 60).toFixed(1)} iterations/min`);
 
 // seconds → "12:24" / "1:02:03"
 export function fmtClock(sec) {

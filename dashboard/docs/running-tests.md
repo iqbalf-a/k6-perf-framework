@@ -106,13 +106,13 @@ k6perf run -Mode loadtest -Scenario scenario_myproject -Prometheus
 
 ## Schedule
 
-`loadConfig` sets the load over time for `loadtest` and `stress`. In the Scenarios module, it is the **Load** tab.
+`loadConfig` sets the load over time for `loadtest` and `stress`. In the Scenarios module, it is the **Load over time** tab: **Ramp up**, **Hold**, and **Ramp down**, in the same order as the chart.
 
 | Field | Form | Description |
 |-------|------|-------------|
-| `rampStep`, `rampInterval` | Start | Start this many VUs, every so many minutes. `rampStep: 0` = all at once |
-| `holdDuration` | Hold at peak | Minutes at the peak, counted from the last ramp-up step |
-| `rampDownStep`, `rampDownInterval` | Stop | Stop this many VUs, every so many minutes. Left out or `0` = all at once |
+| `rampStep`, `rampInterval` | Ramp up | Start this many VUs, every so many minutes. `rampStep: 0` = all at once |
+| `holdDuration` | Hold | Minutes at the peak, counted from the last ramp-up step |
+| `rampDownStep`, `rampDownInterval` | Ramp down | Stop this many VUs, every so many minutes. Left out or `0` = all at once |
 
 A VU always finishes its iteration before it stops, for up to 30 seconds.
 
@@ -154,7 +154,7 @@ Without pacing, a slower server also receives fewer requests, so two tests are h
 
 ### Target rate
 
-Choose **Target rate** under **Pace** in a scenario to set how many iterations a BP should run, for all its VUs together, instead of working out the pacing yourself. In the file:
+Choose **Target rate** next to **Set pace by** in a scenario to set how many iterations a BP should run, for all its VUs together, instead of working out the pacing yourself. In the file:
 
 ```js
 { name: 'BP001', users: 50, fn: BP001, rate: '300/m' },   // 300 iterations per minute, shared by 50 VUs
@@ -164,7 +164,7 @@ The unit is `/s`, `/m`, or `/h`. It applies in `loadtest` and `stress`, and repl
 
 - The number of VUs stays as you set it, as in LoadRunner. Each VU starts an iteration every *VUs ÷ rate*: with 50 VUs and 300 per minute, every 10 seconds. The VUs take turns, so the requests do not arrive in bursts.
 - During the ramp-up the rate grows with the number of VUs, and reaches the target at the peak.
-- The **TPS** column shows the transactions per second at that rate: the iterations multiplied by the transactions in the script. **±** means the number depends on the data, for example because of an **If**.
+- The **Result** column shows the transactions per second at that rate: the iterations multiplied by the transactions in the script. **±** means the number depends on the data, for example because of an **If**.
 - An iteration that takes longer than its turn lowers the rate. The log then shows a warning, and the answer is more VUs.
 - While the test runs, **Target rate** shows the iterations started as a percentage of the plan. Below 95%, the load was lighter than planned. The percentage is also stored with the result.
 

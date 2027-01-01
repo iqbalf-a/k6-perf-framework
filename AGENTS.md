@@ -58,6 +58,7 @@ npm test                                          # Unit tests (node --test)
   - `src/lib/compare.js` — rating rules when comparing two results
   - `src/lib/trend.js` — results of one scenario run after run; the screen is `src/modules/TrendView.jsx` (`/analysis/trend/<scenario>/<mode>`)
   - `src/components/BodyFields.jsx` — Body tab of a request, including files (`loadFile`); the file page is `src/modules/FileView.jsx`. Bodies are encoded in `framework/http/body.js`
+  - `src/components/ScenarioForm.jsx` — the scenario form: the BP table and the three phases of a schedule; its logic is in `src/lib/scenarioForm.js`
   - `src/lib/dataRule.js` — reads & writes `dataRule` in scripts, and checks whether there are enough rows; the rules are in `framework/data/dataRule.js` (used by engine & dashboard)
   - `src/lib/params.js` — BP parameters (`runScript({ params })`): the list in the Parameters tab, reading & writing their code, and the CSV files a script uses. Parameter types are in `framework/data/params.js` (used by engine & dashboard); for a new type, also add it to `TYPES` here and its fields in `src/components/ParamFields.jsx`
   - `src/lib/report.js` — single-file HTML report of the Analysis module (SVG charts, no external files)
